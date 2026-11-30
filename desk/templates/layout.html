@@ -19,10 +19,14 @@
 .lpanel .body{flex:1 1 auto;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
 .lpanel .foot{border-top:1px solid #E3E1DA;padding:10px 12px;display:flex;gap:8px;align-items:center;background:#FAF9F6;border-radius:0 0 12px 12px}
 .room.sel{fill:#DCEFEA}
+.lpanel button:disabled{opacity:.45;cursor:not-allowed}
+.lpanel textarea{font:inherit;padding:6px 8px;border:1px solid #D6D3CA;border-radius:8px}
 @media (max-width:900px){.lw{grid-template-columns:1fr;height:auto}.lplan{height:60vh}}
 </style>
 <div class="lsteps" role="list" aria-label="Layout steps">
-  {% for k, label in steps %}<span role="listitem" class="lstep {{ 'on' if k == step }} {{ 'done' if lay and lay.plan_ok and k == 'plan' }}" {% if loop.index > 1 %}title="Comes next"{% endif %}><b>{{ loop.index }}</b>{{ label }}</span>{% endfor %}
+  {% for k, label in steps %}{% set i = loop.index0 %}
+  {% if i <= far and i <= 2 %}<a role="listitem" href="?step={{ k }}" class="lstep {{ 'on' if k == step }} {{ 'done' if i < far }}" style="text-decoration:none" {{ 'aria-current=step' if k == step }}><b>{{ '&#10003;'|safe if i < far else loop.index }}</b>{{ label }}</a>
+  {% else %}<span role="listitem" class="lstep" title="{{ 'Comes next' if i <= far + 1 else 'Not reached yet' }}" style="opacity:.6"><b>{{ loop.index }}</b>{{ label }}</span>{% endif %}{% endfor %}
 </div>
 <div class="lw">
   <section class="lplan" aria-label="Floor plan">
@@ -35,7 +39,8 @@
       {% else %}<div class="sub" style="padding:24px">{% if lay and lay.error %}{{ lay.error }}{% else %}No floor plan yet. Upload the client's .dwg or .dxf, or a sketch, on the right.{% endif %}</div>{% endif %}
     </div>
   </section>
-  <section class="lpanel" aria-label="Step 1: Plan">
+  <section class="lpanel" aria-label="Step {{ order.index(step) + 1 }}">
+    {% if step == 'plan' %}
     <div class="body">
       <div style="font-weight:600">1. Plan</div>
       {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;color:#B91C1C;padding:10px">{{ error }}</div>{% endif %}
@@ -46,7 +51,7 @@
         <div class="small"><b>What was read:</b> {{ lay.plan.walls|length }} wall lines ({{ lay.plan.walls|selectattr('kind', 'equalto', 'glass')|list|length }} glass, {{ lay.plan.walls|selectattr('kind', 'equalto', 'partition')|list|length }} partitions), doors {{ lay.plan.doors|length }}, windows {{ lay.plan.windows|length }}, columns {{ lay.plan.columns|length }}, beams {{ lay.plan.beams|length }}.</div>
         <div>
           <div class="small" style="font-weight:600">Rooms ({{ rooms|length }})</div>
-          {% for r in rooms %}<a href="?room={{ r.id }}" class="small" style="display:flex;gap:8px;padding:4px 6px;border-radius:6px;text-decoration:none;color:#17191C;{% if sel and sel.id == r.id %}background:#DCEFEA;font-weight:600{% endif %}">
+          {% for r in rooms %}<a href="?step=plan&room={{ r.id }}" class="small" style="display:flex;gap:8px;padding:4px 6px;border-radius:6px;text-decoration:none;color:#17191C;{% if sel and sel.id == r.id %}background:#DCEFEA;font-weight:600{% endif %}">
             <span style="flex-grow:1">{{ r.name }}</span><span class="sub">{{ r.w }} x {{ r.l }} · {{ r.area_m2 }} m²</span></a>{% else %}<div class="small sub">No rooms found yet.</div>{% endfor %}
         </div>
         {% endif %}
@@ -74,11 +79,14 @@
       {% endif %}
     </div>
     <div class="foot">
-      {% if lay and lay.plan_ok %}<span class="tag ok">&#10003; Plan confirmed</span><span class="small sub" style="flex-grow:1">Next: rooms and site sizes (coming).</span>
+      {% if lay and lay.plan_ok %}<span class="tag ok">&#10003; Plan confirmed</span><span style="flex-grow:1"></span><a class="btn primary" style="padding:0 14px;min-height:44px" href="?step=rooms">Next: rooms &rsaquo;</a>
       {% elif lay and may %}<span class="small sub" style="flex-grow:1">{{ open_q|length }} question{{ 's' if open_q|length != 1 }} open</span>
-        <form method="post" action="/orders/{{ o.source_ref }}/layout/plan-ok"><button class="vbtn pri" {{ 'disabled' if open_q or lay.error or not rooms }}>The plan is right</button></form>
+        <form method="post" action="/orders/{{ o.source_ref }}/layout/plan-ok"><button class="primary" {{ 'disabled' if open_q or lay.error or not rooms }}>The plan is right</button></form>
       {% else %}<span class="small sub">Upload the floor plan to start.</span>{% endif %}
     </div>
+    {% elif step == 'rooms' %}{% include "_layout_rooms.html" %}
+    {% elif step == 'brief' %}{% include "_layout_brief.html" %}
+    {% endif %}
   </section>
 </div>
 <script>
@@ -90,7 +98,7 @@ document.getElementById('zin').onclick=function(){zoom(0.8)};document.getElement
 vp.addEventListener('wheel',function(e){e.preventDefault();var r=svg.getBoundingClientRect();zoom(e.deltaY<0?0.9:1.1,vb[0]+(e.clientX-r.left)/r.width*vb[2],vb[1]+(e.clientY-r.top)/r.height*vb[3]);},{passive:false});
 vp.addEventListener('pointerdown',function(e){drag={x:e.clientX,y:e.clientY,vb:vb.slice(),moved:false};});
 window.addEventListener('pointermove',function(e){if(!drag)return;var r=svg.getBoundingClientRect(),dx=(e.clientX-drag.x)/r.width*vb[2],dy=(e.clientY-drag.y)/r.height*vb[3];if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y)>4)drag.moved=true;vb=[drag.vb[0]-dx,drag.vb[1]-dy,vb[2],vb[3]];set();});
-window.addEventListener('pointerup',function(e){var d=drag;drag=null;if(d&&!d.moved){var t=e.target.closest&&e.target.closest('.room');if(t)location.href='?room='+t.getAttribute('data-room');}});
+window.addEventListener('pointerup',function(e){var d=drag;drag=null;if(d&&!d.moved){var t=e.target.closest&&e.target.closest('.room');if(t){var u=new URLSearchParams(location.search);u.set('room',t.getAttribute('data-room'));location.href='?'+u.toString()+'#r'+t.getAttribute('data-room');}}});
 })();
 </script>
 {% endblock %}

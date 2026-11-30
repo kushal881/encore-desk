@@ -104,11 +104,12 @@ def read_sketch(o, path, ext):
     rooms, x, qs = [], 0.0, [dict(key="sketch", text=q["text"], options=q.get("options") or [], answer="") for q in r.get("questions") or []]
     for i, rm in enumerate(r.get("rooms") or [], 1):
         w, l = float(rm.get("w") or 0), float(rm.get("l") or 0)
-        if rm.get("unclear") or w <= 0 or l <= 0:
+        unclear = bool(rm.get("unclear") or w <= 0 or l <= 0)
+        if unclear:
             qs.append(dict(key="room%d" % i, text="What is the size of %s? It could not be read on the sketch." % (rm.get("name") or "room %d" % i), options=[], answer=""))
             w, l = w or 3000, l or 3000
         rooms.append(dict(id=i, name=(rm.get("name") or "Room %d" % i)[:60], poly=[[x, 0], [x + w, 0], [x + w, l], [x, l]], area_m2=round(w * l / 1e6, 2),
-                          w=round(w), l=round(l), from_sketch=True))
+                          w=round(w), l=round(l), from_sketch=True, unclear=unclear))
         x += w + 500
     if not rooms:
         qs.append(dict(key="rooms", text="No rooms could be read on the sketch. Is it a floor plan? Upload a clearer picture or a .dxf.", options=[], answer=""))
@@ -131,15 +132,31 @@ def open_questions(lay):
 
 
 @router.get("/orders/{ref}/layout", response_class=HTMLResponse)
-def page(request: Request, ref: str, room: int = 0, error: str = "", user=User):
+def page(request: Request, ref: str, room: int = 0, step: str = "", error: str = "", user=User):
+    from . import layoutrooms as LR
     o = load(ref)
     if not has_layout(o):
         raise HTTPException(404, "This project has no layout")
     lay = current(o.id)
+    far = LR.reached(lay)
+    if step not in LR.ORDER or LR.ORDER.index(step) > min(far, 2):        # furniture and approval come in the next PRs                # a step not reached yet opens the furthest one reached
+        step = LR.ORDER[min(far, 2)]
     rooms = (lay.plan or {}).get("rooms") or [] if lay else []
+    rows = LR.rooms(lay) if far >= 1 else []
     sel = next((r for r in rooms if r["id"] == room), None)
-    return T.TemplateResponse(request, "layout.html", ctx(user, o=o, tab="layout", lay=lay, steps=STEPS, step="plan", rooms=rooms, sel=sel, error=error[:300],
-                                                           svg=planmod.svg(lay.plan, room) if lay and lay.plan.get("walls") else "",
+    srow = next((r for r in rows if r.room == room), rows[0] if rows and step == "brief" else None)
+    if srow is not None and sel is None:
+        sel = next((r for r in rooms if r["id"] == srow.room), None)
+        room = srow.room
+    logs = []
+    if rows:
+        with db.Session() as s:
+            logs = list(s.scalars(select(db.LayoutRoomLog).where(db.LayoutRoomLog.room_id.in_([r.id for r in rows])).order_by(db.LayoutRoomLog.id.desc()).limit(40)))
+    names = {r.id: r.name for r in rows}
+    return T.TemplateResponse(request, "layout.html", ctx(user, o=o, tab="layout", lay=lay, steps=STEPS, step=step, far=far, order=LR.ORDER, rows=rows, srow=srow,
+                                                           LR=LR, logs=logs, names=names, locked=bool(lay and lay.status in LR.LOCKED),
+                                                           rooms=rooms, sel=sel, error=error[:300],
+                                                           svg=planmod.svg(lay.plan, room) if lay and (lay.plan or {}).get("walls") else "",
                                                            summary=planmod.summary(lay.plan) if lay and lay.plan else "", may=_may(user),
                                                            open_q=open_questions(lay) if lay else [], converter=bool(planmod.converter())))
 

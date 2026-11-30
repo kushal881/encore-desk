@@ -2558,3 +2558,5 @@ app.include_router(_products)
 
 from .layout import router as _layout                                # issues #102 / #103: the layout tool (step 1: the floor plan)
 app.include_router(_layout)
+from .layoutrooms import router as _layoutrooms                      # steps 2 and 3: rooms and site sizes, the brief per room
+app.include_router(_layoutrooms)
