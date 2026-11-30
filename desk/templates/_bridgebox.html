@@ -1,0 +1,52 @@
+{# The Bridge box on the drawing page (issue #95). bx = dict(job, open, assumed, auto, show, ai_on, is_ai, kind, may_tick, checked, failed) #}
+{% if bx and bx.show and mode == 'client' %}
+<div id="bridgebox" style="margin:10px 12px 0;border:1px solid #E7B98A;background:#FFF9F2;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;flex:0 0 auto;max-height:55%;overflow-y:auto">
+  <div style="display:flex;align-items:center;gap:8px"><b style="flex-grow:1">Bridge</b>
+    {% if bx.is_ai %}<span class="tag" style="background:#FBEFE3;color:#9A4508">AI bridge drawing · {{ 'change on the engine drawing' if bx.kind == 'change' else 'whole product' }}</span>{% endif %}</div>
+  {% set j = bx.job %}
+  {% if j and j.status in ('asking', 'ready') %}
+    <div class="small"><b>You asked:</b> {{ j.request }}</div>
+    {% if j.said %}<div class="small sub">The AI will draw: {{ j.said }}</div>{% endif %}
+    {% for q in j.questions %}
+    <div style="border-top:1px solid #F1E2D0;padding-top:6px">
+      <div class="small"><b>{{ loop.index }}.</b> {{ q.text }}{% if q.answer %} <span class="tag ok">{{ q.answer }}</span>{% elif q.assumed %} <span class="tag dim">Assumed</span>{% endif %}</div>
+      {% if not q.answer and not q.assumed %}
+      <form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/ai/{{ j.id }}/answer" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">
+        <input type="hidden" name="k" value="{{ loop.index0 }}">
+        {% for opt in q.options %}<button class="vbtn" name="value" value="{{ opt }}" style="min-height:28px;padding:0 10px">{{ opt }}</button>{% endfor %}
+        <label class="sr" for="bq{{ loop.index }}">Your answer</label>
+        <input id="bq{{ loop.index }}" name="typed" placeholder="or type it" style="flex:1 1 120px;min-height:28px;font:inherit;padding:0 8px;border:1px solid #D6D3CA;border-radius:8px">
+        <button class="vbtn" style="min-height:28px">Answer</button>
+      </form>{% endif %}
+    </div>
+    {% endfor %}
+    {% if j.assumptions %}<div class="small"><b>Assumptions:</b> {{ j.assumptions|join('; ') }}</div>{% endif %}
+    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+      {% if bx.open %}<span class="small sub" style="flex-grow:1">{{ bx.open|length }} question{{ 's' if bx.open|length != 1 }} open: it draws when they are answered.</span>
+      <form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/ai/{{ j.id }}/assume"><button class="vbtn">Go with your assumptions</button></form>
+      {% else %}<form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/ai/{{ j.id }}/draw"><button class="vbtn pri">Draw the bridge drawing</button></form>{% endif %}
+      <form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/ai/{{ j.id }}/cancel"><button class="vbtn">Cancel</button></form>
+    </div>
+  {% else %}
+    {% if j and j.status == 'failed' %}<div class="small" style="color:#B91C1C">The last bridge drawing could not be made: {{ j.error }}</div>{% endif %}
+    {% if bx.is_ai %}
+      {% if bx.assumed %}<div class="small"><b>Assumed:</b> {{ bx.assumed|join('; ') }}</div>{% endif %}
+      <div class="small" style="font-weight:600">Automatic checks</div>
+      {% for c in bx.auto %}<div class="small" style="display:flex;gap:6px"><span class="tag {{ 'ok' if c.ok else 'bad' }}">{{ 'Pass' if c.ok else 'Fail' }}</span><span>{{ c.title }}{% if c.note %}: {{ c.note }}{% endif %}</span></div>{% endfor %}
+      <div class="small" style="display:flex;gap:6px;align-items:center">
+        {% if bx.checked %}<span class="tag ok">&#10003; {{ bridge_check }} · {{ bx.checked }}</span>
+        {% elif bx.may_tick and bx.auto_ok %}<form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/check"><button class="vbtn pri" style="min-height:28px">{{ bridge_check }}</button></form>
+        {% else %}<span class="sub">{{ 'Waiting for the hand check' if bx.auto_ok else 'Make it again: an automatic check failed' }}{% if bx.kind == 'new' and not bx.may_tick %} (an administrator ticks a whole new product){% endif %}.</span>{% endif %}
+      </div>
+    {% elif bx.failed %}<div class="small">The engine could not draw this product. The AI can draw it as a bridge drawing, or you upload your own.</div>{% endif %}
+    {% if bx.ai_on and not bx.locked %}
+    <form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/ai" style="display:flex;flex-direction:column;gap:6px">
+      <label class="small" for="bridgetext" style="font-weight:600">{{ 'Ask the AI to change the bridge drawing' if bx.is_ai else 'Ask AI to draw it' }}</label>
+      <textarea id="bridgetext" name="text" rows="2" style="font:inherit;padding:8px 10px;border:1px solid #D6D3CA;border-radius:10px" placeholder="What the drawing must show, for example: a 450 wide open niche in the middle"></textarea>
+      <div><button class="vbtn pri">Ask AI to draw it</button></div>
+    </form>
+    {% elif not bx.ai_on %}<div class="small sub">Ask AI to draw it needs the AI key in Railway.</div>{% endif %}
+    <a class="small" href="/orders/{{ o.source_ref }}/work#bridge{{ l.no }}">Upload my own drawing instead &rsaquo;</a>
+  {% endif %}
+</div>
+{% endif %}

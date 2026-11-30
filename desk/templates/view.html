@@ -104,7 +104,7 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
       {% if nxt.kind == 'ready' %}<form method="post" action="/orders/{{ o.source_ref }}/view/{{ l.no }}/ready"><input type="hidden" name="shown" value="{{ base_key }}"><button class="vbtn pri">Looks right — mark ready to issue</button></form>
       {% elif nxt.kind == 'done' %}<a class="vbtn pri" href="/orders/{{ o.source_ref }}/work#issue">Go to issue</a>
       {% elif nxt.kind == 'redraw' %}<form method="post" action="/orders/{{ o.source_ref }}/draw"><input type="hidden" name="no" value="{{ l.no }}"><button class="vbtn pri">Draw again and check</button></form>
-      {% elif nxt.kind == 'bridge' %}<a class="vbtn pri" href="/orders/{{ o.source_ref }}/work#bridge{{ l.no }}">Open the product card</a>
+      {% elif nxt.kind == 'bridge' %}<a class="vbtn pri" href="{{ '#bridgebox' if bx and bx.is_ai else '/orders/%s/work#bridge%d'|format(o.source_ref, l.no) }}">{{ 'Open the Bridge box' if bx and bx.is_ai else 'Open the product card' }}</a>
       {% elif nxt.kind == 'confirm' and l.ai_waiting and waiting %}<a class="vbtn pri" href="#waitbar">Accept all or Undo in the chat</a>
       {% elif nxt.kind in ('confirm', 'failed') %}<a class="vbtn pri" href="/orders/{{ o.source_ref }}/work#todo">Open questions and changes</a>{% endif %}
     </div>
@@ -165,6 +165,7 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
         <button class="sm primary">Ask for permission</button></form>{% endif %}
     </div>
     {% endif %}
+    {% include "_bridgebox.html" %}   {# issue #95 #}
     <div id="msgs" aria-live="polite">
       {% set recent = 3 %}
       {% set older = turns[:-recent] if turns|length > recent else [] %}

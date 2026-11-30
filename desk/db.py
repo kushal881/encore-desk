@@ -484,6 +484,28 @@ class AiTurn(Base):
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class BridgeJob(Base):
+    """An AI bridge drawing (issue #95): what the engine cannot draw, or drew differently from the request, drawn by the AI
+    as a "blocks" product file that the approved engine draws on Encore's sheet. Asks first when unsure; draws only when
+    the questions are answered or the user says "go with your assumptions"."""
+    __tablename__ = "bridge_job"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    line_id: Mapped[int] = mapped_column(ForeignKey("order_line.id"))
+    kind: Mapped[str] = mapped_column(String(10), default="change")      # change (on an engine product) | new (a whole product)
+    request: Mapped[str] = mapped_column(Text, default="")
+    questions: Mapped[list] = mapped_column(JSON, default=list)          # [dict(text, options, answer, assumed)]
+    assumptions: Mapped[list] = mapped_column(JSON, default=list)        # ["I'll keep the plinth at 100", ...]
+    status: Mapped[str] = mapped_column(String(20), default="asking")    # asking | ready | drawn | failed | cancelled
+    said: Mapped[str] = mapped_column(Text, default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    spec: Mapped[dict] = mapped_column(JSON, default=dict)               # the blocks product file the engine drew
+    files: Mapped[dict] = mapped_column(JSON, default=dict)
+    auto: Mapped[list] = mapped_column(JSON, default=list)               # the automatic checks [dict(title, ok, note)]
+    request_id: Mapped[int] = mapped_column(Integer, default=0)          # the engine request filed for it
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class LineArea(Base):
     """Where a product goes, when the client asks: several areas, each with a quantity, adding up to the product's qty.
     Printed in the sheet's Area field. No rows = the Area field stays as the quotation line has it (or blank)."""

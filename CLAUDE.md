@@ -12,7 +12,7 @@ The Encore Prime Furniture drawing desk (live on Railway, served at portal.encor
 
 ## Hard rules
 1. **Engines are locked.** Never change a file in `encore-engines` for a client's specific requirement. Client-specific changes go only in that client's product `.json`. An engine change happens only when Kushal asks, is made generic (optional, off by default), passes `engine_check.py`, is approved by Kushal, and only then is committed.
-2. **The AI assistant never draws or edits a PDF.** It only changes values in the product `.json`; the engine does all drawing.
+2. **The engine draws whenever it can; the AI draws a BRIDGE only for what the engine can't, or where the engine's drawing differs from what the user asked.** On engine drawings the AI still changes only values in the product `.json`. The AI never edits an engine drawing's PDF and never changes engine code. Every AI bridge drawing is marked BRIDGE on production copies, files an engine request, and is checked by hand before it's issued. (Kushal, 30-Nov-2026; issue #95)
 3. **Zero-error rule.** A finalized component (e.g. a leg type) never changes unless someone asks. Drawings that fail clash, true-view isometric or engine checks cannot be issued.
 4. **No client files or secrets in git.** Drawings, client data, `.env`, keys stay out of the repo. Files go to the private Railway Storage Bucket (see brief).
 5. Wording: "Product 1, 2…", never "Line 1".
