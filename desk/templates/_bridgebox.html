@@ -13,7 +13,7 @@
     {% if j.said %}<div class="small sub">The AI will draw: {{ j.said }}</div>{% endif %}
     {% for q in j.questions %}
     <div style="border-top:1px solid #F1E2D0;padding-top:6px">
-      <div class="small"><b>{{ loop.index }}.</b> {{ q.text }}{% if q.answer %} <span class="tag ok">{{ q.answer }}</span>{% elif q.assumed %} <span class="tag dim">Assumed</span>{% endif %}</div>
+      <div class="small"><b>{{ loop.index }}.</b> {{ q.text }}{% if q.answer %} <span class="tag ok">{{ q.answer }}</span>{% elif q.assumed %} <span class="tag dim">Assumed:</span> {{ q.assume or 'as the AI judged' }}{% endif %}</div>
       {% if not q.answer and not q.assumed %}
       <form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/ai/{{ j.id }}/answer" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">
         <input type="hidden" name="k" value="{{ loop.index0 }}">

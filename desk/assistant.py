@@ -210,8 +210,8 @@ def _finish(reply, model):
 
 STR, NUM = {"type": "string"}, {"type": "number"}
 PLAN_SCHEMA = {"type": "object", "properties": {
-    "questions": {"type": "array", "items": {"type": "object", "properties": {"text": STR, "options": {"type": "array", "items": STR}},
-                                             "required": ["text", "options"], "additionalProperties": False}},
+    "questions": {"type": "array", "items": {"type": "object", "properties": {"text": STR, "options": {"type": "array", "items": STR}, "assume": STR},
+                                             "required": ["text", "options", "assume"], "additionalProperties": False}},
     "assumptions": {"type": "array", "items": STR},
     "summary": STR}, "required": ["questions", "assumptions", "summary"], "additionalProperties": False}
 BLOCK = {"type": "object", "properties": {"name": STR, "box": {"type": "array", "items": NUM}, "mat": {"type": "string", "enum": ["board", "ms", "acc"]}},
@@ -238,7 +238,9 @@ ENCORE DRAWING RULES, PRODUCT RULES AND PRODUCT KNOWLEDGE (read-only):
 
 PLAN_TASK = """TASK: decide whether you can draw this now. List the open points as SHORT questions, one point each, with options
 where possible (e.g. "Niche width?" options ["400", "450"]). List what you would assume for everything else ("I'll keep the plinth
-at 100"). No questions when everything needed is known. summary: one line of what you will draw."""
+at 100"). For EVERY question also give "assume": what you will draw if the user doesn't answer it, as a short statement
+with sizes ("LED profile under the drawer, 20 from the front"; "Toughened clear glass 8 mm, 300 deep, on 4 studs").
+No questions when everything needed is known. summary: one line of what you will draw."""
 
 DRAW_TASK = """TASK: draw it. Start from the BASE BLOCKS (the engine's own parts; empty for a whole new product) and change only what is
 needed for the request: "remove" = names of base blocks to take out, "set" = base blocks with a new box, "add" = new blocks.
@@ -273,7 +275,8 @@ def bridge_plan(product, request, markers, engines_dir):
     r = _call(BRIDGE_INSTRUCTIONS + _rules(engines_dir), _bridge_user(product, request, markers) + "\n" + PLAN_TASK, PLAN_SCHEMA)
     if r.get("kind") == "cannot" and "questions" not in r:
         raise RuntimeError(r.get("answer") or "The assistant could not be reached")
-    qs = [dict(text=str(q.get("text", ""))[:300], options=[str(o)[:80] for o in (q.get("options") or [])][:6]) for q in r.get("questions") or [] if q.get("text")]
+    qs = [dict(text=str(q.get("text", ""))[:300], options=[str(o)[:80] for o in (q.get("options") or [])][:6], assume=str(q.get("assume") or "")[:300])
+          for q in r.get("questions") or [] if q.get("text")]
     return dict(questions=qs[:8], assumptions=[str(a)[:300] for a in r.get("assumptions") or []][:10], summary=str(r.get("summary") or "")[:300])
 
 

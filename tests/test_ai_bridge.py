@@ -237,7 +237,9 @@ def test_hardware_follows_the_drawing_and_sizes_need_dimension_lines(monkeypatch
     hw = [h["desc"] for h in line(3).drawing.spec["hardware"]]
     text = " ".join(hw)
     assert "x99" not in text and not any("hinge" in h.lower() for h in hw), hw    # no shutter left: no hinge line; the AI's 99 is not kept
-    assert any(h.startswith("Led profile") for h in hw) and any(h.startswith("Glass shelf") for h in hw), hw
+    assert any(h.startswith("LED profile 10 x 10, length 237 mm x1") for h in hw), hw
+    assert any(h.startswith("Glass shelf 270 x 237, 8 mm thick x1") for h in hw), hw
+    assert any(h.startswith("LED driver") for h in hw), hw
     checks = {ch["title"]: ch for ch in j.auto}
     assert checks["Hardware list follows the drawing"]["ok"], checks["Hardware list follows the drawing"]
     dim = checks["Every size you gave is drawn and dimensioned"]
@@ -265,6 +267,56 @@ def test_hardware_follows_the_drawing_and_sizes_need_dimension_lines(monkeypatch
     monkeypatch.setattr(engines, "draw_set", spy)
     c.post(A + "/view/3/production")
     assert seen.get("set") == "PRODUCTION"
+
+
+def test_retest_glass_supports_led_drawer_and_assumptions():
+    """Kushal's retest on staging (30-Nov-2026, 21:55): a glass shelf that replaces a base shelf, its 4 supports and an LED
+    profile are all listed even when the AI lists none of them, and the check compares the drawn parts with the list; one
+    drawer is 1 pair of channels (not x2 from the drawer's handle); "Go with your assumptions" lists the AI's answers."""
+    skip()
+    from desk import aibridge, bridgecheck
+    base = [dict(name="side_L", box=[0, 0, 0, 18, 450, 650], mat="board"), dict(name="shelf", box=[18, 20, 300, 382, 430, 318], mat="board"),
+            dict(name="drawer_front1", box=[0, -18, 480, 400, 0, 650], mat="board"), dict(name="drawer1_side_L", box=[20, 20, 490, 32, 420, 600], mat="board"),
+            dict(name="handle_drawer1", box=[150, -28, 600, 250, -18, 610], mat="acc"), dict(name="shutter1", box=[0, -18, 0, 400, 0, 476], mat="board")]
+    blocks = [b for b in base if b["name"] != "shutter1"]
+    blocks = [dict(b, box=[18, 20, 300, 382, 320, 308], mat="acc") if b["name"] == "shelf" else b for b in blocks]   # glass in place of the shelf
+    blocks = [dict(b, name="glass_shelf") if b["name"] == "shelf" else b for b in blocks]
+    blocks += [dict(name="glass_support_%d" % k, box=[18 + 340 * (k % 2), 30 + 250 * (k // 2), 292, 30 + 340 * (k % 2), 42 + 250 * (k // 2), 300], mat="acc") for k in range(4)]
+    blocks += [dict(name="led_profile", box=[40, 20, 470, 360, 30, 480], mat="acc")]
+    reply = dict(hardware=[dict(item="Normal telescopic drawer channel 400, pair", qty=2), dict(item="Drawer lock", qty=1)], add=[])
+    hw = [h["desc"] for h in aibridge.bridge_hardware([dict(id="HW-01", desc="Soft-close hinge x2, 1 shutter")], blocks, reply, base)]
+    text = " | ".join(hw)
+    assert "hinge" not in text.lower()                                     # the shutter went: no hinges
+    assert any(h.startswith("Normal telescopic drawer channel 400, 1 pair (1 pair per drawer)") for h in hw), hw
+    assert any(h.startswith("Glass shelf 364 x 300, 8 mm thick x1") for h in hw), hw
+    assert any(h.startswith("Glass support 12 x 12 x 8 x4") for h in hw), hw
+    assert any(h.startswith("LED profile 10 x 10, length 320 mm x1") for h in hw) and any(h.startswith("LED driver") for h in hw), hw
+    assert any(h.startswith("Drawer lock x1") for h in hw)
+    sp = dict(hardware=[dict(desc=h) for h in hw])
+    assert bridgecheck.hardware_listed(blocks, sp, base)["ok"]
+    # the list the staging sheet had (channel, handle, lock, buffers): the check now fails and says what is missing
+    bad = bridgecheck.hardware_listed(blocks, dict(hardware=[dict(desc=x) for x in ("Drawer channel x2", "Handle x1", "Drawer lock x1", "Buffers x4")]), base)
+    assert not bad["ok"] and "Glass shelf" in bad["note"] and "Glass support" in bad["note"] and "LED profile" in bad["note"] and "LED driver" in bad["note"]
+    # the engine's own parts, unchanged, are never asked for on the list
+    assert bridgecheck.drawn_items(base, base) == []
+    # Go with your assumptions: the AI's answer to each open question is listed, not the question
+    as_(KUSHAL)
+    STATE["plan"] = dict(questions=[dict(text="Where does the LED profile sit under the drawer?", options=[], assume="LED profile under the drawer, 20 from the front"),
+                                    dict(text="Glass type?", options=["Clear", "Frosted"], assume="Toughened clear glass 8 mm, 300 deep, on 4 studs")],
+                         assumptions=[], summary="Open shelf with glass and LED")
+    c.post(A + "/bridge/1/ai", data={"text": "open shelf with a glass shelf and an LED"})
+    j = job()
+    c.post("%s/bridge/1/ai/%d/answer" % (A, j.id), data={"k": "1", "value": "Clear", "typed": ""})
+    c.post("%s/bridge/1/ai/%d/assume" % (A, j.id))
+    assert aibridge.assumed(job()) == ["LED profile under the drawer, 20 from the front"]          # only the open one, as the AI's answer
+    v = c.get(A + "/view/1").text
+    assert "LED profile under the drawer, 20 from the front" in v
+    # an older request (no answer stored): says which question it was
+    with db.Session() as s:
+        jj = s.get(db.BridgeJob, j.id); jj.questions = [dict(q, assume="") for q in jj.questions]; s.commit()
+    assert aibridge.assumed(job()) == ["Assumed by the AI: Where does the LED profile sit under the drawer?"]
+    with db.Session() as s:
+        s.get(db.BridgeJob, j.id).status = "cancelled"; s.commit()
 
 
 def test_approved_drawing_needs_a_new_revision():

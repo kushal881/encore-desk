@@ -80,7 +80,7 @@ def _base(s, o, l):
 
 # ---- the hardware list follows the bridge drawing (Kushal's staging test, 30-Nov-2026) ---------------------------------------
 COUNTED = re.compile(r"hinge|shutter|door|drawer|channel|runner|handle|knob|led|light|profile|glass|lock", re.I)
-def bridge_hardware(engine_hw, blocks, reply):
+def bridge_hardware(engine_hw, blocks, reply, base=()):
     """The hardware list of an AI bridge drawing, from the drawing itself: the engine's lines for things the bridge does not
     change are kept; hinges are counted from the shutters drawn (crank as the AI or the engine said it), drawer channels from
     the drawer fronts, handles from the handles drawn; every other item the AI listed follows; every accessory the AI drew
@@ -88,7 +88,7 @@ def bridge_hardware(engine_hw, blocks, reply):
     out = [dict(h) for h in engine_hw if not COUNTED.search(h.get("desc", ""))]
     ai = [h for h in reply.get("hardware") or [] if h.get("item") and h.get("qty")]
     shutters = [b for b in blocks if re.search(r"shutter|door", b["name"], re.I) and b.get("mat", "board") == "board"]
-    drawers = [b for b in blocks if re.search(r"drawer_?front|drawer\d+$", b["name"], re.I)]
+    drawers = [b for b in blocks if re.search(r"(^|_)drawer_?front\d*$", b["name"], re.I)]    # the fronts only (not "handle_drawer1", the box parts)
     handles = [b for b in blocks if re.search(r"handle|knob", b["name"], re.I)]
     crank = next((m.group(0) for h in ai + [dict(item=x.get("desc", "")) for x in engine_hw]
                   for m in [re.search(r"(\d+\s*)?crank(\s*\d+)?|full overlay|half overlay|inset", h["item"], re.I)] if m and "hinge" in h["item"].lower()), "")
@@ -99,7 +99,8 @@ def bridge_hardware(engine_hw, blocks, reply):
             n, crank or "crank TO BE CONFIRMED in the hand check", len(shutters), "" if len(shutters) == 1 else "s"))
     if drawers:
         ch = next((h["item"] for h in ai if re.search(r"channel|runner|tandem", h["item"], re.I)), "Drawer channel (pair)")
-        lines.append("%s x%d (1 per drawer)" % (ch, len(drawers)))
+        ch = re.sub(r",?\s*\(?pairs?\)?\s*$", "", ch, flags=re.I).strip()
+        lines.append("%s, %d pair%s (1 pair per drawer)" % (ch, len(drawers), "" if len(drawers) == 1 else "s"))
     if handles:
         hd = next((h["item"] for h in ai if re.search(r"handle|knob", h["item"], re.I)), "Handle")
         lines.append("%s x%d (as drawn)" % (hd, len(handles)))
@@ -110,13 +111,10 @@ def bridge_hardware(engine_hw, blocks, reply):
         lines.append("%s x%g" % (h["item"], h["qty"]))
     for ln in lines:
         listed |= bridgecheck._words(ln)
-    added = {b["name"] for b in reply.get("add") or []}
-    for b in blocks:
-        if b["name"] in added and (b.get("mat") in ("acc", "ms") or bridgecheck.ACC_NAME.search(b["name"])) and not re.search(r"shutter|door|drawer|handle|knob", b["name"], re.I):
-            if not (bridgecheck._words(b["name"].replace("_", " ")) & listed):
-                d = [round(b["box"][i + 3] - b["box"][i]) for i in range(3)]
-                lines.append("%s %d x %d x %d x1 (as drawn)" % (b["name"].replace("_", " ").strip().capitalize(), *d))
-                listed |= bridgecheck._words(b["name"].replace("_", " "))
+    for g in bridgecheck.drawn_items(blocks, base):                  # every non-board part drawn or changed, listed from its drawn size
+        if not bridgecheck._listed(g["stem"], listed):
+            lines.append("%s x%d (as drawn)" % (g["label"], g["n"]))
+            listed |= bridgecheck._words(g["stem"])
     for ln in lines:
         out.append(dict(id="", desc=ln + " (bridge drawing, counted by the desk)", image=None))
     for k, h in enumerate(out, 1):
@@ -160,7 +158,10 @@ def open_questions(j):
 
 
 def assumed(j):
-    return [q["text"] for q in (j.questions or []) if q.get("assumed")] + list(j.assumptions or [])
+    """What the AI assumed (Kushal's retest 30-Nov-2026): for each question left open, the AI's own answer to it ("LED profile
+    under the drawer, 20 from the front"), not the question; then its other assumptions. Older requests (no answer stored)
+    say which question it was."""
+    return [q.get("assume") or "Assumed by the AI: %s" % q["text"] for q in (j.questions or []) if q.get("assumed")] + list(j.assumptions or [])
 
 
 def _check_allowed(o, l, user):
@@ -266,7 +267,7 @@ def draw(ref: str, no: int, jid: int, user=User):
         bb = bridgecheck._bbox(blocks)
         if kind == "new" or not sp["item"].get("product_code"):
             sp["item"]["product_code"] = "%d x %d x %d" % tuple(bb)
-        sp["hardware"] = bridge_hardware(sp.get("hardware") or [], blocks, reply)
+        sp["hardware"] = bridge_hardware(sp.get("hardware") or [], blocks, reply, base)
         files = engines.draw(sp, "%d/line%d/aibridge/%d" % (o.id, no, jid), edir)
     except (RuntimeError, ValueError) as e:
         with db.Session() as s:
@@ -278,7 +279,7 @@ def draw(ref: str, no: int, jid: int, user=User):
     except RuntimeError:
         bom_n = None
     sizes = [x for x in reply["sizes"]] + [float(a) for _, a in answers if a.replace(".", "", 1).isdigit()]
-    auto = bridgecheck.run(blocks, sp, files["pdf"], bom_n, sizes, files.get("dxf"), [b["name"] for b in reply.get("add") or []])
+    auto = bridgecheck.run(blocks, sp, files["pdf"], bom_n, sizes, files.get("dxf"), base)
     with db.Session() as s:
         rq = db.EngineRequest(order_ref=ref[:80], product=l.name.split("(")[0].strip(), asked_by=user.name,
                               text=("AI bridge drawing for Product %d: %s" % (no, j.request)

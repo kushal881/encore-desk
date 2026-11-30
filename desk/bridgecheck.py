@@ -9,7 +9,53 @@ Each check -> dict(title, ok, note)."""
 import itertools, re
 
 TOL = 1.0
-ACC_NAME = re.compile(r"led|light|profile|glass|lock|handle|knob|hinge|channel|runner|basket|rail|bracket", re.I)
+ACC_NAME = re.compile(r"led|light|profile|glass|lock|handle|knob|hinge|channel|runner|basket|rail|bracket|support|stud|pin|driver|strip|clip|cleat", re.I)
+FRONTS = re.compile(r"shutter|door|drawer|handle|knob", re.I)          # counted from the fronts (hinges, channels, handles)
+
+
+def _stem(name):
+    """"glass_shelf", "glass_support_3", "support_L" -> the item it is ("glass support", "support")."""
+    s = re.sub(r"[_\s-]*(\d+|l|r|left|right|front|back|top|bottom|a|b)$", "", name.strip().lower())
+    s = re.sub(r"[_\s-]*(\d+|l|r|left|right|front|back|top|bottom)$", "", s)
+    return " ".join(s.replace("_", " ").split())
+
+
+def drawn_items(blocks, base=()):
+    """Every part of the bridge drawing that is new or changed against the engine's own parts (base) and is not cut from board:
+    glass, LED / light profiles, supports, studs, locks, brackets ... (fronts are counted separately). -> [dict(stem, n, dims,
+    label)] grouped by what it is, so 4 glass supports are one line "x4". (Kushal's retest 30-Nov-2026: a glass shelf that
+    replaced a base shelf, or parts named "support", were missed.)"""
+    was = {b["name"]: (tuple(round(v) for v in b["box"]), b.get("mat", "board")) for b in base}
+    groups = {}
+    for b in blocks:
+        if FRONTS.search(b["name"]):
+            continue
+        if was.get(b["name"]) == (tuple(round(v) for v in b["box"]), b.get("mat", "board")):
+            continue                                                   # the engine's own part, unchanged
+        if not (b.get("mat") in ("acc", "ms") or ACC_NAME.search(b["name"])):
+            continue                                                   # a board part: on the cut list, not here
+        d = sorted((round(b["box"][i + 3] - b["box"][i]) for i in range(3)), reverse=True)
+        st = _stem(b["name"]) or b["name"]
+        g = groups.setdefault(st, dict(stem=st, n=0, dims=d))
+        g["n"] += 1
+    out = []
+    for st, g in groups.items():
+        L, W, T = g["dims"]
+        if "glass" in st and "support" not in st and "stud" not in st:
+            label = "%s %d x %d, %d mm thick" % (st.capitalize(), L, W, T)
+        elif re.search(r"led|light|profile|strip", st):
+            label = "%s %d x %d, length %d mm" % (st.capitalize().replace("Led", "LED"), W, T, L)
+        else:
+            label = "%s %d x %d x %d" % (st.capitalize(), L, W, T)
+        out.append(dict(g, label=label))
+    if any(re.search(r"led|light", g["stem"]) for g in out):
+        out.append(dict(stem="led driver", n=1, dims=[0, 0, 0], label="LED driver (to suit the LED profile)", needed_by="LED"))
+    return out
+
+
+def _listed(stem, words):
+    w = _words(stem)
+    return bool(w) and w <= words
 
 
 def hinges_for(height):
@@ -115,9 +161,9 @@ def user_sizes(blocks, sizes, dxf=None):
     return dict(title="Every size you gave is drawn and dimensioned", ok=not why, note="; ".join(why))
 
 
-def hardware_listed(blocks, spec, added=()):
+def hardware_listed(blocks, spec, base=()):
     """The hardware list follows the drawing (Kushal 30-Nov-2026): the hinge count is the count for the shutters drawn, and
-    every accessory the AI added (LED profile, glass shelf, lock ...) is on the list."""
+    every non-board part the AI drew or changed (glass shelf, supports, LED profile and its driver, lock ...) is on the list."""
     hw = " ".join((h.get("desc") or "") for h in spec.get("hardware") or [])
     why = []
     shutters = [b for b in blocks if re.search(r"shutter|door", b["name"], re.I) and b.get("mat", "board") == "board"]
@@ -126,16 +172,15 @@ def hardware_listed(blocks, spec, added=()):
     if want != got:
         why.append("%d shutter%s need %d hinges, the list says %d" % (len(shutters), "" if len(shutters) == 1 else "s", want, got))
     words = _words(hw)
-    for b in blocks:
-        if b["name"] in set(added) and (b.get("mat") in ("acc", "ms") or ACC_NAME.search(b["name"])) \
-                and not re.search(r"shutter|door|drawer|handle|knob", b["name"], re.I) and not (_words(b["name"].replace("_", " ")) & words):
-            why.append("%s is drawn but not on the hardware list" % b["name"])
+    for g in drawn_items(blocks, base):
+        if not _listed(g["stem"], words):
+            why.append("%s is drawn but not on the hardware list" % g["label"])
     return dict(title="Hardware list follows the drawing", ok=not why, note="; ".join(why))
 
 
-def run(blocks, spec, pdf, bom_panels, sizes, dxf=None, added=()):
+def run(blocks, spec, pdf, bom_panels, sizes, dxf=None, base=()):
     return [sizes_add_up(blocks, (spec.get("item") or {}).get("product_code")), bom_matches(blocks, bom_panels), sheet_format(pdf, spec),
-            user_sizes(blocks, sizes, dxf), hardware_listed(blocks, spec, added)]
+            user_sizes(blocks, sizes, dxf), hardware_listed(blocks, spec, base)]
 
 
 def passed(checks):
