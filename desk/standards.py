@@ -100,6 +100,21 @@ def size(key):
         return dict(L=_nums(x.l), D=_nums(x.d), H=_nums(x.h), note=x.note, confirmed=x.confirmed)
 
 
+def item_name(key):
+    """The item's name as on the Standards page."""
+    with db.Session() as s:
+        seed(s); s.commit()
+        x = s.scalar(select(db.Standard).where(db.Standard.key == key))
+        return x.item if x else key
+
+
+def items(kind="size"):
+    """-> [(key, item)] of the table, in its order (for a "which standard item is it?" question)."""
+    with db.Session() as s:
+        seed(s); s.commit()
+        return [(x.key, x.item) for x in s.scalars(select(db.Standard).where(db.Standard.kind == kind).order_by(db.Standard.order, db.Standard.id))]
+
+
 def value(key, preferred=False):
     """A clearance or limit in mm, from the table (the preferred value when asked and given)."""
     with db.Session() as s:

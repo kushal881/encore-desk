@@ -1,0 +1,54 @@
+{# Layout step 4: furniture (issues #102 / #103), placed by the rules from the brief only; red flags until right. #}
+<div class="body">
+  <div style="font-weight:600">4. Furniture</div>
+  <div class="small sub">Placed from the brief by the rules on the Standards page: standard sizes first, chair space 700, aisles 900 / 1200 after the chair space, door swings and columns kept clear. Drag an item on the plan to move it.</div>
+  {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;color:#B91C1C;padding:10px">{{ error }}</div>{% endif %}
+  {% if fv.stale %}<div class="card" role="alert" style="border-color:#9A4508;color:#9A4508;padding:8px" class="small">The rooms or the brief changed since the layout was suggested: suggest it again.</div>{% endif %}
+  {% for t in fv.flags %}<div class="small" role="alert" style="color:#B91C1C">&#9888; {{ t }}</div>{% endfor %}
+  {% if fv.clash %}<div class="small" role="alert" style="color:#B91C1C">&#9888; {{ fv.clash|length }} item{{ 's' if fv.clash|length != 1 }} moved into a clash (red on the plan)</div>{% endif %}
+  <div style="display:flex;flex-wrap:wrap;gap:4px" role="list" aria-label="Rooms">
+    {% for r in rows if r.brief %}{% set red = fv.by_room[r.id]|selectattr('block')|list or fv.lines[r.id]|selectattr('ask')|list %}
+    <a role="listitem" href="?step=furniture&room={{ r.room }}" class="lstep {{ 'on' if srow and srow.id == r.id }}" style="text-decoration:none;padding:4px 10px">{{ r.name }} <b>{{ fv.by_room[r.id]|selectattr('placed')|list|length }}</b>{% if red %} <span style="color:#B91C1C">!</span>{% endif %}</a>{% endfor %}
+  </div>
+  {% if srow %}{% set lines = fv.lines[srow.id] %}{% set its = fv.by_room[srow.id] %}
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <div style="display:flex;gap:6px"><b style="flex-grow:1">{{ srow.name }}</b>{% set z = LR.size(srow) %}<span class="small sub">{% if z %}{{ z[0] }} x {{ z[1] }}{% if srow.site_w %} (site){% endif %}{% endif %}</span></div>
+    {% for x in lines %}{% set li = its|selectattr('line', 'equalto', x.k)|list %}
+    <div class="small" style="border:1px solid {{ '#B91C1C' if x.ask or li|selectattr('block')|list else '#E3E1DA' }};border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;gap:4px">
+      <div><b>{{ x.b.text }}</b></div>
+      {% if x.ask %}
+        <div style="color:#9A4508"><b>?</b> {{ x.ask }}</div>
+        {% if may and not locked %}<form method="post" action="/orders/{{ o.source_ref }}/layout/line/{{ srow.id }}/{{ x.k }}/item" style="display:flex;gap:4px">
+          <label class="sr" for="li{{ x.k }}">Standard item for {{ x.b.text }}</label>
+          <select id="li{{ x.k }}" name="value" style="flex:1 1 auto;min-width:0"><option value="">Pick the standard item…</option>{% for k, n in fv.std_items %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select>
+          <button class="sm">Use</button></form>{% endif %}
+      {% else %}
+        <div>{{ li|selectattr('placed')|list|length }} of {{ x.b.qty }} placed · {{ li[0].name if li else '' }}{% if li %} {{ li[0].L }} x {{ li[0].D }}{% if li[0].H %} x {{ li[0].H }}{% endif %}{% endif %}
+          · {% if x.custom %}<span class="tag ask" title="{{ x.reason }}">custom</span> <span class="sub">{{ x.reason }}</span>{% else %}<span class="tag ok">standard</span>{% endif %}</div>
+        {% if not x.b.sizes and x.opts|length > 1 and may and not locked %}
+        <form method="post" action="/orders/{{ o.source_ref }}/layout/line/{{ srow.id }}/{{ x.k }}/size" style="display:flex;gap:4px;align-items:center">
+          <label for="ls{{ x.k }}" class="sub">Size</label>
+          <select id="ls{{ x.k }}" name="value" style="flex:1 1 auto;min-width:0"><option value="">First standard size that fits</option>{% for op in x.opts %}<option value="{{ op|join(' x ') }}" {{ 'selected' if x.b.pick and x.b.pick|list == op|list }}>{{ op[0] }} x {{ op[1] }}{% if op[2] %} x {{ op[2] }}{% endif %}</option>{% endfor %}</select>
+          <button class="sm">Use</button></form>{% endif %}
+        {% for i in li if i.block %}{% for c in i.block %}{% if loop.first and i.n == 1 %}<div style="color:#B91C1C">&#9888; {{ c.text }}. Nearest safe size: {{ c.safe|select|join(' x ') }}. Change the brief line.</div>{% endif %}{% endfor %}{% endfor %}
+        {% if li and li[0].flags %}<div class="sub">{{ li[0].flags|join(' · ') }}</div>{% endif %}
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if sitem %}
+  <div class="card" style="padding:8px;display:flex;gap:6px;align-items:center" class="small">
+    <span class="small" style="flex-grow:1"><b>{{ sitem.name }}</b> {{ sitem.n }} · {{ sitem.L }} x {{ sitem.D }}{% if fv.clash.get(sitem.id) %}<br><span style="color:#B91C1C">&#9888; {{ fv.clash[sitem.id] }}</span>{% endif %}</span>
+    {% if may and not locked %}<form method="post" action="/orders/{{ o.source_ref }}/layout/item/{{ sitem.id }}/rotate"><button class="sm">Turn 90°</button></form>{% endif %}
+  </div>{% endif %}
+</div>
+<div class="foot">
+  {% if far >= 4 %}<span class="tag ok">&#10003; Furniture confirmed</span>{% endif %}
+  <span class="small sub" style="flex-grow:1;min-width:0">{{ fv.n }} item{{ 's' if fv.n != 1 }}{% set nred = fv.flags|length + fv.clash|length + fv.asks|length + fv.blocked|length %}{% if nred %} · <span style="color:#B91C1C">{{ nred }} to fix</span>{% endif %}</span>
+  {% if may and not locked %}
+  <form method="post" action="/orders/{{ o.source_ref }}/layout/suggest" {% if fv.n %}onsubmit="return confirm('Suggest the layout again? Items moved by hand are placed again.')"{% endif %}><button class="sm" style="min-height:44px;white-space:nowrap">{{ 'Suggest again' if fv.n else 'Suggest layout' }}</button></form>
+  {% if fv.n %}<form method="post" action="/orders/{{ o.source_ref }}/layout/furniture-ok"><button class="primary" style="white-space:nowrap" {{ 'disabled' if not fv.ready }}>Furniture is right</button></form>{% endif %}
+  {% endif %}
+</div>
+<form method="post" id="movef" action="" hidden><input name="dx"><input name="dy"></form>

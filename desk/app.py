@@ -2562,3 +2562,5 @@ from .layoutrooms import router as _layoutrooms                      # steps 2 a
 app.include_router(_layoutrooms)
 from .standards import router as _standards                          # issues #102 / #103: Standards (sizes, clearances, limits)
 app.include_router(_standards)
+from .layoutfurn import router as _layoutfurn                        # step 4: furniture from the brief, by the rules
+app.include_router(_layoutfurn)

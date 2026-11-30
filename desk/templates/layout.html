@@ -25,7 +25,7 @@
 </style>
 <div class="lsteps" role="list" aria-label="Layout steps">
   {% for k, label in steps %}{% set i = loop.index0 %}
-  {% if i <= far and i <= 2 %}<a role="listitem" href="?step={{ k }}" class="lstep {{ 'on' if k == step }} {{ 'done' if i < far }}" style="text-decoration:none" {{ 'aria-current=step' if k == step }}><b>{{ '&#10003;'|safe if i < far else loop.index }}</b>{{ label }}</a>
+  {% if i <= far and i <= 3 %}<a role="listitem" href="?step={{ k }}" class="lstep {{ 'on' if k == step }} {{ 'done' if i < far }}" style="text-decoration:none" {{ 'aria-current=step' if k == step }}><b>{{ '&#10003;'|safe if i < far else loop.index }}</b>{{ label }}</a>
   {% else %}<span role="listitem" class="lstep" title="{{ 'Comes next' if i <= far + 1 else 'Not reached yet' }}" style="opacity:.6"><b>{{ loop.index }}</b>{{ label }}</span>{% endif %}{% endfor %}
 </div>
 <div class="lw">
@@ -34,7 +34,7 @@
       <b style="flex-grow:1">{% if lay and summary %}Plan read: {{ summary }}{% else %}Floor plan{% endif %}</b>
       {% if svg %}<button type="button" class="vbtn" id="zout" aria-label="Zoom out">&minus;</button><button type="button" class="vbtn" id="zin" aria-label="Zoom in">+</button><button type="button" class="vbtn" id="zfit">Fit</button>{% endif %}
     </div>
-    <div class="vp" id="vp">
+    <div class="vp" id="vp" {% if step == 'furniture' and may and not locked %}data-move="/orders/{{ o.source_ref }}/layout/item/"{% endif %}>
       {% if svg %}{{ svg|safe }}
       {% else %}<div class="sub" style="padding:24px">{% if lay and lay.error %}{{ lay.error }}{% else %}No floor plan yet. Upload the client's .dwg or .dxf, or a sketch, on the right.{% endif %}</div>{% endif %}
     </div>
@@ -86,6 +86,7 @@
     </div>
     {% elif step == 'rooms' %}{% include "_layout_rooms.html" %}
     {% elif step == 'brief' %}{% include "_layout_brief.html" %}
+    {% elif step == 'furniture' %}{% include "_layout_furniture.html" %}
     {% endif %}
   </section>
 </div>
@@ -96,9 +97,20 @@ function set(){svg.setAttribute('viewBox',vb.join(' '))}
 function zoom(f,cx,cy){cx=cx==null?vb[0]+vb[2]/2:cx;cy=cy==null?vb[1]+vb[3]/2:cy;vb=[cx-(cx-vb[0])*f,cy-(cy-vb[1])*f,vb[2]*f,vb[3]*f];set();}
 document.getElementById('zin').onclick=function(){zoom(0.8)};document.getElementById('zout').onclick=function(){zoom(1.25)};document.getElementById('zfit').onclick=function(){vb=v0.slice();set()};
 vp.addEventListener('wheel',function(e){e.preventDefault();var r=svg.getBoundingClientRect();zoom(e.deltaY<0?0.9:1.1,vb[0]+(e.clientX-r.left)/r.width*vb[2],vb[1]+(e.clientY-r.top)/r.height*vb[3]);},{passive:false});
-vp.addEventListener('pointerdown',function(e){drag={x:e.clientX,y:e.clientY,vb:vb.slice(),moved:false};});
-window.addEventListener('pointermove',function(e){if(!drag)return;var r=svg.getBoundingClientRect(),dx=(e.clientX-drag.x)/r.width*vb[2],dy=(e.clientY-drag.y)/r.height*vb[3];if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y)>4)drag.moved=true;vb=[drag.vb[0]-dx,drag.vb[1]-dy,vb[2],vb[3]];set();});
-window.addEventListener('pointerup',function(e){var d=drag;drag=null;if(d&&!d.moved){var t=e.target.closest&&e.target.closest('.room');if(t){var u=new URLSearchParams(location.search);u.set('room',t.getAttribute('data-room'));location.href='?'+u.toString()+'#r'+t.getAttribute('data-room');}}});
+var mov=vp.getAttribute('data-move'),it=null;
+vp.addEventListener('pointerdown',function(e){var g=mov&&e.target.closest&&e.target.closest('.item');
+  if(g){it={g:g,x:e.clientX,y:e.clientY,moved:false};e.preventDefault();return;}
+  drag={x:e.clientX,y:e.clientY,vb:vb.slice(),moved:false};});
+window.addEventListener('pointermove',function(e){var r=svg.getBoundingClientRect();
+  if(it){var dx=(e.clientX-it.x)/r.width*vb[2],dy=(e.clientY-it.y)/r.height*vb[3];if(Math.abs(e.clientX-it.x)+Math.abs(e.clientY-it.y)>4)it.moved=true;
+    it.g.setAttribute('transform','translate('+dx+' '+dy+')');it.dx=dx;it.dy=dy;return;}
+  if(!drag)return;var dx=(e.clientX-drag.x)/r.width*vb[2],dy=(e.clientY-drag.y)/r.height*vb[3];if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y)>4)drag.moved=true;vb=[drag.vb[0]-dx,drag.vb[1]-dy,vb[2],vb[3]];set();});
+window.addEventListener('pointerup',function(e){
+  if(it){var x=it;it=null;var id=x.g.getAttribute('data-item');
+    if(x.moved){var f=document.getElementById('movef');f.action=mov+id+'/move';f.dx.value=Math.round(x.dx);f.dy.value=Math.round(-x.dy);f.submit();}
+    else{var u=new URLSearchParams(location.search);u.set('item',id);u.delete('room');location.href='?'+u.toString();}return;}
+  var d=drag;drag=null;if(d&&!d.moved){var g=e.target.closest&&e.target.closest('.item');if(g){var u=new URLSearchParams(location.search);u.set('item',g.getAttribute('data-item'));u.delete('room');location.href='?'+u.toString();return;}
+  var t=e.target.closest&&e.target.closest('.room');if(t){var u=new URLSearchParams(location.search);u.set('room',t.getAttribute('data-room'));u.delete('item');location.href='?'+u.toString()+'#r'+t.getAttribute('data-room');}}});
 })();
 </script>
 {% endblock %}

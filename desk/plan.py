@@ -230,7 +230,7 @@ def summary(plan):
                                                            n("doors") + n("windows"))
 
 
-def svg(plan, selected=0, width=None):
+def svg(plan, selected=0, width=None, items=None, outlines=None):
     """The plan as SVG (y up in the drawing, so the picture is flipped): walls, glass, partitions, doors with swings, windows,
     columns, beams (dashed), rooms you can click (data-room)."""
     x0, y0, x1, y1 = plan["bbox"]
@@ -266,5 +266,20 @@ def svg(plan, selected=0, width=None):
             out.append('<path d="M %s A %.1f %.1f 0 0 0 %s" fill="none" stroke="#9A4508" stroke-width="%.1f"/>' % (f(p0), r, r, f(p1), sw))
         else:
             out.append('<circle cx="%s" cy="%s" r="%.0f" fill="#9A4508"/>' % (*f(d["at"]).split(","), sw * 4))
+    for b in outlines or []:                                             # a room's site size where it differs from the plan (dashed red)
+        out.append('<rect x="%s" y="%s" width="%.0f" height="%.0f" fill="none" stroke="#B91C1C" stroke-width="%.1f" stroke-dasharray="%.0f %.0f" style="pointer-events:none"/>'
+                   % (*f([b[0], b[3]]).split(","), b[2] - b[0], b[3] - b[1], sw * 1.5, sw * 6, sw * 4))
+    for it in items or []:                                               # furniture: chair / front space faint, footprint, name
+        for z in it["Z"]:
+            out.append('<rect x="%s" y="%s" width="%.0f" height="%.0f" fill="#0E6B5C" fill-opacity=".07" stroke="none" style="pointer-events:none"/>'
+                       % (*f([z[0], z[3]]).split(","), z[2] - z[0], z[3] - z[1]))
+        F = it["F"]
+        col = "#B91C1C" if it["red"] else "#0E6B5C" if it["sel"] else "#17191C"
+        out.append('<g class="item" data-item="%d" style="cursor:move"><rect x="%s" y="%s" width="%.0f" height="%.0f" fill="%s" stroke="%s" stroke-width="%.1f"/>'
+                   '<title>%s</title><text x="%s" y="%s" font-size="%.0f" text-anchor="middle" dominant-baseline="middle" fill="%s" style="pointer-events:none">%s</text></g>'
+                   % (it["id"], *f([F[0], F[3]]).split(","), F[2] - F[0], F[3] - F[1], "#FEE2E2" if it["red"] else "#DCEFEA" if it["sel"] else "#fff", col,
+                      sw * (2.5 if it["red"] or it["sel"] else 1.2), it["name"].replace("<", ""),
+                      *f([(F[0] + F[2]) / 2, (F[1] + F[3]) / 2]).split(","), min(sw * 10, (F[3] - F[1]) * 0.3, (F[2] - F[0]) * 0.18), col,
+                      re.sub(r"[^A-Za-z]", "", "".join(w[0] for w in it["name"].split()[:3])).upper()))
     out.append("</svg>")
     return "\n".join(out)
