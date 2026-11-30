@@ -9,20 +9,25 @@ from email.message import EmailMessage
 
 COMPANY = "info@encoreprimefurniture.com"
 
+from . import legal
+
+# The drawing emails C1-C4 (issue #51, R1, Kushal 30-Nov-2026): the portal is where the client views, asks for changes and approves;
+# the attached PDF is for reference; an email reply from the client's own address is the fallback. Shared wording: desk/legal.py.
+_ASK = legal.PORTAL_ASK + "\n\n" + legal.REPLY_FALLBACK + "\n\n" + legal.NO_START
 TEMPLATES = {
     "first": ("Drawings for approval (first issue)", "Drawings for approval: {quote} · {client}",
-              "Dear {contact},\n\nThe drawings for quotation {quote} ({count} drawing{s}, {revs}) are ready for your approval. "
-              "The complete set is attached as one PDF.\n\nPlease reply to this email to approve them, or tell us any change you need "
-              "and the drawing number it is on.\n\nRegards,\n{user}\nEncore Prime Furniture"),
+              "Dear {contact},\n\nThe drawings for quotation {quote} ({count} drawing{s}: {revs}) are ready for your approval.\n\n"
+              + _ASK + "\n\nRegards,\n{user}\nEncore Prime Furniture"),
     "revised": ("Revised drawings", "Revised drawings: {quote} · {client}",
-                "Dear {contact},\n\nAs discussed, the drawings for quotation {quote} have been revised ({revs}). The updated set "
-                "is attached as one PDF.\n\nPlease reply to this email to approve them, or tell us any further change.\n\nRegards,\n{user}\nEncore Prime Furniture"),
+                "Dear {contact},\n\nAs discussed, the drawings for quotation {quote} have been revised ({revs}).\n\n"
+                + _ASK + "\n\nRegards,\n{user}\nEncore Prime Furniture"),
     "additional": ("Additional products", "Additional drawings: {quote} · {client}",
-                   "Dear {contact},\n\nThe drawings for the products added to quotation {quote} ({revs}) are ready for your approval. "
-                   "The set is attached as one PDF.\n\nPlease reply to this email to approve them.\n\nRegards,\n{user}\nEncore Prime Furniture"),
+                   "Dear {contact},\n\nThe drawings for the products added to quotation {quote} ({revs}) are ready for your approval.\n\n"
+                   + _ASK + "\n\nRegards,\n{user}\nEncore Prime Furniture"),
     "cancelled": ("Cancelled products", "Cancelled products: {quote} · {client}",
-                  "Dear {contact},\n\nSome products have been cancelled from quotation {quote}. The updated set is attached as one PDF; "
-                  "the cancelled drawings are marked.\n\nPlease reply to confirm.\n\nRegards,\n{user}\nEncore Prime Furniture"),
+                  "Dear {contact},\n\nSome products have been cancelled from quotation {quote}. " + legal.WITHDRAWN + " The updated set is "
+                  "on our client portal (the link is below) and attached as one PDF for your reference; the cancelled drawings are marked.\n\n"
+                  "Please confirm on the portal, or by replying to this email from your own address.\n\nRegards,\n{user}\nEncore Prime Furniture"),
 }
 
 
