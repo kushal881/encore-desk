@@ -8,7 +8,7 @@
 {% set base = '/portal/orders/' ~ o.source_ref %}
 <style>
 main{max-width:1440px}
-.pw{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,420px);gap:14px;height:calc(100vh - 215px);min-height:540px}
+.pw{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,420px);gap:14px;height:calc(100vh - 215px);min-height:420px}
 @media (max-width:900px){.pw{grid-template-columns:1fr;height:auto}.pw .pd{height:65vh}.pw .pc{height:85vh}}
 .pd,.pc{background:#fff;border:1px solid #E3E1DA;border-radius:12px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .pc{border-color:#0E6B5C}
@@ -17,6 +17,9 @@ main{max-width:1440px}
 #psheet{flex:1 1 auto;min-height:0;overflow:auto;background:#FAFAF7}
 .ppin{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:13px;background:#9A4508;color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .ppin.new{background:#0E6B5C}
+.ppin.sent{background:#fff;color:#9A4508;border:2px solid #9A4508;opacity:.9;cursor:pointer}
+.ppin.hl{background:#1D4ED8;color:#fff;border-color:#fff;opacity:1;transform:translate(-50%,-50%) scale(1.3);z-index:6}
+.pchip[data-n]{cursor:pointer}.pchip.hl{outline:2px solid #1D4ED8}
 #ppop{position:absolute;z-index:30;display:none;background:#fff;border:1px solid #0E6B5C;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:10px;width:250px;flex-direction:column;gap:7px}
 #pmsgs{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:10px 12px}
 .me{align-self:flex-end;background:#F1EFE9;border-radius:14px 14px 4px 14px;padding:8px 11px;font-size:13px;max-width:88%;display:flex;flex-direction:column;gap:5px}
@@ -63,7 +66,7 @@ main{max-width:1440px}
     <div id="psheet">
       <div id="sheet" style="position:relative;width:100%">
         <img id="img" src="{{ base }}/d/{{ d.r.id }}/sheet/{{ sheet }}" alt="Drawing {{ d.r.number }} Rev {{ d.r.rev }}, sheet {{ sheet }}" style="width:100%;display:block;{{ 'cursor:crosshair' if d.status != 'approved' }}">
-        {% for m in marks %}{% if m.shown == ('r%d' % d.r.id if sheet == 1 else 'r%ds%d' % (d.r.id, sheet)) %}<span class="ppin" title="{{ m.label }}">{{ m.no }}</span>{% endif %}{% endfor %}
+        {% for m in marks %}{% if m.shown == ('r%d' % d.r.id if sheet == 1 else 'r%ds%d' % (d.r.id, sheet)) %}<span class="ppin sent" data-ask="{{ m.ask_id or 0 }}" data-n="{{ m.client_no or m.no }}" style="left:{{ m.x }}%;top:{{ m.y }}%" title="Sent: {{ m.label }}" aria-label="Your marker {{ m.client_no or m.no }} (sent): {{ m.label }}">{{ m.client_no or m.no }}</span>{% endif %}{% endfor %}
         {% if d.status != 'approved' %}<div id="ppop" role="dialog" aria-label="Your comment">
           <div style="display:flex;align-items:center;gap:6px"><span class="ppin new" id="popn" style="position:static;transform:none">1</span><b class="small" style="flex-grow:1">Your comment here</b><button type="button" id="popx" class="pbtn" style="min-height:28px;min-width:28px" aria-label="Close">&times;</button></div>
           <label class="sr" for="poptext" style="position:absolute;left:-9999px">What should change here</label>
@@ -125,15 +128,29 @@ main{max-width:1440px}
   </section>
 </div>
 <script>
+/* issue #94: the page fits the screen exactly (no page scroll) on a laptop, whatever sits above the drawing */
+(function(){var v=document.querySelector('.pw');if(!v)return;
+function fitPage(){if(window.innerWidth<=900){v.style.height='';return;}var de=document.documentElement;
+  for(var i=0;i<3;i++){var over=de.scrollHeight-window.innerHeight;if(Math.abs(over)<1)break;var h=Math.max(420,v.getBoundingClientRect().height-over);if(Math.abs(h-v.getBoundingClientRect().height)<1)break;v.style.height=h+'px';}}
+fitPage();window.addEventListener('resize',fitPage);window.addEventListener('load',fitPage);})();
 var z = 100;
 function zoom(dz){ z = Math.max(50, Math.min(400, z + dz)); document.getElementById('sheet').style.width = z + '%'; document.getElementById('zp').textContent = z + '%'; }
 (function(){
 var m = document.getElementById('pmsgs'); if (m) m.scrollTop = m.scrollHeight;                    /* newest at the bottom */
+/* issue #94: a chip in the chat lights up its marker on the drawing, and a marker its chip */
+function pins(ask, n){ var p = document.querySelectorAll('.ppin.sent[data-ask="' + ask + '"][data-n="' + n + '"]');
+  return p.length ? p : document.querySelectorAll('.ppin.sent[data-ask="0"][data-n="' + n + '"]'); }
+document.addEventListener('click', function(e){ var c = e.target.closest('.pchip[data-n]'), p = e.target.closest('.ppin.sent');
+  if (!c && !p) return; document.querySelectorAll('.hl').forEach(function(x){ x.classList.remove('hl'); });
+  var ask = (c || p).getAttribute('data-ask'), n = (c || p).getAttribute('data-n');
+  if (c){ c.classList.add('hl'); pins(ask, n).forEach(function(x){ x.classList.add('hl'); x.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'smooth'}); }); }
+  else { p.classList.add('hl'); var ch = document.querySelector('.pchip[data-ask="' + ask + '"][data-n="' + n + '"]') || document.querySelector('.pchip[data-n="' + n + '"]');
+         if (ch){ ch.classList.add('hl'); ch.scrollIntoView({block: 'nearest', behavior: 'smooth'}); } } });
 var q = document.getElementById('swq'); if (q) q.addEventListener('input', function(){ var v = q.value.toLowerCase().trim();
   document.querySelectorAll('.sw a[data-name]').forEach(function(a){ a.style.display = !v || a.getAttribute('data-name').indexOf(v) >= 0 ? '' : 'none'; }); });
 var fl = document.getElementById('fl'); if (fl) fl.addEventListener('change', function(){ document.getElementById('fln').textContent = fl.files.length ? fl.files[0].name : ''; });
 var img = document.getElementById('img'), pop = document.getElementById('ppop'); if (!pop) return;
-var staged = [], at = null, SHEET = {{ sheet }}, START = {{ (marks|map(attribute='no')|max) if marks else 0 }}, chips = document.getElementById('pchips');
+var staged = [], at = null, SHEET = {{ sheet }}, START = 0, chips = document.getElementById('pchips');      /* issue #94: each request numbers its markers 1, 2, 3 */
 function close(){ pop.style.display = 'none'; at = null; }
 img.addEventListener('click', function(e){ var r = img.getBoundingClientRect(); at = {x: (e.clientX - r.left) / r.width * 100, y: (e.clientY - r.top) / r.height * 100};
   pop.style.left = Math.min(at.x, 70) + '%'; pop.style.top = Math.min(at.y, 80) + '%'; pop.style.display = 'flex';

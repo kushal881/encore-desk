@@ -152,12 +152,21 @@ def ask(text, product, model, markers, engines_dir, history=(), images=()):
     """-> dict(kind change | answer | cannot, said, values, answer, problems).
     product = plain description (Product N, name, size, issued state); markers = ["1 = note, on Part (view)"];
     history = earlier turns on this product, [(typed, reply)]."""
+    hv, hs = chg.understand(text, product.get("family", ""))
+    if hv and set(hv) == {"hinge"}:                     # issue #94: a hinge side is the desk's own rule, never left to the AI's guess
+        return dict(kind="change", said=hs, values=hv, problems=[], answer="")
+    fam = product.get("family", "")
+    if re.search(r"\bhing", text, re.I) and not hv:
+        if fam in chg.HINGE_FAMILIES and not re.search(r"\b(left|right)\b", text, re.I):
+            return dict(kind="cannot", said="", values={}, problems=[], answer="Which side should the shutter be hinged: left or right? For example: hinge left.")
+        if fam not in chg.HINGE_FAMILIES and re.search(r"\b(left|right)\b", text, re.I):
+            return dict(kind="cannot", said="", values={}, problems=[], answer="The approved engine hinges these shutters on the outer edges by rule; the side can't be chosen for this product.")
     if not configured():
         values, said = chg.understand(text, product.get("family", ""))
         if values:                                    # the desk's own change keys (L, hinge, shelves ...), applied by spec.build
             return dict(kind="change", said=said, values=values, problems=[], answer="")
         if re.search(r"\?\s*$|^(why|what|how|which|can|is|are|does|do)\b", text.strip(), re.I):
-            return dict(kind="cannot", said="", values={}, problems=[], answer="Questions need the AI assistant, which is not switched on yet (no API key in Railway). Size, shelf, hinge, screen and raceway changes work without it.")
+            return dict(kind="cannot", said="", values={}, problems=[], answer="Questions need the AI assistant, which is not switched on yet (no API key in Railway). Size, shelf, screen and raceway changes, and the hinge side of pedestals and side units, work without it.")
         return dict(kind="cannot", said="", values={}, problems=[], answer=said)
     user = "\n".join([
         "PRODUCT: %s" % json.dumps(product, sort_keys=True),

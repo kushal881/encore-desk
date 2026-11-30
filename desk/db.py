@@ -432,6 +432,8 @@ class Mark(Base):
     by: Mapped[str] = mapped_column(String(120), default="")
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
     turn_id: Mapped[int] = mapped_column(Integer, default=0)            # issue #82: the AI message it went out with (0 = a chip not sent yet)
+    client_no: Mapped[int] = mapped_column(Integer, default=0)          # issue #94: the number the client saw (1, 2, 3 in their request); 0 = staff marker / old data
+    ask_id: Mapped[int] = mapped_column(Integer, default=0)             # issue #94: the client's change request (approval record) it was sent with
 
 
 class Review(Base):

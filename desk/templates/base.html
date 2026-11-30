@@ -73,8 +73,9 @@ a.tile:hover,a.tile.on{border-color:#0E6B5C;box-shadow:0 0 0 1px #0E6B5C}
 button.big,a.btn.big{min-height:48px;padding:0 22px;font-size:15px;font-weight:600}
 a.btn{display:inline-flex;align-items:center;justify-content:center;border:1px solid #0E6B5C;border-radius:6px;text-decoration:none;color:#0E6B5C;background:#fff}
 a.btn.primary{background:#0E6B5C;color:#fff}
-.subnav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 24px;background:#fff;border-bottom:1px solid #E3E1DA}
-.subnav a.tab{padding:6px 12px;border-radius:6px;text-decoration:none;color:#0E6B5C;border:1px solid transparent}
+.subnav{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;padding:10px 24px;background:#fff;border-bottom:1px solid #E3E1DA;min-width:0;overflow-x:auto;scrollbar-width:thin}
+.subnav>*{flex-shrink:0;white-space:nowrap}.subnav .crumbname{flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.subnav a.tab{padding:6px 10px;border-radius:6px;text-decoration:none;color:#0E6B5C;border:1px solid transparent}
 .subnav a.tab.on{background:#17191C;color:#fff}.subnav a.tab:hover{border-color:#0E6B5C}
 :target{scroll-margin-top:16px;outline:3px solid #F2B441;outline-offset:3px;border-radius:8px}
 button.danger{border-color:#B91C1C;color:#B91C1C}
