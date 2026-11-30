@@ -8,11 +8,12 @@ import re
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
-from . import auth, db
+from . import auth, db, plan as planmod
 from .app import T, User, ctx
 
 router = APIRouter()
-KINDS = (("size", "Standard sizes (mm, L x D x H)"), ("clearance", "Clearances for planning (mm)"), ("limit", "Strength limits for custom sizes"))
+KINDS = (("size", "Standard sizes (mm, L x D x H)"), ("clearance", "Clearances for planning (mm)"), ("limit", "Strength limits for custom sizes"),
+         ("layer", "Plan layers: what a client's drawing layer holds (#106)"))
 
 # kind, key, item, L, D, H, value, preferred, note
 SEED = [
@@ -72,6 +73,9 @@ SEED = [
     ("limit", "board_length", "Board length (joint in the middle beyond)", "", "", "", 2400, None, "board 2400 x 1800; laminate 2400 x 1200"),
     ("limit", "board_width", "Board width", "", "", "", 1800, None, ""),
 ]
+# the plan-layer table (#106): item = words a layer name contains (comma-separated; "=name" for the whole name), note = what it holds.
+# The first row that matches wins, so partitions ("prefab wall") come before walls.
+SEED += [("layer", "layer_%d" % (i + 1), words, "", "", "", None, None, role) for i, (words, role) in enumerate(planmod.LAYER_SEED)]
 FIELDS = ("item", "l", "d", "h", "value", "preferred", "note")
 
 
@@ -110,6 +114,13 @@ def value(key, preferred=False):
         return (x.preferred if preferred and x.preferred else x.value)
 
 
+def layer_table():
+    """The plan-layer table [(words, role)] in its order, as edited on this page."""
+    with db.Session() as s:
+        seed(s); s.commit()
+        return [(x.item, x.note) for x in s.scalars(select(db.Standard).where(db.Standard.kind == "layer").order_by(db.Standard.order, db.Standard.id))]
+
+
 def _may_edit(user):
     return auth.level(user) in ("admin", "admin2")
 
@@ -122,7 +133,7 @@ def page(request: Request, saved: str = "", user=User):
         seed(s); s.commit()
         rows = list(s.scalars(select(db.Standard).order_by(db.Standard.order, db.Standard.id)))
         log = list(s.scalars(select(db.StandardLog).order_by(db.StandardLog.id.desc()).limit(30)))
-    return T.TemplateResponse(request, "standards.html", ctx(user, nav="standards", kinds=KINDS, rows=rows, log=log, saved=saved,
+    return T.TemplateResponse(request, "standards.html", ctx(user, nav="standards", kinds=KINDS, rows=rows, log=log, saved=saved, roles=planmod.ROLES,
                                                               can_confirm=user.role == "admin"))
 
 
@@ -150,6 +161,8 @@ async def save(request: Request, sid: int, user=User):
             else:
                 if f == "item" and not raw:
                     raise HTTPException(400, "The name cannot be empty")
+                if f == "note" and x.kind == "layer" and raw not in planmod.ROLE_NAMES:
+                    raise HTTPException(400, "%s: pick what the layer holds from the list" % x.item)
                 if f in ("l", "d", "h") and raw and not re.fullmatch(r"\d{2,5}( ?/ ?\d{2,5})*", raw):
                     raise HTTPException(400, "%s: sizes are numbers in mm separated by /, for example 1200 / 1350" % x.item)
                 new = raw
