@@ -139,7 +139,7 @@ def page(request: Request, ref: str, room: int = 0, step: str = "", error: str =
         raise HTTPException(404, "This project has no layout")
     lay = current(o.id)
     far = LR.reached(lay)
-    if step not in LR.ORDER or LR.ORDER.index(step) > min(far, 2):        # furniture and approval come in the next PRs                # a step not reached yet opens the furthest one reached
+    if step not in LR.ORDER or LR.ORDER.index(step) > min(far, 2):        # a step not reached yet (or not built yet) opens the furthest one reached
         step = LR.ORDER[min(far, 2)]
     rooms = (lay.plan or {}).get("rooms") or [] if lay else []
     rows = LR.rooms(lay) if far >= 1 else []
