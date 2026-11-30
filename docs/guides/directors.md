@@ -11,7 +11,7 @@ Kushal decides everything; Sushil approves day-to-day work but cannot make major
 | Role | Who | Can | Cannot |
 | --- | --- | --- | --- |
 | Admin | Kushal | Everything: approvals, engine changes, unlocking client-approved drawings, roles, settings | — |
-| Secondary admin | Sushil Singhal | Approve requests and day-to-day changes, backup approver when Kushal is away | Engine changes, role changes, unlocking client-approved drawings |
+| Secondary admin | Sushil Singhal | Approve requests and day-to-day changes, backup approver when Kushal is away, archive and reopen projects | Engine changes, role changes, unlocking client-approved drawings, deleting a test project permanently |
 | Sales | e.g. Anchal, Twinkle | Projects, quotation changes, client emails, give clients portal access | Approvals |
 | Designer | drawing staff | Specify, generate, review, change requests | Approvals, unlocking |
 | Production | factory | View production sets, BOM, cut lists; receive stop alerts | Change client drawings |
