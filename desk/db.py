@@ -395,6 +395,9 @@ class ProductionSet(Base):
     spec: Mapped[dict] = mapped_column(JSON, default=dict)               # the specification it was drawn from ({} = the revision's, older sets)
     released_by: Mapped[str] = mapped_column(String(120), default="")    # released to the shop floor ("" = not yet)
     released_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    joinery: Mapped[bool] = mapped_column(Boolean, default=False)        # joinery sheet + drilling list asked for (engines v20, 30-Nov-2026)
+    drilling: Mapped[str] = mapped_column(Text, default="")              # the drilling list Excel ("" = none)
+    drilling_note: Mapped[str] = mapped_column(Text, default="")         # holes counted, or why it could not be made
 
 
 class ProdChange(Base):
