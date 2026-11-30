@@ -17,8 +17,8 @@ A = "/orders/Q-2026-10-444"
 
 def test_templates_and_addresses():
     s, b = issuing.fill("first", "Q-1", "Achievers Apparels", "Mr Singh", ["Encore-Nov-2026-06-01 Rev A", "Encore-Nov-2026-06-02 Rev A"], "Suraj")
-    assert s == "Drawings for approval: Q-1 · Achievers Apparels" and b.startswith("Dear Mr Singh,") and "(2 drawings, Encore-Nov-2026-06-01 Rev A, Encore" in b
-    assert "reply to this email to approve" in b and b.endswith("Suraj\nEncore Prime Furniture")
+    assert s == "Drawings for approval: Q-1 · Achievers Apparels" and b.startswith("Dear Mr Singh,") and "(2 drawings: Encore-Nov-2026-06-01 Rev A, Encore" in b
+    assert "on our client portal" in b and "Approved for manufacturing" in b and b.endswith("Suraj\nEncore Prime Furniture")   # issue #51: portal first
     assert issuing.fill("revised", "Q-1", "X", "", ["A Rev B"], "K")[0] == "Revised drawings: Q-1 · X" and "Dear Sir / Madam" in issuing.fill("first", "Q", "X", "", [], "K")[1]
     assert issuing.emails("a@x.com, B@Y.in;c@z.co") == ["a@x.com", "b@y.in", "c@z.co"]
     with pytest.raises(ValueError):
