@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Standards · Encore drawing desk{% endblock %}
+{% block body %}
+{# Standards (issues #102 / #103 section 8): read by the layout tool and the AI. Draft rows stay "draft" until Kushal ticks them. #}
+<div class="page">
+  <h1 style="margin:0;font-size:22px">Standards</h1>
+  <div class="sub">Encore's standard sizes, planning clearances and strength limits. The layout tool and the AI read them from here: change a value and the next layout uses it. Rows marked <span class="tag ask">draft</span> are recommendations from common practice and are not confirmed yet. Every change is recorded below.</div>
+  {% if saved %}<div class="card" role="status" style="border-color:#0E6B5C;background:#F3FAF8">Saved.</div>{% endif %}
+  {% for kind, title in kinds %}
+  <div class="card" style="overflow-x:auto">
+    <div style="font-weight:600">{{ title }}</div>
+    {% set cols = 'minmax(160px,1.4fr) repeat(3,minmax(80px,1fr)) minmax(140px,1.4fr) 130px 70px' if kind == 'size' else 'minmax(200px,2fr) 90px 90px minmax(140px,1.4fr) 130px 70px' %}
+    <div style="min-width:820px;display:flex;flex-direction:column;gap:4px;font-size:13px">
+      <div style="display:grid;grid-template-columns:{{ cols }};gap:6px;color:#5B5F66;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em">
+        <span>Item</span>{% if kind == 'size' %}<span>L</span><span>D</span><span>H</span>{% else %}<span>Value</span><span>Preferred</span>{% endif %}<span>Note</span><span>Status</span><span></span></div>
+      {% for r in rows if r.kind == kind %}
+      <form method="post" action="/standards/{{ r.id }}" id="s{{ r.id }}" style="display:grid;grid-template-columns:{{ cols }};gap:6px;align-items:center;{% if saved == r.id|string %}background:#F3FAF8;{% endif %}">
+        <label class="sr" for="i{{ r.id }}">Item</label><input id="i{{ r.id }}" name="item" value="{{ r.item }}" style="min-height:34px;min-width:0">
+        {% if kind == 'size' %}
+        {% for f in ('l', 'd', 'h') %}<label class="sr" for="{{ f }}{{ r.id }}">{{ f|upper }} of {{ r.item }}</label><input id="{{ f }}{{ r.id }}" name="{{ f }}" value="{{ r[f] }}" placeholder="—" style="min-height:34px;min-width:0">{% endfor %}
+        {% else %}
+        <label class="sr" for="v{{ r.id }}">Value of {{ r.item }}</label><input id="v{{ r.id }}" name="value" value="{{ r.value if r.value is not none }}" inputmode="numeric" style="min-height:34px;min-width:0">
+        <label class="sr" for="p{{ r.id }}">Preferred value of {{ r.item }}</label><input id="p{{ r.id }}" name="preferred" value="{{ r.preferred if r.preferred is not none }}" inputmode="numeric" placeholder="—" style="min-height:34px;min-width:0">
+        {% endif %}
+        <label class="sr" for="n{{ r.id }}">Note</label><input id="n{{ r.id }}" name="note" value="{{ r.note }}" title="{{ r.note }}" style="min-height:34px;min-width:0">
+        <span class="small" style="display:flex;gap:4px;align-items:center">
+          {% if can_confirm %}<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" name="confirmed" value="1" {{ 'checked' if r.confirmed }} style="width:18px;min-height:18px"> Confirmed</label>
+          {% else %}<input type="hidden" name="confirmed" value="{{ '1' if r.confirmed }}">{% endif %}
+          {% if not r.confirmed %}<span class="tag ask">draft</span>{% elif not can_confirm %}<span class="tag ok">Confirmed</span>{% endif %}</span>
+        <button class="sm">Save</button>
+      </form>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+  <div class="card">
+    <div style="font-weight:600">Changes</div>
+    {% for c in log %}<div class="small">{{ c.at|when }} · {{ c.by }} · <b>{{ c.item }}</b>, {{ c.field }}: {{ c.old or '—' }} → {{ c.new or '—' }}</div>
+    {% else %}<div class="sub small">No changes yet: every row is as drafted in issue #102.</div>{% endfor %}
+  </div>
+</div>
+{% endblock %}

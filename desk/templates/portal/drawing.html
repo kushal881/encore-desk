@@ -106,7 +106,8 @@ main{max-width:1440px}
         <div class="row" style="gap:6px;flex-wrap:nowrap"><label class="sr" for="cd" style="position:absolute;left:-9999px">6-digit code from your email</label><input id="cd" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6-digit code" style="flex:1 1 auto;width:auto">
           <button class="pbtn" name="do" value="code" style="white-space:nowrap">{{ 'New code' if code_sent else 'Email me a code' }}</button></div>
         <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input type="checkbox" name="agree" value="1" style="width:20px;min-height:20px;margin-top:2px" {{ 'checked' if form.agree }}>
-          <span class="small">I approve this drawing ({{ d.r.number }} Rev {{ d.r.rev }}) for manufacturing as shown.</span></label>
+          <span class="small">{{ legal.statement(o.client.name, '%s Rev %s'|format(d.r.number, d.r.rev)) }}</span></label>
+        {% set lk = legal.linked(legal.TICK_NOTICE) %}<div class="small sub" id="tick-notice">{{ lk[0] }}<a href="/portal/terms" target="_blank" rel="noopener">{{ lk[1] }}</a>{{ lk[2] }}</div>
         <button class="btn" name="do" value="approve">Approve</button>
       </form>
       {% endif %}
