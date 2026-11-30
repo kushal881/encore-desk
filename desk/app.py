@@ -1970,7 +1970,8 @@ def move_engine(ref: str, no: int, user=User):
 
 
 @app.post("/orders/{ref}/sets/{kind}")
-def make_sets(request: Request, ref: str, kind: str, job_order: str = Form(""), job_order_date: str = Form(""), deadline: str = Form(""), user=User):
+def make_sets(request: Request, ref: str, kind: str, job_order: str = Form(""), job_order_date: str = Form(""), deadline: str = Form(""),
+              joinery: str = Form(""), user=User):
     """Production (kind PRODUCTION) or subcontractor (VENDOR) drawings for every issued product, made from the issued revision
     on the engine version that revision was issued on. Only after the order is released to production."""
     kind = kind.upper()
@@ -2003,6 +2004,11 @@ def make_sets(request: Request, ref: str, kind: str, job_order: str = Form(""), 
             # made again for the same revision: keeps its P number, release and construction changes (screen 11)
             sp = __import__("copy").deepcopy(prev.spec if prev is not None and prev.spec else r.spec)
             sp["drawing_set"], sp["production"] = kind, dict(details)
+            want_j = bool(joinery) and kind == "PRODUCTION" and r.engine_version != bridge.BRIDGE and engines.has_joinery(engines.dir_for(r.engine_version)[0])
+            if want_j:                                             # engines v20: the joinery sheet, one page added to the production drawing
+                sp["joinery_sheet"] = True
+            else:
+                sp.pop("joinery_sheet", None)
             if approved_on:                                        # the client's approval, when it has been recorded for this issue
                 sp.setdefault("drawing", {}).update(approved="CLIENT", approval_date=approved_on)
             edir, ver = engines.dir_for(r.engine_version)
@@ -2014,10 +2020,22 @@ def make_sets(request: Request, ref: str, kind: str, job_order: str = Form(""), 
                     files = engines.draw_set(sp, "%d/line%d/%s/rev%s-p%d" % (o.id, l.no, kind.lower(), r.rev, prev.prod_no if prev else 1), edir)
             except RuntimeError as e:
                 failed.append("product %d (%s)" % (l.no, str(e)[:120])); continue
+            drill, dnote = "", ""
+            if want_j:                                             # and the drilling list (Excel), one row per hole per panel
+                try:
+                    dl = engines.drilling(sp, "%d/line%d/%s/rev%s-p%d-drilling.xlsx" % (o.id, l.no, kind.lower(), r.rev, prev.prod_no if prev else 1), edir)
+                    drill = dl["path"]
+                    dnote = "%d holes" % dl["holes"] + ("; problems: " + "; ".join(dl["problems"][:3]) if dl["problems"] else "")
+                except RuntimeError as e:
+                    dnote = "The drilling list could not be made: %s" % str(e)[:200]
+            elif joinery and kind == "PRODUCTION":
+                dnote = ("Bridge drawing: no joinery sheet or drilling list (not an engine product)" if r.engine_version == bridge.BRIDGE
+                         else "The approved engines of this revision (%s) have no joinery sheet yet" % (r.engine_version or "default"))
             keep = dict(prod_no=prev.prod_no, released_by=prev.released_by, released_at=prev.released_at) if prev is not None else {}
             for old in s.scalars(select(db.ProductionSet).where(db.ProductionSet.line_id == l.id, db.ProductionSet.kind == kind)):
                 s.delete(old)
-            ps_ = db.ProductionSet(line_id=l.id, revision_id=r.id, kind=kind, files=files, details=details, engine_version=ver, made_by=user.name, spec=sp, **keep)
+            ps_ = db.ProductionSet(line_id=l.id, revision_id=r.id, kind=kind, files=files, details=details, engine_version=ver, made_by=user.name, spec=sp,
+                                   joinery=want_j, drilling=drill, drilling_note=dnote, **keep)
             s.add(ps_)                                                 # one set per product: the same record goes to the bucket
             made_sets.append(ps_)
             made.append("%s Rev %s" % (r.number, r.rev))
@@ -2028,6 +2046,8 @@ def make_sets(request: Request, ref: str, kind: str, job_order: str = Form(""), 
     for ps_ in made_sets if folder else []:                          # kept in the storage bucket, after the record is saved
         for f in ps_.files:
             storage.keep(f.get("pdf"), "%s/Other/Production/%d-%s" % (folder, ps_.id, storage.safe(f.get("name") or os.path.basename(f.get("pdf", "")))))
+        if ps_.drilling:
+            storage.keep(ps_.drilling, "%s/Other/Production/%d-Drilling list.xlsx" % (folder, ps_.id))
     return _after(request, ref)
 
 
@@ -2201,6 +2221,19 @@ def _set_file(sid, i):
         order_ = s.get(db.Order, line.order_id)
         rev = s.get(db.Revision, ps.revision_id)
         return ps, ps.files[i], line, order_.source_ref, rev
+
+
+@app.get("/sets/{sid}/drilling.xlsx")
+def set_drilling(request: Request, sid: int, user=User):
+    """The drilling list of one product's production set (engines v20): production staff, like the production drawings."""
+    if not auth.sees_production(user):
+        raise HTTPException(403, "Production files are for the production team and the administrators")
+    with db.Session() as s:
+        ps = s.get(db.ProductionSet, sid)
+        line = s.get(db.OrderLine, ps.line_id) if ps else None
+    if ps is None or not ps.drilling:
+        raise HTTPException(404, "No drilling list was made for this product")
+    return storage.serve(request, ps.drilling, "Drilling list Product %d P%d.xlsx" % (line.no, ps.prod_no), download=True, who=user.name, order_id=line.order_id)
 
 
 @app.get("/sets/{sid}/{i}", response_class=HTMLResponse)

@@ -279,6 +279,41 @@ def bom(specs, key, edir=None, panel_saw=False, client="Client"):
         shutil.rmtree(work, ignore_errors=True)
 
 
+def has_joinery(edir=None):
+    """True when the approved engines can make the joinery sheet and the drilling list (encore-approved v20, 30-Nov-2026)."""
+    tool = os.path.join(edir or ENGINES_DIR or "", "tool")
+    try:
+        return "def sheet(" in open(os.path.join(tool, "joinery.py"), encoding="utf-8").read() and \
+            "--xlsx" in open(os.path.join(tool, "holes.py"), encoding="utf-8").read()
+    except OSError:
+        return False
+
+
+def drilling(spec, key, edir=None):
+    """The approved engines' DRILLING LIST (tool/holes.py --xlsx): one row per hole per panel of one product.
+    -> dict(path, holes, problems) under FILES/key, or raises RuntimeError with the engine's reason."""
+    edir = edir or ENGINES_DIR
+    tool = os.path.join(edir or "", "tool")
+    if not has_joinery(edir):
+        raise RuntimeError("The approved engines (%s) have no drilling list yet." % version_label())
+    work = tempfile.mkdtemp(prefix="desk_drill_")
+    try:
+        sp = os.path.join(work, "spec.json")
+        json.dump(spec, open(sp, "w", encoding="utf-8"), indent=1)
+        out = os.path.join(FILES, key)
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        env = {k: v for k, v in os.environ.items() if k != "ENCORE_ENGINE_APPROVAL_RUN"}      # the lock check always applies here
+        r = subprocess.run([sys.executable, "-W", "ignore", os.path.join(tool, "holes.py"), sp, "--xlsx", out], capture_output=True, text=True,
+                           timeout=300, cwd=tool, env=env)
+        m = re.search(r"DRILLING LIST: (\d+) holes", r.stdout)
+        if not m or not os.path.exists(out):
+            lines = [l for l in (r.stderr + "\n" + r.stdout).splitlines() if l.strip()]
+            raise RuntimeError((lines[-1] if lines else "The engine gave no output.").split("Error: ")[-1].strip()[:400])
+        return dict(path=out, holes=int(m.group(1)), problems=[l.strip()[len("PROBLEM"):].strip() for l in r.stdout.splitlines() if l.strip().startswith("PROBLEM")])
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def has_cutting(edir=None):
     """True when the approved engines have the cutting-diagram and panel-label command (tool/board_cutting.py make)."""
     f = os.path.join(edir or ENGINES_DIR or "", "tool", "board_cutting.py")
