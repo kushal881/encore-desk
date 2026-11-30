@@ -1,0 +1,14 @@
+{% extends "portal/base.html" %}
+{% block title %}Portal terms{% endblock %}
+{% block body %}
+{# issue #51 (R4): the drawing-approval terms. The wording lives in desk/legal.py. #}
+<div class="card" style="max-width:760px">
+  <div class="sub">Client portal</div>
+  <h1>Portal terms</h1>
+  <p>{{ legal.SIGNIN_NOTICE }}</p>
+  <h2 style="font-size:16px">Drawing approval</h2>
+  <p>{{ legal.TERMS }}</p>
+  <div class="small sub">{{ legal.COMPANY }} · IMT Manesar, Gurugram</div>
+  <a href="{{ '/portal/orders' if email else '/portal/login' }}">&larr; Back</a>
+</div>
+{% endblock %}

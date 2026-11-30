@@ -506,6 +506,39 @@ class Layout(Base):
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class Standard(Base):
+    """One standard (issues #102 / #103): a furniture size (L / D / H lists in mm), a planning clearance or a strength limit
+    (value, preferred). Read by the layout tool and the AI; edited by the administrators on the Standards page."""
+    __tablename__ = "standard"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(12), default="size")       # size | clearance | limit
+    key: Mapped[str] = mapped_column(String(40), unique=True)
+    item: Mapped[str] = mapped_column(Text, default="")
+    l: Mapped[str] = mapped_column(String(120), default="")
+    d: Mapped[str] = mapped_column(String(120), default="")
+    h: Mapped[str] = mapped_column(String(120), default="")
+    value: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    preferred: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+    order: Mapped[int] = mapped_column(Integer, default=0)
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=False)     # ticked by Kushal; until then a draft
+    changed_by: Mapped[str] = mapped_column(String(120), default="")
+    changed_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class StandardLog(Base):
+    """Every change on the Standards page: who, when, which field, old -> new."""
+    __tablename__ = "standard_log"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    standard_id: Mapped[int] = mapped_column(Integer, default=0)
+    item: Mapped[str] = mapped_column(Text, default="")
+    field: Mapped[str] = mapped_column(String(20), default="")
+    old: Mapped[str] = mapped_column(Text, default="")
+    new: Mapped[str] = mapped_column(Text, default="")
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class LineArea(Base):
     """Where a product goes, when the client asks: several areas, each with a quantity, adding up to the product's qty.
     Printed in the sheet's Area field. No rows = the Area field stays as the quotation line has it (or blank)."""
