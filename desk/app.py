@@ -496,9 +496,22 @@ def _finish_gap(l):
     return finishcheck.reason(l.drawing.spec)
 
 
+def _old_engine(l):
+    """engines issue #41: '' or why this preview cannot be issued - it was drawn by an older engine than the one a drawing made
+    now would use (the newest approved, or the version an approved product is kept on). Bridge drawings are exempt."""
+    d = l.drawing
+    if d is None or d.status != "preview" or bridge.is_bridge(l) or getattr(l, "issued_current", False):
+        return ""
+    want = engines.expected_label(getattr(l, "engine_for", None))
+    if (d.engine_version or "") == want:
+        return ""
+    return "it was drawn with engines %s; the approved engines are now %s. Draw the preview again before issuing" % (d.engine_version or "of an earlier desk", want)
+
+
 def _ready(l):
     return bool(not l.cancelled_at and l.drawing and l.drawing.status == "preview" and not l.open_count and not any(c.status == "asked" for c in l.changes)
-                and not getattr(l, "ai_waiting", False) and not _finish_gap(l) and (not bridge.is_bridge(l) or bridge.checked(l.drawing)))
+                and not getattr(l, "ai_waiting", False) and not _finish_gap(l) and (not bridge.is_bridge(l) or bridge.checked(l.drawing))
+                and not _old_engine(l))
 
 
 def _why_not_ready(l):
@@ -520,7 +533,7 @@ def _why_not_ready(l):
         return "a change request is waiting for yes or no"
     if not l.drawing or l.drawing.status != "preview":
         return "no preview" if not l.drawing else "it could not be drawn"
-    return ""
+    return _old_engine(l)
 
 
 GUIDE_STEPS = ["Questions", "Previews", "Issue", "Client approval", "Production", "Completed"]
