@@ -1,0 +1,169 @@
+"""Standards (issues #102 / #103 section 8): Encore's standard furniture sizes, planning clearances and strength limits for
+custom sizes, as an editable table. The layout tool and the AI read them only from here; no size is written in code.
+Seeded with the DRAFT values of #102 (Claude's recommendation from common office-furniture practice, with Kushal's
+corrections of 30-Nov-2026: chair zone 700, aisles measured after the chair zones). Each row stays "draft" until an
+administrator ticks it confirmed. Every change is recorded (who, when, old -> new).
+Routes are kept here, apart from app.py; app.py includes this router at its end."""
+import re
+from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import select
+from . import auth, db
+from .app import T, User, ctx
+
+router = APIRouter()
+KINDS = (("size", "Standard sizes (mm, L x D x H)"), ("clearance", "Clearances for planning (mm)"), ("limit", "Strength limits for custom sizes"))
+
+# kind, key, item, L, D, H, value, preferred, note
+SEED = [
+    ("size", "ws_linear", "Linear workstation", "1050 / 1200 / 1350 / 1500", "600 / 750", "750", None, None, ""),
+    ("size", "ws_l", "L-shape workstation", "1500", "1500", "750", None, None, "main D 600, return D 450 / 600"),
+    ("size", "ws_screen", "Workstation screen", "", "", "300 / 450", None, None, "height above the top"),
+    ("size", "manager_table", "Manager table", "1500 / 1650 / 1800", "750 / 900", "750", None, None, ""),
+    ("size", "side_unit", "Side unit (manager table)", "900 / 1050", "450", "650", None, None, ""),
+    ("size", "director_table", "Director table", "1800 / 2100 / 2400", "900 / 1000", "750", None, None, ""),
+    ("size", "meeting_round", "Meeting table, round", "900 / 1050 / 1200", "", "750", None, None, "diameter: 900 (3) · 1050 (4) · 1200 (5)"),
+    ("size", "conference", "Conference table", "1800 / 2400 / 3000 / 3600 / 4800", "900 / 1200 / 1500", "750", None, None,
+     "1800 x 900 (6) · 2400 x 1200 (8) · 3000 x 1200 (10) · 3600 x 1200 (12) · 4800 x 1500 (16)"),
+    ("size", "pedestal", "Pedestal (under desk)", "400", "450 / 500", "650", None, None, "mobile 400 x 450 x 600"),
+    ("size", "low_storage", "Low storage / credenza", "800 / 900 / 1200 / 1500", "400 / 450", "750 / 900", None, None, ""),
+    ("size", "mid_storage", "Mid storage", "800 / 900 / 1200", "400", "1200", None, None, ""),
+    ("size", "tall_storage", "Tall storage / almirah", "900", "450", "1800 / 2100", None, None, ""),
+    ("size", "overhead", "Overhead storage", "", "350", "400 / 500", None, None, "L as the desk"),
+    ("size", "locker", "Locker (per door)", "300", "450", "1800", None, None, "3 / 4 / 5 tiers in 1800 H"),
+    ("size", "bookshelf", "Bookshelf", "900", "300 / 350", "1800 / 2100", None, None, ""),
+    ("size", "planter", "Planter storage (ESP 02)", "", "400", "900 / 1050 / 1200", None, None, "includes 150 planter"),
+    ("size", "reception", "Reception table", "1800 / 2400", "750", "750", None, None, "front ledge 1050 high"),
+    ("size", "cafe_table", "Café table", "600 / 750", "600 / 750", "750 / 1050", None, None, "square or round; 1050 = bar height"),
+    ("size", "pantry_counter", "Pantry counter", "", "600", "850 / 900", None, None, ""),
+    ("size", "kitchen_base", "Kitchen base unit", "", "580", "840", None, None, "carcass 740 + 100 legs; counter about 900"),
+    ("size", "kitchen_wall", "Kitchen wall unit", "", "350", "600", None, None, "tall unit 2100"),
+    ("size", "wardrobe", "Wardrobe", "", "600", "2100 / 2400", None, None, "shutter 450 to 600 wide"),
+    ("size", "sofa_1", "Sofa, 1-seater", "800 / 900", "800", "750 / 850", None, None, "seat height 420-450, seat depth 550"),
+    ("size", "sofa_2", "Sofa, 2-seater", "1400 / 1600", "800", "750 / 850", None, None, ""),
+    ("size", "sofa_3", "Sofa, 3-seater", "1800 / 2100", "800", "750 / 850", None, None, ""),
+    ("size", "sofa_l", "L-shape sofa", "2400", "1600", "750 / 850", None, None, ""),
+    ("size", "centre_table", "Centre table", "900 / 1050 / 1200", "450 / 600", "400 / 450", None, None, "round 600-900"),
+    ("size", "side_table", "Side table", "450 / 500", "450 / 500", "500 / 550", None, None, ""),
+    ("size", "lounge_chair", "Lounge chair", "700 / 800", "750", "", None, None, ""),
+    ("size", "visitor_chair", "Visitor chair (footprint)", "550", "550", "", None, None, "in front of a desk"),
+    ("size", "bench", "Bench / waiting seat", "1200 / 1800", "450", "450", None, None, "2-seat / 3-seat"),
+    ("size", "high_table", "Coffee / pantry high table", "1200", "600", "1050", None, None, "stools 650-750 high"),
+    ("size", "training_table", "Training table", "1200 / 1500", "600", "750", None, None, "2 people; flip-top optional"),
+    ("size", "podium", "Podium / lectern", "600", "450", "1100", None, None, ""),
+    ("size", "media_unit", "TV / media unit", "", "400 / 450", "450 / 600", None, None, "L as the wall"),
+    ("clearance", "chair_zone", "Office chair space from the desk edge", "", "", "", 700, None, "Kushal 30-Nov-2026; never inside an aisle"),
+    ("clearance", "main_aisle", "Main aisle (measured after the chair zones)", "", "", "", 1200, 1500, ""),
+    ("clearance", "secondary_aisle", "Secondary aisle (measured after the chair zones)", "", "", "", 900, None, ""),
+    ("clearance", "conference_wall", "Conference: table edge to wall", "", "", "", 900, 1050, ""),
+    ("clearance", "storage_front", "In front of storage with shutters / drawers", "", "", "", 900, None, ""),
+    ("clearance", "door_swing", "Door swing kept clear, plus", "", "", "", 150, None, ""),
+    ("clearance", "column_passage", "Passage round a column", "", "", "", 600, None, ""),
+    ("clearance", "window_access", "In front of windows and AC units", "", "", "", 600, None, ""),
+    ("clearance", "sofa_centre_table", "Sofa to centre table", "", "", "", 400, 450, ""),
+    ("clearance", "seating_path", "Walking path round a seating group", "", "", "", 900, None, ""),
+    ("limit", "shelf_span_18", "18 mm shelf span (else a support)", "", "", "", 900, 800, "preferred 800"),
+    ("limit", "top_span_25", "25 mm table top between legs without a mid support", "", "", "", 1800, None, ""),
+    ("limit", "top_overhang", "Top overhang past a leg / frame", "", "", "", 300, None, ""),
+    ("limit", "shutter_width", "Shutter width", "", "", "", 600, None, "hinges: up to 900 high 2, 1500 3, above 4"),
+    ("limit", "drawer_width", "Drawer width", "", "", "", 900, None, ""),
+    ("limit", "drawer_depth", "Drawer depth", "", "", "", 600, None, ""),
+    ("limit", "tall_unit_wall_fix", "Unit height needing wall fixing", "", "", "", 1800, None, "above this: wall fixing required"),
+    ("limit", "board_length", "Board length (joint in the middle beyond)", "", "", "", 2400, None, "board 2400 x 1800; laminate 2400 x 1200"),
+    ("limit", "board_width", "Board width", "", "", "", 1800, None, ""),
+]
+FIELDS = ("item", "l", "d", "h", "value", "preferred", "note")
+
+
+def seed(s):
+    """Adds the draft rows that are missing (by key). Rows already there are never changed."""
+    have = {x.key for x in s.scalars(select(db.Standard))}
+    n = 0
+    for i, (kind, key, item, l, d, h, value, pref, note) in enumerate(SEED):
+        if key not in have:
+            s.add(db.Standard(kind=kind, key=key, item=item, l=l, d=d, h=h, value=value, preferred=pref, note=note, order=i, confirmed=False, changed_by="draft (#102)"))
+            n += 1
+    return n
+
+
+def _nums(text):
+    return [int(x) for x in re.findall(r"\d+", text or "")]
+
+
+def size(key):
+    """-> dict(L=[..], D=[..], H=[..], note) of a standard size, from the table."""
+    with db.Session() as s:
+        seed(s); s.commit()
+        x = s.scalar(select(db.Standard).where(db.Standard.key == key))
+        if x is None:
+            raise KeyError(key)
+        return dict(L=_nums(x.l), D=_nums(x.d), H=_nums(x.h), note=x.note, confirmed=x.confirmed)
+
+
+def value(key, preferred=False):
+    """A clearance or limit in mm, from the table (the preferred value when asked and given)."""
+    with db.Session() as s:
+        seed(s); s.commit()
+        x = s.scalar(select(db.Standard).where(db.Standard.key == key))
+        if x is None:
+            raise KeyError(key)
+        return (x.preferred if preferred and x.preferred else x.value)
+
+
+def _may_edit(user):
+    return auth.level(user) in ("admin", "admin2")
+
+
+@router.get("/standards", response_class=HTMLResponse)
+def page(request: Request, saved: str = "", user=User):
+    if not _may_edit(user):
+        raise HTTPException(403, "Only the administrators can see and change the standards")
+    with db.Session() as s:
+        seed(s); s.commit()
+        rows = list(s.scalars(select(db.Standard).order_by(db.Standard.order, db.Standard.id)))
+        log = list(s.scalars(select(db.StandardLog).order_by(db.StandardLog.id.desc()).limit(30)))
+    return T.TemplateResponse(request, "standards.html", ctx(user, nav="standards", kinds=KINDS, rows=rows, log=log, saved=saved,
+                                                              can_confirm=user.role == "admin"))
+
+
+@router.post("/standards/{sid}")
+async def save(request: Request, sid: int, user=User):
+    """Saves one row; every changed field is recorded. Only Kushal (administrator) ticks a row confirmed."""
+    if not _may_edit(user):
+        raise HTTPException(403, "Only the administrators can change the standards")
+    form = await request.form()
+    with db.Session() as s:
+        x = s.get(db.Standard, sid)
+        if x is None:
+            raise HTTPException(404)
+        changed = []
+        for f in FIELDS:
+            if f not in form:
+                continue
+            raw = " ".join(str(form.get(f) or "").split())
+            if f in ("value", "preferred"):
+                if raw and not re.fullmatch(r"\d{1,5}", raw):
+                    raise HTTPException(400, "%s: give a whole number in mm" % x.item)
+                new = int(raw) if raw else None
+                if f == "value" and x.kind != "size" and new is None:
+                    raise HTTPException(400, "%s: the value cannot be empty" % x.item)
+            else:
+                if f == "item" and not raw:
+                    raise HTTPException(400, "The name cannot be empty")
+                if f in ("l", "d", "h") and raw and not re.fullmatch(r"\d{2,5}( ?/ ?\d{2,5})*", raw):
+                    raise HTTPException(400, "%s: sizes are numbers in mm separated by /, for example 1200 / 1350" % x.item)
+                new = raw
+            old = getattr(x, f)
+            if (old if old is not None else "") != (new if new is not None else ""):
+                changed.append((f, old, new)); setattr(x, f, new)
+        conf = bool(form.get("confirmed"))
+        if conf != x.confirmed:
+            if user.role != "admin":
+                raise HTTPException(403, "Only Kushal confirms a standard")
+            changed.append(("confirmed", x.confirmed, conf)); x.confirmed = conf
+        for f, old, new in changed:
+            s.add(db.StandardLog(standard_id=x.id, item=x.item, field=f, old="" if old is None else str(old), new="" if new is None else str(new), by=user.name))
+        if changed:
+            x.changed_by, x.changed_at = user.name, db.now()
+        s.commit()
+    return RedirectResponse("/standards?saved=%d#s%d" % (sid, sid), status_code=303)
