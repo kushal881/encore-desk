@@ -37,7 +37,8 @@ def test_archive():
         s.add(db.AiTurn(line_id=l1.id, typed="x", kind="change", status="trial")); s.commit()
     c.post(A + "/issue", data={"folder_no": "5", "back": "issue", "nos": "2 3"})      # issued: Remove from the desk is refused
     assert "Active projects (2)" in body("/projects")
-    # only the administrator; a reason is needed
+    # only the administrators (Kushal, and since issue #96 Sushil too); a reason is needed
+    as_(3)                                                                # staff: refused
     assert c.post(A + "/archive", data={"reason": "test"}).status_code == 403
     assert "Archive this project" not in c.get(A).text
     as_(1)
@@ -60,7 +61,7 @@ def test_archive():
     v = c.get(A).text
     assert "Archived</b>" in v and "test project" in v and "Reopen project" in v and c.get(A + "/view/2").status_code == 200   # drawings still open
     # reopen: back as it was
-    as_(2)
+    as_(3)
     assert c.post(A + "/reopen").status_code == 403
     as_(1)
     c.post(A + "/reopen")
