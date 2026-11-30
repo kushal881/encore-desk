@@ -48,7 +48,7 @@
   <summary><span>{{ area }} · {{ rows|length }} drawing{{ 's' if rows|length != 1 }}</span><span class="small sub" style="font-weight:400">{{ rows|selectattr('status', 'equalto', 'waiting')|list|length }} waiting for you</span></summary>
   {% for x in rows %}{% if x.kind == 'd' %}{% set d = x.d %}
   <div class="drow" data-st="{{ d.status }}" data-text="{{ (d.name ~ ' ' ~ d.code ~ ' ' ~ d.areas ~ ' ' ~ d.r.number)|lower }}">
-    <span>{% if d.status == 'waiting' and a.can_approve %}<input type="checkbox" class="pick" name="pick" value="{{ d.r.id }}" aria-label="Tick {{ d.name }}" style="width:20px;min-height:20px" {{ 'checked' if d.r.id in picked }}>{% endif %}</span>
+    <span>{% if d.status == 'waiting' and a.can_approve %}<input type="checkbox" class="pick" name="pick" value="{{ d.r.id }}" aria-label="Tick {{ d.name }}" data-rev="{{ d.r.number }} Rev {{ d.r.rev }}" style="width:20px;min-height:20px" {{ 'checked' if d.r.id in picked }}>{% endif %}</span>
     <a href="/portal/orders/{{ o.source_ref }}/d/{{ d.r.id }}" tabindex="-1"><img src="/portal/orders/{{ o.source_ref }}/d/{{ d.r.id }}/sheet/1" alt="" loading="lazy"></a>
     <span style="min-width:0"><a class="nm" href="/portal/orders/{{ o.source_ref }}/d/{{ d.r.id }}">{{ d.name }}</a>
       <span class="small sub" style="display:block">{{ d.code ~ ' · ' if d.code }}{{ d.r.number }} Rev {{ d.r.rev }} · {{ d.r.issued_at|when }} · {{ d.areas }} · Qty {{ d.qty }}</span>
@@ -93,7 +93,8 @@
     </div>
     {% if code_sent %}<div class="okmsg">We emailed a 6-digit code to {{ email }}. It is valid for 10 minutes. One code approves all the drawings you ticked.</div>{% endif %}
     <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input type="checkbox" name="agree" value="1" style="width:20px;min-height:20px;margin-top:2px" {{ 'checked' if form.agree }}>
-      <span>I approve the <span id="aagree">drawings marked "Waiting for you"</span> for manufacturing as shown, including sizes, finishes and quantities. After approval the drawings go to production. Changes after that may affect cost and delivery date.</span></label>
+      {% set st = legal.statement_parts(o.client.name) %}<span>{{ st[0] }}<span id="aagree">the drawings marked "Waiting for you" ({% for d in ds if d.status == 'waiting' %}{{ d.r.number }} Rev {{ d.r.rev }}{{ ', ' if not loop.last }}{% endfor %})</span>{{ st[1] }}</span></label>
+    {% set lk = legal.linked(legal.TICK_NOTICE) %}<div class="small sub" id="tick-notice">{{ lk[0] }}<a href="/portal/terms" target="_blank" rel="noopener">{{ lk[1] }}</a>{{ lk[2] }}</div>
     <button class="btn" name="do" value="approve" id="ado">Approve {{ sum.waiting }} drawing{{ '' if sum.waiting == 1 else 's' }}</button>
     {% if sum.changes %}<div class="small sub">{{ sum.changes }} drawing{{ ' has' if sum.changes == 1 else 's have' }} changes asked; it will come back as a new revision for approval.</div>{% endif %}
   {% endif %}
@@ -113,7 +114,8 @@ function count(){var sel=picks.filter(function(p){return p.checked}),n=sel.lengt
   document.getElementById('ago').textContent='Approve '+n+' · one email code';
   document.getElementById('ado').textContent='Approve '+n+' drawing'+(n===1?'':'s');
   document.getElementById('awhich').textContent=sel.length?'This approves the '+sel.length+' drawing'+(sel.length===1?'':'s')+' you ticked, with one code.':'With nothing ticked, this approves every drawing waiting for you. Tick drawings above to approve only those.';
-  document.getElementById('aagree').textContent=sel.length?sel.length+' drawing'+(sel.length===1?'':'s')+' I ticked':'drawings marked "Waiting for you"';
+  if(!window._agree0)window._agree0=document.getElementById('aagree').textContent;
+  document.getElementById('aagree').textContent=sel.length?sel.map(function(p){return p.getAttribute('data-rev')}).join(', '):window._agree0;
   var o=document.getElementById('aone'),first=sel[0]||picks[0];o.href=first?'/portal/orders/{{ o.source_ref }}/d/'+first.value:'#';}
 picks.forEach(function(p){p.addEventListener('change',count)});
 document.querySelectorAll('[data-sel]').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();var s=a.getAttribute('data-sel');picks.forEach(function(p){p.checked=s==='all'&&p.closest('.drow').style.display!=='none'});count();});});

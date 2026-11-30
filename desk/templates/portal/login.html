@@ -39,6 +39,7 @@
     {% endif %}
     <div class="sub">Opened the link from our email? You're signed in automatically.</div>
     <div class="sub">Trouble signing in? Contact your Encore sales person or <a href="mailto:kushal@encoreprimefurniture.com">kushal@encoreprimefurniture.com</a>.</div>
+    <div class="small" id="terms-notice" style="border-top:1px solid #EEECE6;padding-top:8px">{% set lk = legal.linked(legal.SIGNIN_NOTICE) %}{{ lk[0] }}<a href="/portal/terms">{{ lk[1] }}</a>{{ lk[2] }}</div>
   </div>
 </div>
 {% endblock %}

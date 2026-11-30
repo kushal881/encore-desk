@@ -26,6 +26,8 @@ COOKIE = "encore_portal"
 KEEP_DAYS, SHORT_HOURS, LINK_DAYS = 30, 12, 14
 CODE_MINUTES, CODE_TRIES, CODES_PER_HOUR = 10, 5, 5
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+from . import legal                                                     # issue #51: the client-facing legal wording, in one place
+T.env.globals["legal"] = legal
 T.env.filters["when"] = lambda d: d.replace(tzinfo=d.tzinfo or datetime.timezone.utc).astimezone(IST).strftime("%d %b %Y") if d else ""
 ON_SERVER = bool(os.environ.get("RAILWAY_ENVIRONMENT") or os.environ.get("RAILWAY_PROJECT_ID"))
 
@@ -244,6 +246,16 @@ def portal_root(request: Request):
         return RedirectResponse("/portal/orders", status_code=303)
     except PortalSignIn:
         return RedirectResponse("/portal/login", status_code=303)
+
+
+@router.get("/terms", response_class=HTMLResponse)
+def terms(request: Request):
+    """The portal terms (issue #51, R4): the drawing-approval clause. Open without signing in."""
+    try:
+        email = current(request)
+    except PortalSignIn:
+        email = ""
+    return page(request, "terms.html", email)
 
 
 @router.get("/login", response_class=HTMLResponse)
@@ -656,11 +668,18 @@ def set_pdf(request: Request, ref: str):
     return storage.serve(request, got[0], got[1], download=True, who=email, side="portal", order_id=o.id)
 
 
+def _before_regards(body, text):
+    """Puts the portal paragraph above the signature (issue #51: the email points to the portal), or at the end."""
+    body = body.rstrip()
+    i = body.rfind("\n\nRegards,")
+    return (body[:i] + "\n\n" + text + body[i:]) if i >= 0 else body + "\n\n" + text
+
+
 def personal_body(body, link):
     """The drawings email with the recipient's own portal link added."""
-    return body.rstrip() + "\n\nSee the drawings, ask for changes or approve them online:\n%s\n(This link is for you only. Approving asks for a one-time code sent to your email.)" % link
+    return _before_regards(body, "See the drawings, ask for changes or approve them on the portal:\n%s\n(This link is for you only. Approving asks for a one-time code sent to your email.)" % link)
 
 
 def general_body(body, base):
-    return body.rstrip() + "\n\nThe drawings are also on our client portal: %s/portal (only the emails we have listed for this order can sign in)." % base.rstrip("/")
+    return _before_regards(body, "The drawings are on our client portal: %s/portal (only the emails we have listed for this order can sign in)." % base.rstrip("/"))
 
