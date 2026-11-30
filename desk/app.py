@@ -2634,3 +2634,5 @@ def dict2rev(r, sp):
 
 from . import aibridge                                                # issue #95: AI bridge drawings
 app.include_router(aibridge.router)
+from .standards import router as _standards                          # issues #102 / #103: Standards (sizes, clearances, limits)
+app.include_router(_standards)

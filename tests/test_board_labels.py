@@ -63,17 +63,20 @@ def _issue_and_release():
         return o.id
 
 
-def test_board_labels(new_engines):
+def test_board_labels(new_engines, monkeypatch):
     if not os.environ.get("ENGINES_DIR"):
         pytest.skip("ENGINES_DIR not set")
     real = os.environ["ENGINES_DIR"]
     engines.ENGINES_DIR = real                                                  # drawing and issuing on the real engines
     oid = _issue_and_release()
-    # engines too old: waiting message, and the route refuses with the reason
-    h = c.get(A).text
-    assert "Waiting for the engines: approve the board labels proposal" in h
-    r = c.post(A + "/board-labels")
-    assert r.status_code == 400 and "no board labels yet" in r.text
+    # engines too old: waiting message, and the route refuses with the reason. Stood in for, so the test holds whether or
+    # not the approved engines in use already make board labels (v19 and later do)
+    with monkeypatch.context() as m:
+        m.setattr(engines, "has_board_labels", lambda edir=None: False)
+        h = c.get(A).text
+        assert "Waiting for the engines: approve the board labels proposal" in h
+        r = c.post(A + "/board-labels")
+        assert r.status_code == 400 and "no board labels yet" in r.text
     engines.ENGINES_DIR = new_engines
     # no BOM yet: the card and the route explain
     assert "Make the bill of material first" in c.get(A).text
@@ -90,7 +93,7 @@ def test_board_labels(new_engines):
     # made: one PDF, N boards by material, no client name passed as a label field, kept with the production files
     as_(1)
     r = c.post(A + "/board-labels", follow_redirects=False)
-    assert r.status_code == 303
+    assert r.status_code == 303, r.text[-600:]
     with db.Session() as s:
         f = s.query(db.ProductionFile).filter_by(kind="boardlabels").one()
         assert f.summary == "3 boards · 18 mm MDF: 2 · 25 mm MDF: 1" and f.name.endswith("Board labels P1 (3 boards).pdf")
