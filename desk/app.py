@@ -2554,3 +2554,7 @@ app.include_router(bridge.router)
 
 from .products import router as _products                            # issue #84: Products tab
 app.include_router(_products)
+
+
+from .standards import router as _standards                          # issues #102 / #103: Standards (sizes, clearances, limits)
+app.include_router(_standards)
