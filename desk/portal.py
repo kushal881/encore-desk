@@ -518,7 +518,7 @@ def chat_events(d):
             out.append(dict(kind="approved", at=a_.at, text="Approved by %s on %s" % (a_.name, a_.on)))
         else:
             chips, rest = _note_parts(a_.note)
-            out.append(dict(kind="client", at=a_.at, who=a_.name or a_.email, text=rest, chips=chips, file=bool(a_.proof)))
+            out.append(dict(kind="client", at=a_.at, who=a_.name or a_.email, text=rest, chips=chips, file=bool(a_.proof), ask=a_.id))
     for x in acts:
         out.append(dict(kind="encore", at=x.at, who=(x.by or "Encore").split(" ")[0],
                         text=("We could not make this change: " if x.kind == "reject" else "Revised drawing sent: " if x.kind == "reissued" else "") + (x.text or "")))
@@ -572,15 +572,17 @@ async def ask_changes(request: Request, ref: str, rid: int):
             proof_name = up.filename[:200]
     l, r = d["l"], d["r"]
     with db.Session() as s:
+        # issue #94: the client's markers keep the numbers the client saw (1, 2, 3 within this request); the desk keeps its own
+        # running marker numbers for the change panel and shows both
         start = max([m.no for m in s.scalars(select(db.Mark).where(db.Mark.line_id == l.id))], default=0)
-        texts = []
-        for n, m in enumerate(marks, start + 1):
-            s.add(db.Mark(line_id=l.id, shown="r%d" % r.id if m["sheet"] == 1 else "r%ds%d" % (r.id, m["sheet"]), no=n, x=round(m["x"], 2), y=round(m["y"], 2),
-                          label=m["text"] or "(no note)", by="Client: %s" % who[:100]))
-            texts.append("[%d] %s" % (n, m["text"] or "(no note)"))
+        texts = [("[%d] %s" % (k, m["text"] or "(no note)")) for k, m in enumerate(marks, 1)]
         full = "; ".join(texts + ([note] if note else []))
-        s.add(db.Approval(order_id=o.id, revision_id=r.id, outcome="changes", name=who, email=email, how="portal", on=datetime.date.today().isoformat(),
-                          note=full[:2000], proof=proof, proof_name=proof_name, ip=_ip(request)[:60], by="Portal: %s" % email))
+        ask = db.Approval(order_id=o.id, revision_id=r.id, outcome="changes", name=who, email=email, how="portal", on=datetime.date.today().isoformat(),
+                          note=full[:2000], proof=proof, proof_name=proof_name, ip=_ip(request)[:60], by="Portal: %s" % email)
+        s.add(ask); s.flush()
+        for k, m in enumerate(marks, 1):
+            s.add(db.Mark(line_id=l.id, shown="r%d" % r.id if m["sheet"] == 1 else "r%ds%d" % (r.id, m["sheet"]), no=start + k, x=round(m["x"], 2), y=round(m["y"], 2),
+                          label=m["text"] or "(no note)", by="Client: %s" % who[:100], client_no=k, ask_id=ask.id))
         s.add(db.Message(order_id=o.id, who="desk", text="Changes asked on the portal by %s (%s) on %s Rev %s: %s" % (who, email, r.number, r.rev, full)))
         s.commit()
     if proof:

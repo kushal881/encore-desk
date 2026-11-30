@@ -96,6 +96,8 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
         u = re.search(r"L\s*(\d+)\D+D\s*(\d+)\D+H\s*(\d+)", fields.get("side unit", "") or answers.get("unit", ""), re.I)
         if u and isinstance(m.get("unit"), dict):
             m["unit"].update(L=int(u.group(1)), D=int(u.group(2)), H=int(u.group(3)))
+        if "hinge" in changes and isinstance(m.get("unit"), dict):     # issue #94: the side unit's shutter hinge (engine: unit.hinge)
+            m["unit"]["hinge"] = changes["hinge"]
     elif family == "side_table":                                       # round: its diameter is the size's L
         m.pop("L", None)
         m["D"] = L

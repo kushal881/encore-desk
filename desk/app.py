@@ -2237,9 +2237,12 @@ def mark_part_at(ref: str, no: int, shown: str, x: float, y: float, user=User):
     """The part under a point of the drawing, for the marker box (issue #82): {"part": "Screen (front view)"} or ""."""
     o = load(ref)
     l = next((z for z in o.lines if z.no == no), None)
-    if l is None or not re.fullmatch(r"[rd]\d+(s\d+)?", shown):
-        raise HTTPException(404)
-    hit = parts.part_at(_part_map(l, shown), x / 100, y / 100)
+    if l is None or not re.fullmatch(r"[rd]\d+(s\d+)?", shown or ""):
+        return JSONResponse({"part": ""})                               # issue #94: never "Not Found" - the box says "On the drawing"
+    try:
+        hit = parts.part_at(_part_map(l, shown), x / 100, y / 100)
+    except Exception:                                                   # noqa: BLE001 - an unreadable part map: no part, no error
+        hit = None
     return JSONResponse({"part": hit["where"] if hit else ""})
 
 
