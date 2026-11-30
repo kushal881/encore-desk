@@ -176,11 +176,35 @@ def drawings(o):
         ap = desk._approval_of(r)
         item = (r.spec or {}).get("item", {})
         from .clients import replies_for                                    # issue #34: Encore's answers to the client
+        areas = [a.area for a in (getattr(l, "areas", None) or [])] or ([item["area"]] if item.get("area") else [])   # issue #85
         out.append(dict(l=l, r=r, ap=ap, status=status_of(ap), sheet=n, total=len(cur), name=item.get("product_name") or l.name,
+                        area=areas[0] if areas else NO_AREA, areas=", ".join(areas) or NO_AREA,
                         replies=replies_for(ap.id if ap is not None and ap.outcome == "changes" else 0),
                         code=item.get("product_code", ""), qty=item.get("qty", int(l.qty or 0)),
                         finishes=[(sw.get("use", ""), sw.get("code", "")) for sw in (r.spec or {}).get("swatches", []) if sw.get("code")]))
     return out
+
+
+NO_AREA = "No area"
+
+
+def being_drawn(o, ds):
+    """Products of the order not issued yet (issue #85): shown as "Being drawn", never ticked or approved."""
+    issued = {d["l"].id for d in ds}
+    return [dict(no=l.no, name=l.name.split("(")[0].strip(), qty=int(l.qty or 0), area=([a.area for a in (getattr(l, "areas", None) or [])] or [NO_AREA])[0])
+            for l in sorted(o.lines, key=lambda x: x.no) if l.id not in issued and not l.cancelled_at]
+
+
+def groups(ds, todo):
+    """[(area, [row])] for the order page: issued drawings and products being drawn, by area in first-seen order, "No area" last.
+    row = dict(kind "d" | "todo", d or t, status)"""
+    seen = {}
+    for d in ds:
+        seen.setdefault(d["area"], []).append(dict(kind="d", d=d, status=d["status"]))
+    for t in todo:
+        seen.setdefault(t["area"], []).append(dict(kind="todo", t=t, status="drawing"))
+    keys = [a for a in seen if a != NO_AREA] + ([NO_AREA] if NO_AREA in seen else [])
+    return [(a, seen[a]) for a in keys]
 
 
 def summary(ds):
@@ -364,10 +388,16 @@ def order_set(request: Request, ref: str, done: str = ""):
     email = current(request)
     o, a = _access(email, ref)
     ds = drawings(o)
+    return _set_page(request, email, o, a, ds, done=done)
+
+
+def _set_page(request, email, o, a, ds, done="", form=None, error="", code_sent=False, picked=()):
+    """The order page (issue #85: built for 100 drawings): progress, search, filter chips, area groups, tick and approve."""
     from .portalreq import of_order, STATUS                             # issue #47: the client's add / remove requests
     from .references import listed as refs_listed                       # issue #72: only references ticked "show to client"
-    return page(request, "set.html", email, o=o, a=a, ds=ds, sum=summary(ds), done=done, form={}, error="", code_sent=False, tab="orders",
-                reqs=of_order(o.id), req_status=STATUS, refs=refs_listed(o.id, client=True))
+    todo = being_drawn(o, ds)
+    return page(request, "set.html", email, o=o, a=a, ds=ds, sum=summary(ds), done=done, form=form or {}, error=error, code_sent=code_sent, tab="orders",
+                reqs=of_order(o.id), req_status=STATUS, todo=todo, groups=groups(ds, todo), picked=set(picked), refs=refs_listed(o.id, client=True))
 
 
 def _approve(request, o, a, picked, name, designation):
@@ -416,9 +446,11 @@ async def approve_set(request: Request, ref: str):
     f = {k: (form.get(k) or "").strip() for k in ("name", "designation", "code", "agree", "do")}
     ds = drawings(o)
     rid = int(form.get("rid") or 0)
-    waiting = [d for d in ds if d["status"] == "waiting" and (not rid or d["r"].id == rid)]
-    back = (lambda err="", sent=False: page(request, "drawing.html" if rid else "set.html", email, o=o, a=a, ds=ds, sum=summary(ds), done="", form=f,
-                                            error=err, code_sent=sent, tab="orders", **(_drawing_ctx(ds, rid) if rid else {})))
+    picks = {int(x) for x in form.getlist("pick") if str(x).isdigit()}   # issue #85: the ticked drawings; none ticked = all waiting
+    waiting = [d for d in ds if d["status"] == "waiting" and (not rid or d["r"].id == rid) and (rid or not picks or d["r"].id in picks)]
+    back = ((lambda err="", sent=False: page(request, "drawing.html", email, o=o, a=a, ds=ds, sum=summary(ds), done="", form=f,
+                                             error=err, code_sent=sent, tab="orders", **_drawing_ctx(ds, rid))) if rid else
+            (lambda err="", sent=False: _set_page(request, email, o, a, ds, form=f, error=err, code_sent=sent, picked=picks)))
     if not a.can_approve:
         return back("Your email can view and comment on these drawings, but not approve them. Ask your Encore sales person if you should approve.")
     if not waiting:
@@ -445,7 +477,53 @@ def _drawing_ctx(ds, rid):
     pages = len(storage.preview_paths(d["r"].files.get("pdf"))) or 1
     with db.Session() as s:
         marks = list(s.scalars(select(db.Mark).where(db.Mark.line_id == d["l"].id, db.Mark.shown.like("r%d%%" % d["r"].id), db.Mark.by.like("Client:%")).order_by(db.Mark.no)))
-    return dict(d=d, prev=ds[i - 1] if i > 0 else None, next=ds[i + 1] if i + 1 < len(ds) else None, pages=pages, marks=marks, sheet=1)
+    return dict(d=d, prev=ds[i - 1] if i > 0 else None, next=ds[i + 1] if i + 1 < len(ds) else None, pages=pages, marks=marks, sheet=1,
+                pos=i + 1, chat=chat_events(d), designer=(d["r"].issued_by or "Encore").split(" ")[0])
+
+
+def _note_parts(note):
+    """A change request's note as the portal saves it ("[1] make it longer; [5] plinth lower; other words") ->
+    ([(marker no, text)], the rest)."""
+    chips, rest = [], []
+    for seg in [x.strip() for x in (note or "").split("; ") if x.strip()]:
+        m_ = re.match(r"\[(\d+)\]\s*(.*)$", seg)
+        if m_:
+            chips.append((int(m_.group(1)), m_.group(2)))
+        else:
+            rest.append(seg)
+    return chips, "; ".join(rest)
+
+
+def chat_events(d):
+    """The chat on the portal drawing page (issue #83), oldest first: every issued revision of this product the client was
+    sent ("Rev A is ready for you", then "New revision: Rev B"), the client's change requests with their marked comments,
+    Encore's replies, and approvals. Built from the records the portal already keeps: old requests show as history.
+    -> [dict(kind encore | client | divider | approved, at, who, text, chips)]"""
+    l = d["l"]
+    out = []
+    with db.Session() as s:
+        revs = list(s.scalars(select(db.Revision).where(db.Revision.line_id == l.id, db.Revision.id <= d["r"].id).order_by(db.Revision.id)))
+        rids = [r.id for r in revs]
+        aps = list(s.scalars(select(db.Approval).where(db.Approval.revision_id.in_(rids)).order_by(db.Approval.id))) if rids else []
+        acts = list(s.scalars(select(db.ClientAction).where(db.ClientAction.approval_id.in_([a_.id for a_ in aps]),
+                                                            db.ClientAction.kind.in_(("reply", "reject", "reissued"))))) if aps else []
+    for k, r in enumerate(revs):
+        who = (r.issued_by or "Encore").split(" ")[0]
+        if k:
+            out.append(dict(kind="divider", at=r.issued_at, text="New revision: Rev %s" % r.rev))
+        out.append(dict(kind="encore", at=r.issued_at, who=who, text=("Rev %s of %s is ready for you. Add a marker anywhere you want a change." if not k
+                                                                       else "Rev %s of %s is ready. Please check it and approve, or mark what still needs changing.") % (r.rev, d["name"])))
+    for a_ in aps:
+        if a_.outcome == "approved":
+            out.append(dict(kind="approved", at=a_.at, text="Approved by %s on %s" % (a_.name, a_.on)))
+        else:
+            chips, rest = _note_parts(a_.note)
+            out.append(dict(kind="client", at=a_.at, who=a_.name or a_.email, text=rest, chips=chips, file=bool(a_.proof)))
+    for x in acts:
+        out.append(dict(kind="encore", at=x.at, who=(x.by or "Encore").split(" ")[0],
+                        text=("We could not make this change: " if x.kind == "reject" else "Revised drawing sent: " if x.kind == "reissued" else "") + (x.text or "")))
+    fix = lambda v: v.replace(tzinfo=None) if v else datetime.datetime.min
+    return sorted(out, key=lambda e: fix(e["at"]))
 
 
 @router.get("/orders/{ref}/d/{rid}", response_class=HTMLResponse)
