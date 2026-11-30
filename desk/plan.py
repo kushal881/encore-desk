@@ -240,13 +240,17 @@ def svg(plan, selected=0, width=None, items=None, outlines=None):
     f = lambda p: "%.1f,%.1f" % (p[0] - x0 + pad, (y1 - p[1]) + pad)
     out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.0f %.0f" id="plansvg" role="img" aria-label="Floor plan" style="width:%s;height:100%%;background:#fff">'
            % (W, H, width or "100%")]
+    labels = []                                                          # room names, drawn last (above the furniture)
     for r in plan.get("rooms") or []:
         on = r["id"] == selected
         out.append('<polygon class="room" data-room="%d" points="%s" fill="%s" stroke="none" style="cursor:pointer"><title>%s · %.1f m²</title></polygon>'
                    % (r["id"], " ".join(f(p) for p in r["poly"]), "#DCEFEA" if on else "#F7F6F2", r["name"].replace("<", ""), r["area_m2"]))
         cx = sum(p[0] for p in r["poly"]) / len(r["poly"]); cy = sum(p[1] for p in r["poly"]) / len(r["poly"])
-        out.append('<text x="%s" y="%s" font-size="%.0f" text-anchor="middle" fill="#17191C" style="pointer-events:none">%s</text>'
-                   % (*f([cx, cy]).split(","), sw * 14, r["name"].replace("<", "").replace("&", "and")))
+        anchor = "middle"
+        if items:                                                        # with furniture on it: the name in the room's top-left corner
+            cx, cy, anchor = min(p[0] for p in r["poly"]) + sw * 6, max(p[1] for p in r["poly"]) - sw * 16, "start"
+        labels.append('<text x="%s" y="%s" font-size="%.0f" text-anchor="%s" fill="#17191C" style="pointer-events:none">%s</text>'
+                      % (*f([cx, cy]).split(","), sw * (11 if items else 14), anchor, r["name"].replace("<", "").replace("&", "and")))
     for c in plan.get("columns") or []:
         out.append('<polygon points="%s" fill="#5B5F66"/>' % " ".join(f(p) for p in c))
     style = dict(wall=("#17191C", 4), partition=("#17191C", 2.5), glass=("#1D4ED8", 2))
@@ -281,5 +285,6 @@ def svg(plan, selected=0, width=None, items=None, outlines=None):
                       sw * (2.5 if it["red"] or it["sel"] else 1.2), it["name"].replace("<", ""),
                       *f([(F[0] + F[2]) / 2, (F[1] + F[3]) / 2]).split(","), min(sw * 10, (F[3] - F[1]) * 0.3, (F[2] - F[0]) * 0.18), col,
                       re.sub(r"[^A-Za-z]", "", "".join(w[0] for w in it["name"].split()[:3])).upper()))
+    out += labels
     out.append("</svg>")
     return "\n".join(out)

@@ -133,18 +133,18 @@ def open_questions(lay):
 
 @router.get("/orders/{ref}/layout", response_class=HTMLResponse)
 def page(request: Request, ref: str, room: int = 0, step: str = "", item: int = 0, error: str = "", user=User):
-    from . import layoutrooms as LR, layoutfurn as LF, furniture as F
+    from . import layoutrooms as LR, layoutfurn as LF, furniture as F, layoutapprove as LA
     o = load(ref)
     if not has_layout(o):
         raise HTTPException(404, "This project has no layout")
     lay = current(o.id)
     far = LR.reached(lay)
-    if step not in LR.ORDER or LR.ORDER.index(step) > min(far, 3):        # a step not reached yet (or not built yet) opens the furthest one reached
-        step = LR.ORDER[min(far, 3)]
+    if step not in LR.ORDER or LR.ORDER.index(step) > far:                # a step not reached yet opens the furthest one reached
+        step = LR.ORDER[far]
     rooms = (lay.plan or {}).get("rooms") or [] if lay else []
     rows = LR.rooms(lay) if far >= 1 else []
     sel = next((r for r in rooms if r["id"] == room), None)
-    fv = LF.view(lay, rows) if step == "furniture" else None
+    fv = LF.view(lay, rows) if step in ("furniture", "approval") else None
     sitem = next((i for its in fv["by_room"].values() for i in its if i.id == item), None) if fv else None
     if sitem is not None and not room:
         room = next((r.room for r in rows if r.id == sitem.room_id), 0)
@@ -160,7 +160,7 @@ def page(request: Request, ref: str, room: int = 0, step: str = "", item: int = 
     return T.TemplateResponse(request, "layout.html", ctx(user, o=o, tab="layout", lay=lay, steps=STEPS, step=step, far=far, order=LR.ORDER, rows=rows, srow=srow,
                                                            LR=LR, logs=logs, names=names, locked=bool(lay and lay.status in LR.LOCKED),
                                                            rooms=rooms, sel=sel, error=error[:300],
-                                                           fv=fv, sitem=sitem,
+                                                           fv=fv, sitem=sitem, ap=LA.state(lay, rows) if step == "approval" else None,
                                                            svg=planmod.svg(lay.plan, room, items=LF.svg_items(lay, rows, item, fv["clash"]) if fv else None,
                                                                            outlines=[F.room_box(p, r) for r in rows for p in rooms if p["id"] == r.room and LR.differs(r)])
                                                                if lay and (lay.plan or {}).get("walls") else "",

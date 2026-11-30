@@ -12,6 +12,8 @@
 </style>
 <div class="page" style="display:flex;flex-direction:column;gap:14px">
   <div class="label">Administrators · Approvals</div>
+  {% if layouts %}<div class="card" style="padding:10px 14px;gap:6px"><b>Layouts to approve</b>
+    {% for x in layouts %}<div class="small" style="display:flex;gap:8px;align-items:center"><span style="flex-grow:1"><b>{{ x.client }}</b> {{ x.ref }} · {{ x.text }}</span><a class="btn" style="padding:4px 12px" href="{{ x.url }}">Open</a></div>{% endfor %}</div>{% endif %}
   <nav class="atabs" aria-label="Kind of request">{% for k, t in tabs %}<a class="{{ 'on' if k == tab }}" href="/approvals?tab={{ k }}">{{ t }}{% if counts[k] %} <span class="count">{{ counts[k] }}</span>{% endif %}</a>{% endfor %}</nav>
   <div class="cols" style="padding:0">
     <div class="card" style="flex:1 1 280px;max-width:380px">

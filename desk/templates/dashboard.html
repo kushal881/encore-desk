@@ -13,6 +13,14 @@
     {% if is_admin %}<a class="tile" href="/engine-requests"><div class="n">{{ requests_waiting }}</div><div class="sub">Engine requests waiting</div></a>{% endif %}
     {% if bridges %}<a class="tile" href="/engine-requests#bridges"><div class="n">{{ bridges }}</div><div class="sub">Bridge products waiting for the engine</div></a>{% endif %}
   </div>
+  {% if layouts %}
+  <div class="card" id="layouts">
+    <div style="font-weight:600">Layouts</div>
+    {% for x in layouts %}<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;{% if not loop.first %}border-top:1px solid #F1EFE9;padding-top:6px{% endif %}">
+      <span class="tag ask">{{ x.text }}</span><span style="flex:1 1 260px"><b>{{ x.client }}</b> <span class="sub small">{{ x.ref }}</span></span>
+      <a class="btn" style="padding:4px 12px" href="{{ x.url }}">Open</a></div>{% endfor %}
+  </div>
+  {% endif %}
   {% if mysteps and show != 'completed' %}
   <div class="card" id="mysteps">
     <div style="font-weight:600">My next steps</div>

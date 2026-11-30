@@ -502,6 +502,13 @@ class Layout(Base):
     questions: Mapped[list] = mapped_column(JSON, default=list)          # [dict(key, text, options, answer)]
     plan_ok: Mapped[bool] = mapped_column(Boolean, default=False)        # the designer confirmed the plan as read
     furn_flags: Mapped[dict] = mapped_column(JSON, default=dict)         # step 4: dict(flags=[red flags], snapshot=what it was suggested from)
+    unverified_ok: Mapped[bool] = mapped_column(Boolean, default=False)  # step 5: "sizes not site-verified: the client's sizes are used" ticked
+    designer_ok: Mapped[str] = mapped_column(String(120), default="")    # step 5: who approved as designer ("" = not yet)
+    designer_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    designer_fp: Mapped[str] = mapped_column(String(64), default="")     # what was approved; a later change voids the approval
+    kushal_ok: Mapped[str] = mapped_column(String(120), default="")      # Kushal's approval
+    kushal_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    kushal_fp: Mapped[str] = mapped_column(String(64), default="")
     error: Mapped[str] = mapped_column(Text, default="")
     by: Mapped[str] = mapped_column(String(120), default="")
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
