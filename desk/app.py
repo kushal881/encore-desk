@@ -2554,3 +2554,7 @@ app.include_router(bridge.router)
 
 from .products import router as _products                            # issue #84: Products tab
 app.include_router(_products)
+
+
+from .layout import router as _layout                                # issues #102 / #103: the layout tool (step 1: the floor plan)
+app.include_router(_layout)

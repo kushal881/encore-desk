@@ -108,6 +108,8 @@
   <div class="right" id="sets">
     {% include "_next.html" %}
     {{ refs_box(o, 0, "/orders/%s#references"|format(o.source_ref)) }}
+    {% if not has_layout(o) and not o.archived_at %}<form method="post" action="/orders/{{ o.source_ref }}/layout/start" class="small" style="display:flex;gap:8px;align-items:center">
+      <span class="sub" style="flex-grow:1">Furniture layout for the client's floor plan?</span><button class="sm">Start a layout</button></form>{% endif %}
     {% include "_sets.html" %}
   </div>
 </div>

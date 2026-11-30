@@ -69,15 +69,16 @@ def _rules(engines_dir):
     return "\n\n".join(out)
 
 
-def _call(system, user):
-    """One request to Claude. -> the parsed JSON reply, or dict(kind=cannot) with the reason."""
+def _call(system, user, schema=None):
+    """One request to Claude. -> the parsed JSON reply, or dict(kind=cannot) with the reason. schema: the reply's JSON schema
+    (the change assistant's SCHEMA when not given; issue #95 passes the bridge schemas)."""
     import anthropic
     client = anthropic.Anthropic()
     try:
         r = client.beta.messages.create(
             model=MODEL, max_tokens=16000,
             betas=["server-side-fallback-2026-07-01"], fallbacks="default",          # a declined request is retried on another model
-            output_config={"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}},
+            output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema or SCHEMA}},
             system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],   # the rules are the same every time: cached
             messages=[{"role": "user", "content": user}])
     except anthropic.RateLimitError:
