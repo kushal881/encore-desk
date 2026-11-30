@@ -1,0 +1,31 @@
+{# Layout step 3: the brief per room (issues #102 / #103). One line per item; a line without a quantity or an item is asked about. #}
+<div class="body">
+  <div style="font-weight:600">3. Brief per room</div>
+  <div class="small sub">What our team needs in each room, one item per line, for example <i>24 linear workstations 1200 x 600</i>. Only what is written here is placed; a room with no brief gets no furniture.</div>
+  {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;color:#B91C1C;padding:10px">{{ error }}</div>{% endif %}
+  <div style="display:flex;flex-wrap:wrap;gap:4px" role="list" aria-label="Rooms">
+    {% for r in rows %}<a role="listitem" href="?step=brief&room={{ r.room }}" class="lstep {{ 'on' if srow and srow.id == r.id }}" style="text-decoration:none;padding:4px 10px">{{ r.name }}{% if r.brief %} <b>{{ r.brief|length }}</b>{% endif %}{% if r.brief|selectattr('ask')|list %} <span style="color:#9A4508">?</span>{% endif %}</a>{% endfor %}
+  </div>
+  {% if srow %}
+  <div id="r{{ srow.room }}" style="border:1px solid #E3E1DA;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px">
+    <div style="display:flex;gap:6px"><b style="flex-grow:1">{{ srow.name }}</b>{% set z = LR.size(srow) %}<span class="small sub">{% if z %}{{ z[0] }} x {{ z[1] }}{% if srow.site_w %} (site){% endif %}{% endif %}</span></div>
+    {% for b in srow.brief %}
+    <div style="display:flex;gap:6px;align-items:flex-start;background:{{ '#FFF7ED' if b.ask else '#F1EFE9' }};border-radius:10px;padding:6px 8px" class="small">
+      <div style="flex-grow:1">{{ b.text }}{% if b.ask %}<div style="color:#9A4508"><b>?</b> {{ b.ask }}</div>{% endif %}</div>
+      {% if may and not locked %}<form method="post" action="/orders/{{ o.source_ref }}/layout/room/{{ srow.id }}/brief/{{ loop.index0 }}/del"><button class="sm" aria-label="Remove {{ b.text }}" style="min-height:26px;padding:0 8px">&times;</button></form>{% endif %}
+    </div>
+    {% else %}<div class="small sub">No brief for this room yet.</div>{% endfor %}
+    {% if may and not locked %}
+    <form method="post" action="/orders/{{ o.source_ref }}/layout/room/{{ srow.id }}/brief" style="display:flex;flex-direction:column;gap:4px">
+      <label class="sr" for="bt">Add to the brief of {{ srow.name }}</label>
+      <textarea id="bt" name="text" rows="2" placeholder="One item per line, e.g. 1 manager table 1800 x 900"></textarea>
+      <div><button class="sm">Add</button></div>
+    </form>{% endif %}
+  </div>
+  {% endif %}
+</div>
+<div class="foot">
+  {% set nitems = [] %}{% set nask = [] %}{% for r in rows %}{% for b in r.brief %}{% set _ = nitems.append(b) %}{% if b.ask %}{% set _ = nask.append(b) %}{% endif %}{% endfor %}{% endfor %}
+  {% if far >= 3 %}<span class="tag ok">&#10003; Brief done</span>{% endif %}<span class="small sub" style="flex-grow:1">{{ nitems|length }} line{{ 's' if nitems|length != 1 }}{% if nask %} · <span style="color:#9A4508">{{ nask|length }} to answer</span>{% endif %}</span>
+  {% if may and not locked %}<form method="post" action="/orders/{{ o.source_ref }}/layout/brief-ok"><button class="primary" {{ 'disabled' if nask or not nitems }}>{{ 'Brief is done' if far < 3 else 'Save the brief' }}</button></form>{% endif %}
+</div>

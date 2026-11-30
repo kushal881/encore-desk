@@ -467,7 +467,8 @@ def home(request: Request, show: str = "active", focus: str = "", tour: int = 0,
     from .tour import for_desk                                         # issue #43: first-time tour
     with db.Session() as s:
         bridges = len(bridge.open_bridges(s)) if auth.level(user) in ("admin", "admin2") else 0
-    return T.TemplateResponse(request, "dashboard.html", ctx(user, bridges=bridges, tour_tags=for_desk(user, bool(tour)), mysteps=mysteps[:12], rows=rows, count=count, show=show, samples=samples, odoo=odoo, odoo_on=ODOO.configured, quotes=quotes, stage_note=ODOO.stage_note, focus=focus, items=items, focus_title=titles.get(focus, ""),
+    from .layoutapprove import needs as _layout_needs               # issues #102 / #103: layouts to approve, site sizes missing
+    return T.TemplateResponse(request, "dashboard.html", ctx(user, layouts=_layout_needs(user), bridges=bridges, tour_tags=for_desk(user, bool(tour)), mysteps=mysteps[:12], rows=rows, count=count, show=show, samples=samples, odoo=odoo, odoo_on=ODOO.configured, quotes=quotes, stage_note=ODOO.stage_note, focus=focus, items=items, focus_title=titles.get(focus, ""),
                                                                   hide_back=not focus and show == "active"))
 
 
@@ -1486,7 +1487,8 @@ def approvals(request: Request, tab: str = "engine", show: int = 0, user=User):
                                 status=r.status, option="", decided_by=r.decided_by, note=r.note, line_no=r.line_no) for r in chg_ if r.kind == "production"]}
     counts = {k: sum(1 for x in v if x["status"] == "asked") for k, v in rows.items()}
     sel = next((x for x in rows[tab] if x["id"] == show), None) or next((x for x in rows[tab] if x["status"] == "asked"), None) or (rows[tab][0] if rows[tab] else None)
-    return T.TemplateResponse(request, "approvals.html", ctx(user, nav="appr", tab=tab, tabs=APPROVAL_TABS, rows=rows[tab], counts=counts, sel=sel,
+    from .layoutapprove import needs as _layout_needs
+    return T.TemplateResponse(request, "approvals.html", ctx(user, layouts=[x for x in _layout_needs(user) if x["text"].startswith("Layout to approve")], nav="appr", tab=tab, tabs=APPROVAL_TABS, rows=rows[tab], counts=counts, sel=sel,
                               can=auth.can_decide(user, sel["kind"]) if sel else False, tasks=tasks))
 
 
@@ -2634,5 +2636,18 @@ def dict2rev(r, sp):
 
 from . import aibridge                                                # issue #95: AI bridge drawings
 app.include_router(aibridge.router)
+
+
+from .layout import router as _layout                                # issues #102 / #103: the layout tool (step 1: the floor plan)
+app.include_router(_layout)
+from .layoutrooms import router as _layoutrooms                      # steps 2 and 3: rooms and site sizes, the brief per room
+app.include_router(_layoutrooms)
 from .standards import router as _standards                          # issues #102 / #103: Standards (sizes, clearances, limits)
 app.include_router(_standards)
+from .layoutfurn import router as _layoutfurn                        # step 4: furniture from the brief, by the rules
+app.include_router(_layoutfurn)
+from .layoutapprove import router as _layoutapprove                  # step 5: checklist, designer and Kushal approve, PDF / DXF
+app.include_router(_layoutapprove)
+from .layoutportal import router as _layoutsend, prouter as _layoutportal   # step 5: send to the client, the portal's layout page
+app.include_router(_layoutsend)
+app.include_router(_layoutportal)

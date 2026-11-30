@@ -408,7 +408,9 @@ def _set_page(request, email, o, a, ds, done="", form=None, error="", code_sent=
     from .portalreq import of_order, STATUS                             # issue #47: the client's add / remove requests
     from .references import listed as refs_listed                       # issue #72: only references ticked "show to client"
     todo = being_drawn(o, ds)
-    return page(request, "set.html", email, o=o, a=a, ds=ds, sum=summary(ds), done=done, form=form or {}, error=error, code_sent=code_sent, tab="orders",
+    from .layoutportal import sent_layout, client_status                 # issues #102 / #103: the furniture layout, first in the order
+    lay = sent_layout(o.id)
+    return page(request, "set.html", email, o=o, a=a, ds=ds, layout=lay, layout_status=client_status(lay), sum=summary(ds), done=done, form=form or {}, error=error, code_sent=code_sent, tab="orders",
                 reqs=of_order(o.id), req_status=STATUS, todo=todo, groups=groups(ds, todo), picked=set(picked), refs=refs_listed(o.id, client=True))
 
 

@@ -120,6 +120,7 @@ class Order(Base):
     brief: Mapped[str] = mapped_column(Text, default="")                      # issue #86: the brief for the designer, from New project
     needed_by: Mapped[str] = mapped_column(String(40), default="")
     designer: Mapped[str] = mapped_column(String(120), default="")
+    needs_layout: Mapped[bool] = mapped_column(Boolean, default=False)     # issue #102 / #103: the project has a Layout tab
     client: Mapped[Client] = relationship()
     lines: Mapped[list["OrderLine"]] = relationship(order_by="OrderLine.no", cascade="all, delete-orphan")
     messages: Mapped[list["Message"]] = relationship(order_by="Message.id", cascade="all, delete-orphan")
@@ -508,6 +509,72 @@ class BridgeJob(Base):
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class Layout(Base):
+    """A project's furniture layout (issues #102 / #103): the client's floor plan as read (walls, doors, windows, columns,
+    beams, rooms), then rooms and site sizes, the brief per room, the furniture, approval. One row per revision."""
+    __tablename__ = "layout"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("order_.id"), index=True)
+    rev: Mapped[str] = mapped_column(String(4), default="A")
+    status: Mapped[str] = mapped_column(String(20), default="plan")      # plan | rooms | brief | furniture | approval | sent | approved | changes
+    source_kind: Mapped[str] = mapped_column(String(10), default="")     # dwg | dxf | sketch
+    reference_id: Mapped[int] = mapped_column(Integer, default=0)        # the client's file, kept as a client reference (#72)
+    dxf_path: Mapped[str] = mapped_column(Text, default="")              # the .dxf read (converted from the .dwg when it was one)
+    plan: Mapped[dict] = mapped_column(JSON, default=dict)
+    questions: Mapped[list] = mapped_column(JSON, default=list)          # [dict(key, text, options, answer)]
+    plan_ok: Mapped[bool] = mapped_column(Boolean, default=False)        # the designer confirmed the plan as read
+    furn_flags: Mapped[dict] = mapped_column(JSON, default=dict)         # step 4: dict(flags=[red flags], snapshot=what it was suggested from)
+    unverified_ok: Mapped[bool] = mapped_column(Boolean, default=False)  # step 5: "sizes not site-verified: the client's sizes are used" ticked
+    designer_ok: Mapped[str] = mapped_column(String(120), default="")    # step 5: who approved as designer ("" = not yet)
+    designer_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    designer_fp: Mapped[str] = mapped_column(String(64), default="")     # what was approved; a later change voids the approval
+    kushal_ok: Mapped[str] = mapped_column(String(120), default="")      # Kushal's approval
+    kushal_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    kushal_fp: Mapped[str] = mapped_column(String(64), default="")
+    sent_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)   # sent to the client on the portal
+    sent_by: Mapped[str] = mapped_column(String(120), default="")
+    sent_pdf: Mapped[str] = mapped_column(Text, default="")              # the PDF the client sees (as approved inside)
+    client_ok: Mapped[str] = mapped_column(String(200), default="")      # the client's approval: name (designation), email; "" = not yet
+    client_email: Mapped[str] = mapped_column(String(200), default="")
+    client_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    client_asks: Mapped[list] = mapped_column(JSON, default=list)        # the client's change requests: [dict(at, by, email, note, marks)]
+    error: Mapped[str] = mapped_column(Text, default="")
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class LayoutRoom(Base):
+    """One room of a layout (issues #102 / #103, steps 2 and 3): the client's size as read from the plan, the site size
+    (measured on site, editable any time; it replaces the client size), whether it was site-verified, and the brief for the
+    room (one line per item, e.g. "24 linear workstations 1200 x 600"). Every change is kept in LayoutRoomLog."""
+    __tablename__ = "layout_room"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    layout_id: Mapped[int] = mapped_column(ForeignKey("layout.id"), index=True)
+    room: Mapped[int] = mapped_column(Integer, default=0)                # the room's id in Layout.plan["rooms"]
+    name: Mapped[str] = mapped_column(String(80), default="")
+    client_w: Mapped[int | None] = mapped_column(Integer, nullable=True)  # mm, from the client's plan (None = not known)
+    client_l: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    site_w: Mapped[int | None] = mapped_column(Integer, nullable=True)    # mm, measured on site (None = not measured)
+    site_l: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    verified: Mapped[bool] = mapped_column(Boolean, default=False)       # site-verified
+    verified_by: Mapped[str] = mapped_column(String(120), default="")
+    verified_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    brief: Mapped[list] = mapped_column(JSON, default=list)              # [dict(text, qty, what, sizes, ask)] one per line
+    order: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class LayoutRoomLog(Base):
+    """Every change to a room of a layout: who, when, old -> new (site sizes against the client's, names, briefs)."""
+    __tablename__ = "layout_room_log"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    room_id: Mapped[int] = mapped_column(ForeignKey("layout_room.id"), index=True)
+    field: Mapped[str] = mapped_column(String(40), default="")
+    old: Mapped[str] = mapped_column(Text, default="")
+    new: Mapped[str] = mapped_column(Text, default="")
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class Standard(Base):
     """One standard (issues #102 / #103): a furniture size (L / D / H lists in mm), a planning clearance or a strength limit
     (value, preferred). Read by the layout tool and the AI; edited by the administrators on the Standards page."""
@@ -539,6 +606,33 @@ class StandardLog(Base):
     new: Mapped[str] = mapped_column(Text, default="")
     by: Mapped[str] = mapped_column(String(120), default="")
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class LayoutItem(Base):
+    """One piece of furniture on a layout (issues #102 / #103, step 4), placed from a line of its room's brief.
+    x, y: the footprint's lower-left corner in the plan's drawing (mm); rot: the side its front / chair space faces
+    (0 = up the drawing, 90 = right, 180 = down, 270 = left). custom: not a standard size (reason says why)."""
+    __tablename__ = "layout_item"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    layout_id: Mapped[int] = mapped_column(ForeignKey("layout.id"), index=True)
+    room_id: Mapped[int] = mapped_column(ForeignKey("layout_room.id"), index=True)
+    line: Mapped[int] = mapped_column(Integer, default=0)                # index of the brief line it comes from
+    n: Mapped[int] = mapped_column(Integer, default=1)                   # 1 .. the line's quantity
+    std_key: Mapped[str] = mapped_column(String(40), default="")
+    kind: Mapped[str] = mapped_column(String(20), default="")
+    name: Mapped[str] = mapped_column(String(120), default="")
+    L: Mapped[int] = mapped_column(Integer, default=0)
+    D: Mapped[int] = mapped_column(Integer, default=0)
+    H: Mapped[int] = mapped_column(Integer, default=0)
+    custom: Mapped[bool] = mapped_column(Boolean, default=False)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    x: Mapped[float] = mapped_column(Float, default=0)
+    y: Mapped[float] = mapped_column(Float, default=0)
+    rot: Mapped[int] = mapped_column(Integer, default=0)
+    placed: Mapped[bool] = mapped_column(Boolean, default=False)
+    by_hand: Mapped[bool] = mapped_column(Boolean, default=False)        # moved or turned by the designer
+    flags: Mapped[list] = mapped_column(JSON, default=list)              # notes (strength, under the desks)
+    block: Mapped[list] = mapped_column(JSON, default=list)              # unsafe sizes: [dict(level, text, safe)]
 
 
 class LineArea(Base):

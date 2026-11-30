@@ -6,7 +6,7 @@
   to update the quotation). The copy is drawn at once and goes to review like any preview.
 Routes are kept here, apart from app.py; app.py includes this router at its end."""
 import datetime, re
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from sqlalchemy import select
 from . import db
@@ -212,7 +212,8 @@ def _start(ref, folder_no, who):
 
 
 @router.post("/new")
-def new_project(ref: str = Form(""), folder_no: str = Form(""), notes: str = Form(""), needed_by: str = Form(""), designer: str = Form(""), user=User):
+async def new_project(ref: str = Form(""), folder_no: str = Form(""), notes: str = Form(""), needed_by: str = Form(""), designer: str = Form(""),
+                      plan: UploadFile = File(None), needs_layout: str = Form(""), user=User):
     try:
         o = _start(ref, folder_no, user.name)
     except HTTPException as e:
@@ -225,6 +226,19 @@ def new_project(ref: str = Form(""), folder_no: str = Form(""), notes: str = For
             s.add(db.Message(order_id=o.id, who="desk", text="Brief for the designer from %s:%s%s%s" % (
                 user.name, (" designer %s." % designer) if designer else "", (" Needed by %s." % needed_by) if needed_by else "", (" " + notes) if notes else "")))
             s.commit()
+    if plan is not None and plan.filename:                            # issues #102 / #103: the client's floor plan or sketch
+        from .layout import take_plan
+        try:
+            take_plan(o, plan.filename, await plan.read(), user)
+        except HTTPException as e:                                    # a wrong file type: the project is made; say why on the Layout tab
+            with db.Session() as s:
+                s.get(db.Order, o.id).needs_layout = True; s.commit()
+            return RedirectResponse("/orders/%s/layout?error=%s" % (o.source_ref, _q(e.detail)), status_code=303)
+        return RedirectResponse("/orders/%s/layout" % o.source_ref, status_code=303)
+    if needs_layout:
+        with db.Session() as s:
+            s.get(db.Order, o.id).needs_layout = True; s.commit()
+        return RedirectResponse("/orders/%s/layout" % o.source_ref, status_code=303)
     return RedirectResponse("/orders/%s" % o.source_ref, status_code=303)
 
 
