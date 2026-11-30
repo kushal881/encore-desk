@@ -44,7 +44,7 @@
   </div>{% endif %}
 </div>
 <div class="foot">
-  {% if far >= 4 %}<span class="tag ok">&#10003; Furniture confirmed</span>{% endif %}
+  {% if far >= 4 %}<span class="tag ok">&#10003; Furniture confirmed</span><a class="small" href="?step=approval">Next: approve &rsaquo;</a>{% endif %}
   <span class="small sub" style="flex-grow:1;min-width:0">{{ fv.n }} item{{ 's' if fv.n != 1 }}{% set nred = fv.flags|length + fv.clash|length + fv.asks|length + fv.blocked|length %}{% if nred %} · <span style="color:#B91C1C">{{ nred }} to fix</span>{% endif %}</span>
   {% if may and not locked %}
   <form method="post" action="/orders/{{ o.source_ref }}/layout/suggest" {% if fv.n %}onsubmit="return confirm('Suggest the layout again? Items moved by hand are placed again.')"{% endif %}><button class="sm" style="min-height:44px;white-space:nowrap">{{ 'Suggest again' if fv.n else 'Suggest layout' }}</button></form>

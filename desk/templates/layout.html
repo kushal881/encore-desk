@@ -25,7 +25,7 @@
 </style>
 <div class="lsteps" role="list" aria-label="Layout steps">
   {% for k, label in steps %}{% set i = loop.index0 %}
-  {% if i <= far and i <= 3 %}<a role="listitem" href="?step={{ k }}" class="lstep {{ 'on' if k == step }} {{ 'done' if i < far }}" style="text-decoration:none" {{ 'aria-current=step' if k == step }}><b>{{ '&#10003;'|safe if i < far else loop.index }}</b>{{ label }}</a>
+  {% if i <= far %}<a role="listitem" href="?step={{ k }}" class="lstep {{ 'on' if k == step }} {{ 'done' if i < far }}" style="text-decoration:none" {{ 'aria-current=step' if k == step }}><b>{{ '&#10003;'|safe if i < far else loop.index }}</b>{{ label }}</a>
   {% else %}<span role="listitem" class="lstep" title="{{ 'Comes next' if i <= far + 1 else 'Not reached yet' }}" style="opacity:.6"><b>{{ loop.index }}</b>{{ label }}</span>{% endif %}{% endfor %}
 </div>
 <div class="lw">
@@ -89,6 +89,7 @@
     {% elif step == 'rooms' %}{% include "_layout_rooms.html" %}
     {% elif step == 'brief' %}{% include "_layout_brief.html" %}
     {% elif step == 'furniture' %}{% include "_layout_furniture.html" %}
+    {% elif step == 'approval' %}{% include "_layout_approval.html" %}
     {% endif %}
   </section>
 </div>
