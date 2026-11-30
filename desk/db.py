@@ -120,6 +120,7 @@ class Order(Base):
     brief: Mapped[str] = mapped_column(Text, default="")                      # issue #86: the brief for the designer, from New project
     needed_by: Mapped[str] = mapped_column(String(40), default="")
     designer: Mapped[str] = mapped_column(String(120), default="")
+    needs_layout: Mapped[bool] = mapped_column(Boolean, default=False)     # issue #102 / #103: the project has a Layout tab
     client: Mapped[Client] = relationship()
     lines: Mapped[list["OrderLine"]] = relationship(order_by="OrderLine.no", cascade="all, delete-orphan")
     messages: Mapped[list["Message"]] = relationship(order_by="Message.id", cascade="all, delete-orphan")
@@ -482,6 +483,25 @@ class AiTurn(Base):
     change_id: Mapped[int] = mapped_column(Integer, default=0)           # the confirmed change made on Accept
     parts: Mapped[list] = mapped_column(JSON, default=list)              # issue #82: one line per marker / typed text of one send
                                                                          # [dict(marker, typed, kind, said, values, answer, dropped)]
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Layout(Base):
+    """A project's furniture layout (issues #102 / #103): the client's floor plan as read (walls, doors, windows, columns,
+    beams, rooms), then rooms and site sizes, the brief per room, the furniture, approval. One row per revision."""
+    __tablename__ = "layout"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("order_.id"), index=True)
+    rev: Mapped[str] = mapped_column(String(4), default="A")
+    status: Mapped[str] = mapped_column(String(20), default="plan")      # plan | rooms | brief | furniture | approval | sent | approved
+    source_kind: Mapped[str] = mapped_column(String(10), default="")     # dwg | dxf | sketch
+    reference_id: Mapped[int] = mapped_column(Integer, default=0)        # the client's file, kept as a client reference (#72)
+    dxf_path: Mapped[str] = mapped_column(Text, default="")              # the .dxf read (converted from the .dwg when it was one)
+    plan: Mapped[dict] = mapped_column(JSON, default=dict)
+    questions: Mapped[list] = mapped_column(JSON, default=list)          # [dict(key, text, options, answer)]
+    plan_ok: Mapped[bool] = mapped_column(Boolean, default=False)        # the designer confirmed the plan as read
+    error: Mapped[str] = mapped_column(Text, default="")
     by: Mapped[str] = mapped_column(String(120), default="")
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
 

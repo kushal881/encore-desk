@@ -25,7 +25,7 @@
           {% if r.on_desk %}<span class="small">Already on the desk · <a href="/orders/{{ r.ref }}">Open &rsaquo;</a></span>{% else %}<a class="btn sm" href="/new?ref={{ r.ref|urlencode }}">Select</a>{% endif %}</div>
         {% else %}<div class="sub small">{{ 'Type at least 2 letters.' if q|length < 2 else 'No quotation or client matches “%s”.'|format(q) }}</div>{% endfor %}{% endif %}
       </div>
-      <form method="post" action="/new" id="startform" style="display:flex;flex-direction:column;gap:10px">
+      <form method="post" action="/new" id="startform" enctype="multipart/form-data" style="display:flex;flex-direction:column;gap:10px">
         <div id="qsel" data-qsel>{% if sel %}{% with ref=sel, on_desk=sel_on_desk, c=counts %}{% include "_newpick.html" %}{% endwith %}{% endif %}</div>
         <div class="sub small" id="qhint" {{ 'hidden' if sel }}>Results show as you type. {% if quotes %}Open quotations not on the desk yet: {% for x in quotes[:6] %}<a href="/new?ref={{ x.ref|urlencode }}">{{ x.ref }}</a>{{ ', ' if not loop.last }}{% endfor %}.{% endif %}</div>
         <fieldset id="brief" style="border:1px solid #E3E1DA;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px">
@@ -37,7 +37,10 @@
             <div style="display:flex;flex-direction:column;gap:4px;flex:1 1 160px"><label for="designer" class="label">Designer</label>
               <select id="designer" name="designer"><option value="">Anyone</option>{% for d in designers %}<option>{{ d }}</option>{% endfor %}</select></div>
           </div>
-          <div class="sub small">Client references (photos, sketches) are added on the project page after Create project.</div>
+          <div style="display:flex;flex-direction:column;gap:4px"><label for="plan" class="label">Client floor plan (.dwg) or sketch</label>
+            <input type="file" id="plan" name="plan" accept=".dwg,.dxf,.jpg,.jpeg,.png,.pdf"></div>
+          <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="needs_layout" value="1" style="width:18px;min-height:18px"> This project needs a layout</label>
+          <div class="sub small">Other client references (photos, sketches) are added on the project page after Create project.</div>
         </fieldset>
         <label for="folder_no" class="label">Server folder no.</label>
         <input type="text" id="folder_no" name="folder_no" inputmode="numeric" pattern="[0-9]{1,2}" placeholder="For example 05" style="flex:0 0 auto;max-width:200px">

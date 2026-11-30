@@ -9,20 +9,23 @@
   {% for kind, title in kinds %}
   <div class="card" style="overflow-x:auto">
     <div style="font-weight:600">{{ title }}</div>
-    {% set cols = 'minmax(160px,1.4fr) repeat(3,minmax(80px,1fr)) minmax(140px,1.4fr) 130px 70px' if kind == 'size' else 'minmax(200px,2fr) 90px 90px minmax(140px,1.4fr) 130px 70px' %}
+    {% if kind == 'layer' %}<div class="sub small">A layer of a client's drawing is what the first row says whose words its name contains (comma-separated; "=col" means the whole name is col). Rows are read top to bottom: partitions before walls, so "prefab wall" is a partition. An unknown layer with many lines is asked about on the plan.</div>{% endif %}
+    {% set cols = 'minmax(160px,1.4fr) repeat(3,minmax(80px,1fr)) minmax(140px,1.4fr) 130px 70px' if kind == 'size' else 'minmax(260px,2.4fr) minmax(200px,1.6fr) 130px 70px' if kind == 'layer' else 'minmax(200px,2fr) 90px 90px minmax(140px,1.4fr) 130px 70px' %}
     <div style="min-width:820px;display:flex;flex-direction:column;gap:4px;font-size:13px">
       <div style="display:grid;grid-template-columns:{{ cols }};gap:6px;color:#5B5F66;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em">
-        <span>Item</span>{% if kind == 'size' %}<span>L</span><span>D</span><span>H</span>{% else %}<span>Value</span><span>Preferred</span>{% endif %}<span>Note</span><span>Status</span><span></span></div>
+        {% if kind == 'layer' %}<span>Layer name contains</span><span>Holds</span>{% else %}<span>Item</span>{% if kind == 'size' %}<span>L</span><span>D</span><span>H</span>{% else %}<span>Value</span><span>Preferred</span>{% endif %}<span>Note</span>{% endif %}<span>Status</span><span></span></div>
       {% for r in rows if r.kind == kind %}
       <form method="post" action="/standards/{{ r.id }}" id="s{{ r.id }}" style="display:grid;grid-template-columns:{{ cols }};gap:6px;align-items:center;{% if saved == r.id|string %}background:#F3FAF8;{% endif %}">
-        <label class="sr" for="i{{ r.id }}">Item</label><input id="i{{ r.id }}" name="item" value="{{ r.item }}" style="min-height:34px;min-width:0">
-        {% if kind == 'size' %}
+        <label class="sr" for="i{{ r.id }}">{{ 'Layer name contains' if kind == 'layer' else 'Item' }}</label><input id="i{{ r.id }}" name="item" value="{{ r.item }}" style="min-height:34px;min-width:0">
+        {% if kind == 'layer' %}
+        <label class="sr" for="n{{ r.id }}">What layers with "{{ r.item }}" hold</label><select id="n{{ r.id }}" name="note" style="min-height:34px;min-width:0">{% for k, t in roles %}<option value="{{ k }}" {{ 'selected' if r.note == k }}>{{ t }}</option>{% endfor %}</select>
+        {% elif kind == 'size' %}
         {% for f in ('l', 'd', 'h') %}<label class="sr" for="{{ f }}{{ r.id }}">{{ f|upper }} of {{ r.item }}</label><input id="{{ f }}{{ r.id }}" name="{{ f }}" value="{{ r[f] }}" placeholder="—" style="min-height:34px;min-width:0">{% endfor %}
         {% else %}
         <label class="sr" for="v{{ r.id }}">Value of {{ r.item }}</label><input id="v{{ r.id }}" name="value" value="{{ r.value if r.value is not none }}" inputmode="numeric" style="min-height:34px;min-width:0">
         <label class="sr" for="p{{ r.id }}">Preferred value of {{ r.item }}</label><input id="p{{ r.id }}" name="preferred" value="{{ r.preferred if r.preferred is not none }}" inputmode="numeric" placeholder="—" style="min-height:34px;min-width:0">
         {% endif %}
-        <label class="sr" for="n{{ r.id }}">Note</label><input id="n{{ r.id }}" name="note" value="{{ r.note }}" title="{{ r.note }}" style="min-height:34px;min-width:0">
+        {% if kind != 'layer' %}<label class="sr" for="n{{ r.id }}">Note</label><input id="n{{ r.id }}" name="note" value="{{ r.note }}" title="{{ r.note }}" style="min-height:34px;min-width:0">{% endif %}
         <span class="small" style="display:flex;gap:4px;align-items:center">
           {% if can_confirm %}<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" name="confirmed" value="1" {{ 'checked' if r.confirmed }} style="width:18px;min-height:18px"> Confirmed</label>
           {% else %}<input type="hidden" name="confirmed" value="{{ '1' if r.confirmed }}">{% endif %}
