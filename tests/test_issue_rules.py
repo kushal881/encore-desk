@@ -47,13 +47,21 @@ def test_issue_rules(monkeypatch):
         tid = s.query(db.AiTurn).one().id
         assert s.query(db.AiTurn).one().status == "trial"
     v = c.get(A + "/issue").text
-    assert "Product 2: Accept or Undo the change first" in v and "Ready to issue (2)" in v
+    assert "Product 2: Accept or Undo the change first" in v and "Ready to issue (1)" in v       # product 1: older engine (#41)
     assert "Accept or Undo the change first" in c.get(A + "/view/2").text and "mark ready to issue</button>" not in c.get(A + "/view/2").text
     assert c.post(A + "/view/2/ready", data={"shown": "d1"}).status_code == 400
     r = c.post(A + "/issue", data={"folder_no": "6", "nos": "2", "back": "issue"})
     assert r.status_code == 400 and "Product 2: Accept or Undo the change first." in r.text
     c.post(A + "/issue", data={"folder_no": "6", "back": "issue"})                   # the others go ahead
-    assert rev(2) is None and rev(1) is not None and rev(3) is not None
+    assert rev(2) is None and rev(1) is None and rev(3) is not None
+    # engines issue #41: product 1's preview was drawn on an older engine (v6): not issued until it is drawn again
+    assert "Product 1: it was drawn with engines v6; the approved engines are now" in c.get(A + "/issue").text
+    c.post(A + "/draw", data={"no": "1"})
+    c.post(A + "/issue", data={"nos": "1", "back": "issue"})
+    assert rev(1) is not None
+    with db.Session() as s:                                    # old data after issue: the product still holds a preview made on v6
+        d1 = s.query(db.OrderLine).filter_by(no=1).one().drawing
+        d1.engine_version = "v6"; s.commit()
 
     # after issue: the viewer shows Rev A (even for the preview made on the older engines), nothing listed again
     v = c.get(A + "/view/1").text

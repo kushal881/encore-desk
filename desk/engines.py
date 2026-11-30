@@ -132,6 +132,14 @@ def dir_for(version):
     return ENGINES_DIR, version_label()
 
 
+def expected_label(version):
+    """The engine version a product drawn now would use (the same choice as dir_for, without fetching anything): the version
+    the product is kept on (an approved drawing keeps its engines), otherwise the approved version in use now."""
+    if version and version != VERSION and re.fullmatch(r"v\d+", version) and not os.environ.get("ENGINES_DIR"):
+        return version
+    return version_label()
+
+
 def start():
     """Called when the desk starts: use the developer's copy if one is given, otherwise fetch the newest approved version."""
     global VERSION
