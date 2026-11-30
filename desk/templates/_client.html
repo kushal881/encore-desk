@@ -11,7 +11,7 @@
     {% if c.ap %}<div class="sub small">{{ c.ap.name }}{% if c.ap.how %} · {{ c.ap.how }}{% endif %} · {{ c.ap.at|when }}</div>{% endif %}
     {% if c.status == 'waiting' and c.prev and c.prev.outcome == 'changes' %}<div class="sub small">Re-issued after the client's changes on Rev {{ c.l.revisions[-2].rev }}; waiting for their answer.</div>{% endif %}
     {% if c.status == 'changes' %}
-      {% for m in c.marks %}<div class="small"><span class="tag info">[{{ m.no }}]</span> {{ m.label }}</div>{% endfor %}
+      {% for m in c.marks %}<div class="small"><span class="tag info">[{{ m.client_no or m.no }}]</span> {{ m.label }}{% if m.client_no and m.client_no != m.no %} <span class="sub">(marker {{ m.no }} on your drawing)</span>{% endif %}</div>{% endfor %}
       {% if c.ap.note and not c.marks %}<div class="small">{{ c.ap.note }}</div>{% elif c.ap.note and c.marks %}<div class="small sub">All notes: {{ c.ap.note }}</div>{% endif %}
       <div class="small"><a href="/orders/{{ o.source_ref }}/view/{{ c.l.no }}?rev={{ c.r.id }}">View the marked-up drawing</a></div>
       {% for a in c.actions %}<div class="small sub">{{ {'applied': 'Sent to the change panel', 'reissued': 'Re-issued', 'reply': 'Replied', 'reject': 'Declined'}[a.kind] }} by {{ a.by }}, {{ a.at|when }}: {{ a.text }}</div>{% endfor %}
@@ -23,7 +23,7 @@
         {% else %}
         <form method="post" action="/orders/{{ o.source_ref }}/client/{{ c.ap.id }}/apply" style="display:flex;flex-direction:column;gap:6px">
           <label class="small" for="ap{{ c.ap.id }}">Change for the change panel (edit if needed)</label>
-          <textarea id="ap{{ c.ap.id }}" name="text" rows="3" required style="font:inherit;padding:8px 10px;border:1px solid #D6D3CA;border-radius:10px">Product {{ c.l.no }}: {% for m in c.marks %}[{{ m.no }}] {{ m.label }}{{ '; ' if not loop.last }}{% endfor %}{% if not c.marks %}{{ c.ap.note }}{% endif %}</textarea>
+          <textarea id="ap{{ c.ap.id }}" name="text" rows="3" required style="font:inherit;padding:8px 10px;border:1px solid #D6D3CA;border-radius:10px">Product {{ c.l.no }}: {% for m in c.marks %}[{{ m.client_no or m.no }}{% if m.client_no and m.client_no != m.no %} = marker {{ m.no }}{% endif %}] {{ m.label }}{{ '; ' if not loop.last }}{% endfor %}{% if not c.marks %}{{ c.ap.note }}{% endif %}</textarea>
           <button class="primary">Apply change</button>
         </form>
         {% endif %}

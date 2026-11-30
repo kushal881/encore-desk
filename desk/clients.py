@@ -30,6 +30,8 @@ def cards(o):
             status = "waiting" if ap is None else ("approved" if ap.outcome == "approved" else "changes")
             marks = [m for m in s.scalars(select(db.Mark).where(db.Mark.line_id == l.id).order_by(db.Mark.no))
                      if (m.shown == "r%d" % r.id or m.shown.startswith("r%ds" % r.id)) and (m.by or "").startswith("Client:")]
+            if ap and any(m.ask_id == ap.id for m in marks):              # issue #94: the markers of this request only (each numbers 1, 2, 3)
+                marks = sorted([m for m in marks if m.ask_id == ap.id], key=lambda m: m.client_no or m.no)
             acts = list(s.scalars(select(db.ClientAction).where(db.ClientAction.approval_id == ap.id).order_by(db.ClientAction.id))) if ap else []
             prev = None                                                        # the answer on the revision before, when re-issued since
             if ap is None and len(l.revisions) > 1:

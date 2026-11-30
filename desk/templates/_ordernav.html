@@ -1,7 +1,7 @@
 <nav class="subnav" aria-label="This order">
   <a href="/">Dashboard</a><span aria-hidden="true">&rsaquo;</span>
-  <b>{{ o.source_ref }}</b> <span class="sub">{{ o.client.name }}</span>
-  <span style="flex-grow:1"></span>
+  <b>{{ o.source_ref }}</b> <span class="sub crumbname" title="{{ o.client.name }}">{{ o.client.name }}</span>
+  <span style="flex-grow:1;flex-shrink:1;min-width:0"></span>
   <a class="tab {{ 'on' if tab == 'overview' }}" href="/orders/{{ o.source_ref }}">Overview</a>
   <a class="tab {{ 'on' if (tab or '')[:1] == 'p' }}" href="/orders/{{ o.source_ref }}/products" {% if (tab or '')[:1] == 'p' %}aria-current="page"{% endif %}>Products · {{ o.lines|length + o.not_drawn|length }}</a>
   <a class="tab {{ 'on' if tab == 'specify' }}" href="/orders/{{ o.source_ref }}/specify">Specify</a>

@@ -3,7 +3,7 @@
 <div class="en"><span class="av" aria-hidden="true">E</span><div class="tx">{{ e.text }}<div class="sub" style="font-size:11px">{{ e.who }} · {{ e.at.strftime('%d %b %H:%M') if e.at }}</div></div></div>
 {% elif e.kind == 'client' %}
 <div class="me">
-  {% if e.chips %}<div style="display:flex;flex-wrap:wrap;gap:4px">{% for n, t in e.chips %}<span class="pchip"><span class="n">{{ n }}</span>{{ t }}</span>{% endfor %}</div>{% endif %}
+  {% if e.chips %}<div style="display:flex;flex-wrap:wrap;gap:4px">{% for n, t in e.chips %}<span class="pchip" data-ask="{{ e.ask or 0 }}" data-n="{{ n }}" role="button" tabindex="0" title="Show marker {{ n }} on the drawing"><span class="n">{{ n }}</span>{{ t }}</span>{% endfor %}</div>{% endif %}
   {% if e.text %}<div>{{ e.text }}</div>{% endif %}
   {% if e.file %}<div class="sub small">Photo / file attached</div>{% endif %}
   <span class="sub" style="font-size:11px;align-self:flex-end">{{ e.who }} · {{ e.at.strftime('%d %b %H:%M') if e.at }}</span>

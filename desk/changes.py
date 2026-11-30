@@ -18,6 +18,9 @@ def which_line(text, lines):
     return lines[0][0] if len(lines) == 1 else None
 
 
+HINGE_FAMILIES = ("pedestal", "manager_table")          # products whose shutter hinge side the approved engine lets us choose (issue #94)
+
+
 def understand(text, family):
     """-> (values, summary) for one line, or (None, why not)."""
     low = re.sub(r"\b(?:product|line|item)\s*\d+\b", " ", text.lower())
@@ -28,8 +31,8 @@ def understand(text, family):
         if m and not re.search(r"(screen|raceway)[^.]{0,25}%s" % re.escape(m.group(0)), low):
             v[key] = int(m.group(1)); said.append("%s %d mm" % ({"L": "length", "D": "depth", "H": "height"}[key], v[key]))
     m = re.search(r"hing\w*\s*(?:on\s*(?:the\s*)?|to\s*(?:the\s*)?|side\s*)?(left|right)|(left|right)\s*(?:hand\s*)?hing", low)
-    if m and family == "pedestal":
-        v["hinge"] = m.group(1) or m.group(2); said.append("shutter hinged on the %s" % v["hinge"])
+    if m and family in HINGE_FAMILIES:                  # the engine hinges these by choice; storage shutters hinge outwards by rule
+        v["hinge"] = m.group(1) or m.group(2); said.append(("side unit shutter" if family == "manager_table" else "shutter") + " hinged on the %s" % v["hinge"])
     m = re.search(r"(\d+)\s*shel(?:f|ves)|shel(?:f|ves)\s*(?:to|=|:)?\s*(\d+)|\bno\s+shel(?:f|ves)", low)
     if m and family == "storage":
         v["shelves"] = int(m.group(1) or m.group(2) or 0); said.append("%d shel%s in each compartment" % (v["shelves"], "f" if v["shelves"] == 1 else "ves"))

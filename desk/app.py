@@ -496,9 +496,22 @@ def _finish_gap(l):
     return finishcheck.reason(l.drawing.spec)
 
 
+def _old_engine(l):
+    """engines issue #41: '' or why this preview cannot be issued - it was drawn by an older engine than the one a drawing made
+    now would use (the newest approved, or the version an approved product is kept on). Bridge drawings are exempt."""
+    d = l.drawing
+    if d is None or d.status != "preview" or bridge.is_bridge(l) or getattr(l, "issued_current", False):
+        return ""
+    want = engines.expected_label(getattr(l, "engine_for", None))
+    if (d.engine_version or "") == want:
+        return ""
+    return "it was drawn with engines %s; the approved engines are now %s. Draw the preview again before issuing" % (d.engine_version or "of an earlier desk", want)
+
+
 def _ready(l):
     return bool(not l.cancelled_at and l.drawing and l.drawing.status == "preview" and not l.open_count and not any(c.status == "asked" for c in l.changes)
-                and not getattr(l, "ai_waiting", False) and not _finish_gap(l) and (not bridge.is_bridge(l) or (bridge.checked(l.drawing) and bridge.auto_ok(l.drawing))))
+                and not getattr(l, "ai_waiting", False) and not _finish_gap(l) and (not bridge.is_bridge(l) or (bridge.checked(l.drawing) and bridge.auto_ok(l.drawing)))
+                and not _old_engine(l))
 
 
 def _bridge_auto(l):
@@ -533,7 +546,7 @@ def _why_not_ready(l):
         return "a change request is waiting for yes or no"
     if not l.drawing or l.drawing.status != "preview":
         return "no preview" if not l.drawing else "it could not be drawn"
-    return ""
+    return _old_engine(l)
 
 
 GUIDE_STEPS = ["Questions", "Previews", "Issue", "Client approval", "Production", "Completed"]
@@ -2304,9 +2317,12 @@ def mark_part_at(ref: str, no: int, shown: str, x: float, y: float, user=User):
     """The part under a point of the drawing, for the marker box (issue #82): {"part": "Screen (front view)"} or ""."""
     o = load(ref)
     l = next((z for z in o.lines if z.no == no), None)
-    if l is None or not re.fullmatch(r"[rd]\d+(s\d+)?", shown):
-        raise HTTPException(404)
-    hit = parts.part_at(_part_map(l, shown), x / 100, y / 100)
+    if l is None or not re.fullmatch(r"[rd]\d+(s\d+)?", shown or ""):
+        return JSONResponse({"part": ""})                               # issue #94: never "Not Found" - the box says "On the drawing"
+    try:
+        hit = parts.part_at(_part_map(l, shown), x / 100, y / 100)
+    except Exception:                                                   # noqa: BLE001 - an unreadable part map: no part, no error
+        hit = None
     return JSONResponse({"part": hit["where"] if hit else ""})
 
 

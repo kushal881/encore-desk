@@ -13,12 +13,14 @@
     {% if tr.status == 'failed' %}<div class="small" style="color:#B91C1C">The engine refused it: {{ tr.error }}. Undo a line, or change the request.</div>
     {% elif tr.status == 'merged' %}<div class="small sub">Carried into the next message, so all waiting changes are drawn together.</div>
     {% elif nch or nbr or tr.status in ('expired', 'undone', 'withdrawn') %}<div class="small">{% if tr.status == 'trial' %}Done {{ nch }} of {{ ln_|rejectattr('carried')|list|length }}. The engine redrew it{% if tr.can_accept %} and all automatic checks pass{% else %}: {% for c in tr.rows if c.state != 'pass' %}{{ c.title|lower }}: {{ c.text|lower }}{{ ', ' if not loop.last }}{% endfor %}{% endif %}.{% elif tr.status == 'accepted' %}Accepted.{% elif tr.status in ('undone', 'withdrawn') %}Undone.{% elif tr.status == 'expired' %}Dropped: {% if l.last_rev %}Rev {{ l.last_rev.rev }}{% else %}the drawing{% endif %} was issued after this proposal.{% endif %}{% if nbr %} {{ nbr }} can't be drawn by the engine yet: they go to the bridge.{% endif %}</div>{% endif %}
+    {% set why_ = ln_|selectattr('state', 'equalto', 'bridge')|map(attribute='text')|unique|list %}
+    {% if why_ %}<div class="small bridgewhy" style="background:#FBEFE3;border-radius:10px;padding:6px 10px">{{ why_|join(' ') }}</div>{% endif %}
     {% if ln_|selectattr('state', 'ne', 'answer')|list %}
     <div class="res">
       {% for x in ln_ if x.state != 'answer' %}
       <div class="r {{ x.state }}" {% if x.marker %}data-mark="{{ x.marker }}"{% endif %}>
         {% if x.marker %}<span class="n">{{ x.marker }}</span>{% endif %}
-        <span class="t" style="flex-grow:1;min-width:0">{{ x.text }}{% if x.carried %} <span class="sub">(earlier)</span>{% endif %}</span>
+        <span class="t" style="flex-grow:1;min-width:0">{{ "Engine can't draw this yet" if x.state == 'bridge' else x.text }}{% if x.carried %} <span class="sub">(earlier)</span>{% endif %}</span>
         {% if x.state == 'waiting' %}<form method="post" action="/orders/{{ o.source_ref }}/view/{{ l.no }}/ai/{{ tr.id }}/drop/{{ x.k }}"><button class="vbtn" style="min-height:26px;padding:0 8px">Undo</button></form>
         {% elif x.state == 'accepted' %}<span class="tag ok">&#10003;</span>
         {% elif x.state == 'bridge' %}<form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/ai"><input type="hidden" name="text" value="{{ (x.typed.split(': ', 1)[1] if ': ' in x.typed else x.typed) or x.text }}"><button class="tag" style="background:#FBEFE3;color:#9A4508;border:1px solid #E7B98A;cursor:pointer;font:inherit;font-size:12px" title="The AI asks what it needs, then draws it as a bridge drawing (issue #95)">&rarr; Bridge: ask AI to draw it</button></form>

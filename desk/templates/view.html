@@ -9,7 +9,7 @@
    at the bottom with the marker chips not sent yet; one Send per message; the AI answers with one line per marker; one
    pinned "N changes waiting · Accept all" bar. The AI only changes values in the product file; the engine draws. #}
 <style>
-.vw{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,420px);gap:14px;padding:12px 24px;height:calc(100vh - 150px);min-height:540px;box-sizing:border-box}
+.vw{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,420px);gap:14px;padding:12px 24px;height:calc(100vh - 150px);min-height:420px;box-sizing:border-box}
 @media (max-width:900px){.vw{grid-template-columns:1fr;height:auto}.vw .dcard{height:70vh}.vw .ccard{height:85vh}}
 .dcard,.ccard{background:#fff;border:1px solid #E3E1DA;border-radius:12px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .ccard{border-color:#1D4ED8}
@@ -197,7 +197,7 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
         <button class="send" aria-label="Send">&uarr;</button>
       </div>
     </form>
-    <div class="sub small" style="padding:0 12px 8px">The AI only changes values in the product file; the locked engine does all drawing.{% if not ai_on %} The AI is not switched on yet: size, shelf, hinge, screen and raceway changes work; questions need the API key.{% endif %}</div>
+    <div class="sub small" style="padding:0 12px 8px">The AI only changes values in the product file; the locked engine does all drawing.{% if not ai_on %} The AI is not switched on yet: size, shelf, screen and raceway changes work, and the hinge side of pedestals and director-table side units; questions need the API key.{% endif %}</div>
     {% endif %}
   </section>
 </div>
@@ -210,7 +210,7 @@ function fit(){if(!img.naturalWidth)return set(100);var h=sh.clientHeight||windo
 document.getElementById('zin').addEventListener('click',function(){set(z*1.25)});
 document.getElementById('zout').addEventListener('click',function(){set(z/1.25)});
 document.getElementById('zfit').addEventListener('click',fit);
-if(img.complete)fit();else img.addEventListener('load',fit,{once:true});
+set(100);                                   /* issue #94: open at the full width of the panel; Fit shows the whole sheet */
 var d=null;window.deskDragged=false;
 sh.addEventListener('pointerdown',function(e){if(e.target.closest('#pop'))return;d={x:e.clientX,y:e.clientY,l:sh.scrollLeft,t:sh.scrollTop};window.deskDragged=false;sh.classList.add('drag');});
 window.addEventListener('pointermove',function(e){if(!d)return;if(Math.abs(e.clientX-d.x)+Math.abs(e.clientY-d.y)>4)window.deskDragged=true;sh.scrollLeft=d.l-(e.clientX-d.x);sh.scrollTop=d.t-(e.clientY-d.y);});
@@ -261,5 +261,12 @@ function add(){if(!at)return;var fd=new FormData();fd.append('shown',key);fd.app
 document.getElementById('popadd').addEventListener('click',add);
 document.getElementById('poptext').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();add();}else if(e.key==='Escape'){close();}});
 })();
+</script>
+<script>
+/* issue #94: the page fits the screen exactly - no page scroll - whatever sits above the drawing (tabs, banners) */
+(function(){var v=document.querySelector('.vw');if(!v)return;
+function fitPage(){if(window.innerWidth<=900){v.style.height='';return;}var de=document.documentElement;
+  for(var i=0;i<3;i++){var over=de.scrollHeight-window.innerHeight;if(Math.abs(over)<1)break;var h=Math.max(420,v.getBoundingClientRect().height-over);if(Math.abs(h-v.getBoundingClientRect().height)<1)break;v.style.height=h+'px';}}
+fitPage();window.addEventListener('resize',fitPage);window.addEventListener('load',fitPage);})();
 </script>
 {% endblock %}
