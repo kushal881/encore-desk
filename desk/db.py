@@ -509,6 +509,29 @@ class BridgeJob(Base):
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class SketchRead(Base):
+    """"Read this sketch" (issue #95 sketch to drawing, built on the drawing page as #103 part 6): the AI reads a client's sketch
+    (a reference picture, #72) for one product: read -> ask -> confirm -> draw (engine product file, or a bridge drawing) ->
+    compare (every size read from the sketch ticked off against the drawing before it can be issued)."""
+    __tablename__ = "sketch_read"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    line_id: Mapped[int] = mapped_column(ForeignKey("order_line.id"), index=True)
+    reference_id: Mapped[int] = mapped_column(Integer, default=0)        # the client reference it was read from
+    lines: Mapped[list] = mapped_column(JSON, default=list)              # what was read: [dict(text, value, unclear, fixed_by)]
+    questions: Mapped[list] = mapped_column(JSON, default=list)          # [dict(text, options, answer)]
+    assumptions: Mapped[list] = mapped_column(JSON, default=list)        # from Encore's standards, shown as "assumed"
+    engine: Mapped[bool] = mapped_column(Boolean, default=False)         # the engine's product file can show it all
+    summary: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="asking")    # asking | confirm | confirmed | drawn | failed | cancelled
+    route: Mapped[str] = mapped_column(String(10), default="")           # engine | bridge (when drawn)
+    turn_id: Mapped[int] = mapped_column(Integer, default=0)             # the AI change (engine route)
+    job_id: Mapped[int] = mapped_column(Integer, default=0)              # the bridge request (bridge route)
+    ticks: Mapped[dict] = mapped_column(JSON, default=dict)              # line index -> "drawing" (found on it) | name of who ticked
+    error: Mapped[str] = mapped_column(Text, default="")
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class Layout(Base):
     """A project's furniture layout (issues #102 / #103): the client's floor plan as read (walls, doors, windows, columns,
     beams, rooms), then rooms and site sizes, the brief per room, the furniture, approval. One row per revision."""
