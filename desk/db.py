@@ -501,6 +501,7 @@ class Layout(Base):
     plan: Mapped[dict] = mapped_column(JSON, default=dict)
     questions: Mapped[list] = mapped_column(JSON, default=list)          # [dict(key, text, options, answer)]
     plan_ok: Mapped[bool] = mapped_column(Boolean, default=False)        # the designer confirmed the plan as read
+    furn_flags: Mapped[dict] = mapped_column(JSON, default=dict)         # step 4: dict(flags=[red flags], snapshot=what it was suggested from)
     error: Mapped[str] = mapped_column(Text, default="")
     by: Mapped[str] = mapped_column(String(120), default="")
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
@@ -569,6 +570,33 @@ class StandardLog(Base):
     new: Mapped[str] = mapped_column(Text, default="")
     by: Mapped[str] = mapped_column(String(120), default="")
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class LayoutItem(Base):
+    """One piece of furniture on a layout (issues #102 / #103, step 4), placed from a line of its room's brief.
+    x, y: the footprint's lower-left corner in the plan's drawing (mm); rot: the side its front / chair space faces
+    (0 = up the drawing, 90 = right, 180 = down, 270 = left). custom: not a standard size (reason says why)."""
+    __tablename__ = "layout_item"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    layout_id: Mapped[int] = mapped_column(ForeignKey("layout.id"), index=True)
+    room_id: Mapped[int] = mapped_column(ForeignKey("layout_room.id"), index=True)
+    line: Mapped[int] = mapped_column(Integer, default=0)                # index of the brief line it comes from
+    n: Mapped[int] = mapped_column(Integer, default=1)                   # 1 .. the line's quantity
+    std_key: Mapped[str] = mapped_column(String(40), default="")
+    kind: Mapped[str] = mapped_column(String(20), default="")
+    name: Mapped[str] = mapped_column(String(120), default="")
+    L: Mapped[int] = mapped_column(Integer, default=0)
+    D: Mapped[int] = mapped_column(Integer, default=0)
+    H: Mapped[int] = mapped_column(Integer, default=0)
+    custom: Mapped[bool] = mapped_column(Boolean, default=False)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    x: Mapped[float] = mapped_column(Float, default=0)
+    y: Mapped[float] = mapped_column(Float, default=0)
+    rot: Mapped[int] = mapped_column(Integer, default=0)
+    placed: Mapped[bool] = mapped_column(Boolean, default=False)
+    by_hand: Mapped[bool] = mapped_column(Boolean, default=False)        # moved or turned by the designer
+    flags: Mapped[list] = mapped_column(JSON, default=list)              # notes (strength, under the desks)
+    block: Mapped[list] = mapped_column(JSON, default=list)              # unsafe sizes: [dict(level, text, safe)]
 
 
 class LineArea(Base):

@@ -132,19 +132,23 @@ def open_questions(lay):
 
 
 @router.get("/orders/{ref}/layout", response_class=HTMLResponse)
-def page(request: Request, ref: str, room: int = 0, step: str = "", error: str = "", user=User):
-    from . import layoutrooms as LR
+def page(request: Request, ref: str, room: int = 0, step: str = "", item: int = 0, error: str = "", user=User):
+    from . import layoutrooms as LR, layoutfurn as LF, furniture as F
     o = load(ref)
     if not has_layout(o):
         raise HTTPException(404, "This project has no layout")
     lay = current(o.id)
     far = LR.reached(lay)
-    if step not in LR.ORDER or LR.ORDER.index(step) > min(far, 2):        # a step not reached yet (or not built yet) opens the furthest one reached
-        step = LR.ORDER[min(far, 2)]
+    if step not in LR.ORDER or LR.ORDER.index(step) > min(far, 3):        # a step not reached yet (or not built yet) opens the furthest one reached
+        step = LR.ORDER[min(far, 3)]
     rooms = (lay.plan or {}).get("rooms") or [] if lay else []
     rows = LR.rooms(lay) if far >= 1 else []
     sel = next((r for r in rooms if r["id"] == room), None)
-    srow = next((r for r in rows if r.room == room), rows[0] if rows and step == "brief" else None)
+    fv = LF.view(lay, rows) if step == "furniture" else None
+    sitem = next((i for its in fv["by_room"].values() for i in its if i.id == item), None) if fv else None
+    if sitem is not None and not room:
+        room = next((r.room for r in rows if r.id == sitem.room_id), 0)
+    srow = next((r for r in rows if r.room == room), rows[0] if rows and step in ("brief", "furniture") else None)
     if srow is not None and sel is None:
         sel = next((r for r in rooms if r["id"] == srow.room), None)
         room = srow.room
@@ -156,7 +160,10 @@ def page(request: Request, ref: str, room: int = 0, step: str = "", error: str =
     return T.TemplateResponse(request, "layout.html", ctx(user, o=o, tab="layout", lay=lay, steps=STEPS, step=step, far=far, order=LR.ORDER, rows=rows, srow=srow,
                                                            LR=LR, logs=logs, names=names, locked=bool(lay and lay.status in LR.LOCKED),
                                                            rooms=rooms, sel=sel, error=error[:300],
-                                                           svg=planmod.svg(lay.plan, room) if lay and (lay.plan or {}).get("walls") else "",
+                                                           fv=fv, sitem=sitem,
+                                                           svg=planmod.svg(lay.plan, room, items=LF.svg_items(lay, rows, item, fv["clash"]) if fv else None,
+                                                                           outlines=[F.room_box(p, r) for r in rows for p in rooms if p["id"] == r.room and LR.differs(r)])
+                                                               if lay and (lay.plan or {}).get("walls") else "",
                                                            summary=planmod.summary(lay.plan) if lay and lay.plan else "", may=_may(user),
                                                            open_q=open_questions(lay) if lay else [], converter=bool(planmod.converter())))
 
