@@ -1,0 +1,41 @@
+{# Layout step 2: rooms and site sizes (issues #102 / #103). One row per room; the site size replaces the client's. #}
+<div class="body">
+  <div style="font-weight:600">2. Rooms and site sizes</div>
+  <div class="small sub">Sizes in mm, width x length. The site size, once measured, replaces the client's size. Every change is recorded.</div>
+  {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;color:#B91C1C;padding:10px">{{ error }}</div>{% endif %}
+  {% for r in rows %}{% set d = LR.differs(r) %}{% set a = LR.room_asks(r) %}
+  <form method="post" action="/orders/{{ o.source_ref }}/layout/room/{{ r.id }}" id="r{{ r.room }}"
+        style="border:1px solid {{ '#0E6B5C' if srow and srow.id == r.id else '#E3E1DA' }};border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;{{ 'background:#F3FAF8;' if srow and srow.id == r.id }}">
+    <div style="display:flex;gap:6px;align-items:center">
+      <label class="sr" for="rn{{ r.id }}">Room name</label>
+      <input id="rn{{ r.id }}" name="name" value="{{ r.name }}" {{ 'disabled' if locked or not may }} style="flex:1 1 auto;min-width:0;min-height:32px;font-weight:600">
+      <a class="small" href="?step=rooms&room={{ r.room }}#r{{ r.room }}" title="Show on the plan">Show</a>
+    </div>
+    <div class="small" style="display:grid;grid-template-columns:62px 1fr;gap:4px 8px;align-items:center">
+      <span class="sub">Client</span><span>{% if r.client_w %}{{ r.client_w }} x {{ r.client_l }}{% else %}<span class="sub">not on the plan</span>{% endif %}</span>
+      <span class="sub">Site</span>
+      <span style="display:flex;gap:4px;align-items:center">
+        <label class="sr" for="sw{{ r.id }}">Site width of {{ r.name }}</label><input id="sw{{ r.id }}" name="site_w" value="{{ r.site_w or '' }}" inputmode="numeric" placeholder="width" {{ 'disabled' if locked or not may }} style="width:78px;min-height:30px">
+        x <label class="sr" for="sl{{ r.id }}">Site length of {{ r.name }}</label><input id="sl{{ r.id }}" name="site_l" value="{{ r.site_l or '' }}" inputmode="numeric" placeholder="length" {{ 'disabled' if locked or not may }} style="width:78px;min-height:30px">
+        {% if d %}<span class="tag ask" title="Site size differs from the client's plan">differs</span>{% endif %}
+      </span>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap" class="small">
+      <label style="display:flex;gap:4px;align-items:center;flex-grow:1"><input type="checkbox" name="verified" value="1" {{ 'checked' if r.verified }} {{ 'disabled' if locked or not may }} style="width:18px;min-height:18px">
+        {% if r.verified %}Site-verified on {{ r.verified_at|when }} by {{ r.verified_by }}{% else %}Not site-verified{% endif %}</label>
+      {% if may and not locked %}<button class="sm" style="min-height:30px">Save</button>{% endif %}
+    </div>
+    {% if a %}<div class="small" role="status" style="color:#9A4508"><b>?</b> {{ a }}</div>{% endif %}
+  </form>
+  {% else %}<div class="small sub">No rooms on the plan.</div>{% endfor %}
+  {% if logs %}
+  <details><summary class="small" style="cursor:pointer">Changes ({{ logs|length }})</summary>
+    {% for c in logs %}<div class="small">{{ c.at|when }} · {{ c.by }} · <b>{{ names.get(c.room_id, '') }}</b> {{ {'site_w': 'site width', 'site_l': 'site length', 'verified': 'site-verified', 'name': 'name', 'brief': 'brief'}.get(c.field, c.field) }}: {{ c.old or '—' }} → {{ c.new or '—' }}</div>{% endfor %}
+  </details>{% endif %}
+</div>
+<div class="foot">
+  {% set open_rooms = [] %}{% for r in rows if LR.room_asks(r) %}{% set _ = open_rooms.append(r) %}{% endfor %}
+  {% set nver = rows|selectattr('verified')|list|length %}{% set ndiff = [] %}{% for r in rows if LR.differs(r) %}{% set _ = ndiff.append(r) %}{% endfor %}
+  <span class="small sub" style="flex-grow:1">{{ rows|length }} rooms · {{ nver }} site-verified{% if ndiff %} · <span style="color:#9A4508">{{ ndiff|length }} differ</span>{% endif %}{% if open_rooms %} · <span style="color:#9A4508">{{ open_rooms|length }} need a size</span>{% endif %}</span>
+  {% if may and not locked %}<form method="post" action="/orders/{{ o.source_ref }}/layout/rooms-ok"><button class="primary" {{ 'disabled' if open_rooms or not rows }}>{{ 'Rooms are right' if far < 2 else 'Save and go to the brief' }}</button></form>{% endif %}
+</div>

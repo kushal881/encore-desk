@@ -506,6 +506,38 @@ class Layout(Base):
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class LayoutRoom(Base):
+    """One room of a layout (issues #102 / #103, steps 2 and 3): the client's size as read from the plan, the site size
+    (measured on site, editable any time; it replaces the client size), whether it was site-verified, and the brief for the
+    room (one line per item, e.g. "24 linear workstations 1200 x 600"). Every change is kept in LayoutRoomLog."""
+    __tablename__ = "layout_room"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    layout_id: Mapped[int] = mapped_column(ForeignKey("layout.id"), index=True)
+    room: Mapped[int] = mapped_column(Integer, default=0)                # the room's id in Layout.plan["rooms"]
+    name: Mapped[str] = mapped_column(String(80), default="")
+    client_w: Mapped[int | None] = mapped_column(Integer, nullable=True)  # mm, from the client's plan (None = not known)
+    client_l: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    site_w: Mapped[int | None] = mapped_column(Integer, nullable=True)    # mm, measured on site (None = not measured)
+    site_l: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    verified: Mapped[bool] = mapped_column(Boolean, default=False)       # site-verified
+    verified_by: Mapped[str] = mapped_column(String(120), default="")
+    verified_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    brief: Mapped[list] = mapped_column(JSON, default=list)              # [dict(text, qty, what, sizes, ask)] one per line
+    order: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class LayoutRoomLog(Base):
+    """Every change to a room of a layout: who, when, old -> new (site sizes against the client's, names, briefs)."""
+    __tablename__ = "layout_room_log"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    room_id: Mapped[int] = mapped_column(ForeignKey("layout_room.id"), index=True)
+    field: Mapped[str] = mapped_column(String(40), default="")
+    old: Mapped[str] = mapped_column(Text, default="")
+    new: Mapped[str] = mapped_column(Text, default="")
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class Standard(Base):
     """One standard (issues #102 / #103): a furniture size (L / D / H lists in mm), a planning clearance or a strength limit
     (value, preferred). Read by the layout tool and the AI; edited by the administrators on the Standards page."""

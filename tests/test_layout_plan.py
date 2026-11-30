@@ -79,7 +79,8 @@ def test_reading_the_plan_and_questions():
     assert "WORK HALL" in page and 'id="plansvg"' in page and "1 column" in page
     assert c.post(A + "/layout/plan-ok", follow_redirects=False).status_code == 303
     lay = layout.current(oid())
-    assert lay.plan_ok and "Plan confirmed" in c.get(A + "/layout").text
+    assert lay.plan_ok and "Plan confirmed" in c.get(A + "/layout?step=plan").text
+    assert "2. Rooms and site sizes" in c.get(A + "/layout").text          # after the plan, the page opens step 2
     # an SVG of the plan with a room picked
     rid = lay.plan["rooms"][0]["id"]
     assert c.get(A + "/layout/plan.svg?room=%d" % rid).text.startswith("<svg")
