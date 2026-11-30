@@ -140,7 +140,18 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
         spec["item"]["area"] = read["area"]
     _header(spec, order, serial, issue)
     spec["notes_from_answers"] = {k: v for k, v in answers.items() if k == "note"}
+    if soft_close_channels(line.name, getattr(line, "description", "")):
+        spec["soft_close_channels"] = True                      # Kushal 28-Nov-2026: only when the quotation says so
     return spec
+
+
+SOFT_CLOSE = re.compile(r"soft[\s-]*clos\w*[^.\n;]{0,30}?(channel|slide|runner)|(channel|slide|runner)s?[^.\n;]{0,30}?soft[\s-]*clos", re.I)
+
+
+def soft_close_channels(name, description=""):
+    """True only when the quotation line asks for soft-close drawer channels (Kushal 28-Nov-2026, engines issue #26).
+    Otherwise Encore's channels are telescopic, normal. "Soft close hinges" alone does not count."""
+    return bool(SOFT_CLOSE.search("%s\n%s" % (name or "", description or "")))
 
 
 def _header(spec, order, serial, issue):
