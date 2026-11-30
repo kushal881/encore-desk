@@ -646,7 +646,7 @@ def project(request: Request, ref: str, user=User):
     flow = [(t, "now" if k == o.stage else "done" if keys.index(k) < keys.index(o.stage) else "") for k, t in FLOW]
     from .checklist import steps as _checklist_steps                    # issue #44
     from .portal import losing_access
-    return T.TemplateResponse(request, "project.html", ctx(user, o=o, archive_losing=losing_access(o.id) if user.role == "admin" and not o.archived_at else [], todo=todo, flow=flow, checklist=_checklist_steps(o, auth.sees_production(user)) if auth.sees_client(user) else [], remove_reasons=REMOVE_REASONS, g=guide(o), steps=GUIDE_STEPS, tab="overview", latest=engines.version(), issued=sum(1 for l in o.lines if l.revisions),
+    return T.TemplateResponse(request, "project.html", ctx(user, o=o, archive_losing=losing_access(o.id) if auth.level(user) in ("admin", "admin2") and not o.archived_at else [], can_archive=auth.level(user) in ("admin", "admin2"), todo=todo, flow=flow, checklist=_checklist_steps(o, auth.sees_production(user)) if auth.sees_client(user) else [], remove_reasons=REMOVE_REASONS, g=guide(o), steps=GUIDE_STEPS, tab="overview", latest=engines.version(), issued=sum(1 for l in o.lines if l.revisions),
                               prod_sets=[x for l in o.lines for x in l.sets if x.kind == "PRODUCTION"], vendor_sets=[x for l in o.lines for x in l.sets if x.kind == "VENDOR"],
                               bom_files=_bom_files(o), has_cutting=engines.has_cutting(), has_board_labels=engines.has_board_labels(), board_sets=board_label_sets(o.id),
                               today=datetime.date.today().strftime("%d %b %Y").upper()))
@@ -2462,10 +2462,10 @@ def add_line(ref: str, name: str = Form(""), qty: float = Form(1), details: str 
 
 @app.post("/orders/{ref}/archive")
 def archive_order(ref: str, reason: str = Form(""), user=User):
-    """Takes a test or abandoned project off the active lists and counts, at any stage (issue #50). Administrator only,
+    """Takes a test or abandoned project off the active lists and counts, at any stage (issue #50). Administrators only (issue #96),
     with a reason. Nothing is deleted: drawings, revisions, approvals and history stay, and it can be reopened."""
-    if user.role != "admin":
-        raise HTTPException(403, "Only the administrator can archive a project")
+    if auth.level(user) not in ("admin", "admin2"):                       # issue #96: Kushal and Sushil
+        raise HTTPException(403, "Only the administrators can archive a project")
     reason = " ".join(reason.split())[:500]
     if not reason:
         raise HTTPException(400, "Give the reason for archiving (for example: test project, client dropped the order)")
@@ -2486,8 +2486,8 @@ def archive_order(ref: str, reason: str = Form(""), user=User):
 @app.post("/orders/{ref}/reopen")
 def reopen_order(ref: str, user=User):
     """Brings an archived project back onto the active lists, as it was."""
-    if user.role != "admin":
-        raise HTTPException(403, "Only the administrator can reopen a project")
+    if auth.level(user) not in ("admin", "admin2"):                       # issue #96: Kushal and Sushil
+        raise HTTPException(403, "Only the administrators can reopen a project")
     o = load(ref)
     with db.Session() as s:
         order = s.get(db.Order, o.id)
