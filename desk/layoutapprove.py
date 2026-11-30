@@ -126,7 +126,11 @@ def needs(user):
                 continue
             seen.add(lay.order_id)
             o = s.get(db.Order, lay.order_id)
-            if o is None or o.archived_at or lay.status in LR.LOCKED:
+            if o is None or o.archived_at:
+                continue
+            if lay.status == "changes":
+                out.append(dict(ref=o.source_ref, client=o.client.name, text="Layout changes asked by the client", url="/orders/%s/layout?step=approval" % o.source_ref))
+            if lay.status in LR.LOCKED:
                 continue
             ref, client = o.source_ref, o.client.name
             s.expunge(lay)

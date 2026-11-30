@@ -16,9 +16,13 @@ from .layout import current, _may
 
 router = APIRouter()
 ORDER = ("plan", "rooms", "brief", "furniture", "approval")
-LOCKED = ("sent", "approved")
+LOCKED = ("sent", "approved", "changes")                                  # with the client: a change needs a new revision
 DIFF_MM = 10                                                              # site and client sizes further apart than this are a difference
 SIZE = r"(\d{3,5})\s*[x×X*]\s*(\d{3,5})(?:\s*[x×X*]\s*(\d{3,5}))?"
+
+
+def _next(rev):
+    return chr(ord((rev or "A")[0]) + 1) if (rev or "A")[0] < "Z" else "Z"
 
 
 def reached(lay):
@@ -108,7 +112,7 @@ def _editable(ref, user):
     if lay is None or not lay.plan_ok:
         raise HTTPException(400, "Confirm the floor plan first (step 1)")
     if lay.status in LOCKED:
-        raise HTTPException(400, "The layout has been sent to the client; a change needs a new revision of the layout")
+        raise HTTPException(400, "The layout has been sent to the client; a change needs a new revision of the layout (Start Rev %s on step 5)" % _next(lay.rev))
     return o, lay
 
 

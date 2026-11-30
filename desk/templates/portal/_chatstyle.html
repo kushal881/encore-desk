@@ -1,0 +1,33 @@
+{# The portal chat-page styles (from drawing.html, issue #83), shared by the layout page (issues #102 / #103). #}
+<style>
+main{max-width:1440px}
+.pw{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,420px);gap:14px;height:calc(100vh - 215px);min-height:420px}
+@media (max-width:900px){.pw{grid-template-columns:1fr;height:auto}.pw .pd{height:65vh}.pw .pc{height:85vh}}
+.pd,.pc{background:#fff;border:1px solid #E3E1DA;border-radius:12px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.pc{border-color:#0E6B5C}
+.pbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid #EEECE6}
+.pbtn{display:inline-flex;align-items:center;justify-content:center;min-height:38px;min-width:38px;padding:0 10px;border-radius:10px;border:1px solid #D6D3CA;background:#fff;color:#17191C;font:600 13px Inter,sans-serif;text-decoration:none;cursor:pointer;width:auto}
+#psheet{flex:1 1 auto;min-height:0;overflow:auto;background:#FAFAF7}
+.ppin{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:13px;background:#9A4508;color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.ppin.new{background:#0E6B5C}
+.ppin.sent{background:#fff;color:#9A4508;border:2px solid #9A4508;opacity:.9;cursor:pointer}
+.ppin.hl{background:#1D4ED8;color:#fff;border-color:#fff;opacity:1;transform:translate(-50%,-50%) scale(1.3);z-index:6}
+.pchip[data-n]{cursor:pointer}.pchip.hl{outline:2px solid #1D4ED8}
+#ppop{position:absolute;z-index:30;display:none;background:#fff;border:1px solid #0E6B5C;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:10px;width:250px;flex-direction:column;gap:7px}
+#pmsgs{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:10px 12px}
+.me{align-self:flex-end;background:#F1EFE9;border-radius:14px 14px 4px 14px;padding:8px 11px;font-size:13px;max-width:88%;display:flex;flex-direction:column;gap:5px}
+.en{align-self:flex-start;display:flex;gap:8px;max-width:92%}
+.en .av{width:24px;height:24px;border-radius:12px;background:#0E6B5C;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.en .tx{font-size:13px;background:#EEF7F4;border-radius:14px 14px 14px 4px;padding:8px 11px}
+.pchip{display:inline-flex;align-items:center;gap:5px;background:#FFF4E8;border:1px solid #F0C9A0;border-radius:14px;padding:3px 8px 3px 3px;font-size:12px;max-width:100%}
+.pchip .n{width:18px;height:18px;border-radius:9px;background:#9A4508;color:#fff;font-weight:700;font-size:10px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.pchip button{border:0;background:none;cursor:pointer;color:#5B5F66;font-size:14px;line-height:1;padding:0 2px;min-height:0;width:auto}
+.pcmp{border:1.5px solid #0E6B5C;border-radius:16px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;margin:8px 12px 6px}
+.pcmp textarea{border:0;outline:0;resize:none;min-height:38px;max-height:110px;padding:2px}
+.appr{margin:0 12px;border:1px solid #BFE0D6;background:#F3FAF8;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.appr input{min-height:38px}
+.sw{position:relative}.sw>summary{list-style:none;cursor:pointer}
+.sw>div{position:absolute;z-index:40;top:44px;left:0;width:min(380px,85vw);max-height:60vh;overflow:auto;background:#fff;border:1px solid #D6D3CA;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:6px}
+.sw a{display:flex;gap:8px;align-items:center;padding:8px 10px;border-radius:8px;text-decoration:none;color:#17191C}
+.sw a.on{background:#F4FAF8;font-weight:600}
+</style>

@@ -2568,3 +2568,6 @@ from .layoutfurn import router as _layoutfurn                        # step 4: f
 app.include_router(_layoutfurn)
 from .layoutapprove import router as _layoutapprove                  # step 5: checklist, designer and Kushal approve, PDF / DXF
 app.include_router(_layoutapprove)
+from .layoutportal import router as _layoutsend, prouter as _layoutportal   # step 5: send to the client, the portal's layout page
+app.include_router(_layoutsend)
+app.include_router(_layoutportal)

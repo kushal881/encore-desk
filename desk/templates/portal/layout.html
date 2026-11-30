@@ -1,0 +1,104 @@
+{% extends "portal/base.html" %}
+{% block title %}Your furniture layout{% endblock %}
+{% block body %}
+{# Portal layout page (issues #102 / #103): the layout plan on the left; on the right its status, the client's earlier
+   change requests, Approve (with an email code, as for drawings) and the change box (numbered marks on the plan + a note). #}
+{% set base = '/portal/orders/' ~ o.source_ref %}
+{% include "portal/_chatstyle.html" %}
+<div class="row" style="gap:8px">
+  <a class="back" href="{{ base }}">&larr; Back to the order</a>
+  <span class="sub">{{ o.source_ref }}</span>
+</div>
+{% if done == 'changes' %}<div class="okmsg">Thank you. Your change request is with our team; the layout will come back to you as a new revision.</div>{% endif %}
+{% if done == 'approved' %}<div class="okmsg">Thank you. Your approval is recorded and a confirmation with the approved layout is on its way to {{ email }}.</div>{% endif %}
+{% if error %}<div class="err" id="msg">{{ error }}</div>{% endif %}
+<div class="pw">
+  <section class="pd" aria-label="Furniture layout">
+    <div class="pbar">
+      <span style="flex-grow:1"><span class="sub small" style="display:block">Layout Rev {{ lay.rev }}{% if status == 'waiting' %} · waiting for you{% elif status == 'approved' %} · approved{% else %} · change asked{% endif %}</span><b>Furniture layout</b></span>
+      <span role="group" aria-label="Zoom" style="display:inline-flex;gap:4px;align-items:center"><button type="button" class="pbtn" onclick="zoom(-25)" aria-label="Zoom out">&minus;</button><span id="zp" class="small" style="min-width:42px;text-align:center">100%</span><button type="button" class="pbtn" onclick="zoom(25)" aria-label="Zoom in">+</button></span>
+      <a class="pbtn" href="{{ base }}/layout.pdf">Download PDF</a>
+    </div>
+    <div id="psheet">
+      <div id="sheet" style="position:relative;width:100%">
+        <img id="img" src="{{ base }}/layout/sheet.png" alt="Furniture layout Rev {{ lay.rev }}" style="width:100%;display:block;{{ 'cursor:crosshair' if status != 'approved' }}">
+        {% for ask in lay.client_asks or [] %}{% set ai = loop.index %}{% for m in ask.marks %}<span class="ppin sent" data-ask="{{ ai }}" data-n="{{ loop.index }}" style="left:{{ m.x }}%;top:{{ m.y }}%" title="Sent: {{ m.text }}" aria-label="Your marker {{ loop.index }} (sent): {{ m.text }}">{{ loop.index }}</span>{% endfor %}{% endfor %}
+        {% if status != 'approved' %}<div id="ppop" role="dialog" aria-label="Your comment">
+          <div style="display:flex;align-items:center;gap:6px"><span class="ppin new" id="popn" style="position:static;transform:none">1</span><b class="small" style="flex-grow:1">Your comment here</b><button type="button" id="popx" class="pbtn" style="min-height:28px;min-width:28px" aria-label="Close">&times;</button></div>
+          <label class="sr" for="poptext" style="position:absolute;left:-9999px">What should change here</label>
+          <input type="text" id="poptext" placeholder="What should change here?" style="min-height:38px">
+          <div style="display:flex;align-items:center;gap:6px"><span class="sub small" style="flex-grow:1">Enter = add to message</span><button type="button" id="popadd" class="pbtn" style="background:#0E6B5C;color:#fff;border-color:#0E6B5C;min-height:30px">Add &#8629;</button></div>
+        </div>{% endif %}
+      </div>
+    </div>
+    <div class="pbar" style="border-top:1px solid #EEECE6;border-bottom:0">
+      <span class="sub small" style="flex-grow:1">{% if status != 'approved' %}Click anywhere on the layout to add a marker with your comment.{% else %}This layout is approved.{% endif %}</span>
+      <a href="{{ base }}/layout.pdf" target="_blank" rel="noopener">Open PDF</a>
+    </div>
+  </section>
+  <section class="pc" aria-label="Talk to Encore about this layout">
+    <div class="pbar"><b style="flex-grow:1;font-size:15px">Talk to Encore about this layout</b></div>
+    <div id="pmsgs" aria-live="polite">
+      <div class="en"><span class="av">E</span><span class="tx">Here is the furniture layout for {{ o.client.name }} (Rev {{ lay.rev }}). Mark anything you would like changed on the plan, or approve it.</span></div>
+      {% for ask in lay.client_asks or [] %}{% set ai = loop.index %}<div class="me"><span class="sub small">{{ ask.by }}</span>
+        {% if ask.marks %}<span style="display:flex;flex-wrap:wrap;gap:4px">{% for m in ask.marks %}<span class="pchip" data-ask="{{ ai }}" data-n="{{ loop.index }}"><span class="n">{{ loop.index }}</span>{{ m.text or 'marked here' }}</span>{% endfor %}</span>{% endif %}
+        {% if ask.note %}<span>{{ ask.note }}</span>{% endif %}</div>{% endfor %}
+      {% if status == 'changes' %}<div class="tag ask" style="align-self:center;text-align:center;white-space:normal">Your change request is with our team. The layout will come back to you as a new revision for approval; you can add more changes below.</div>{% endif %}
+    </div>
+    {% if status == 'approved' %}
+    <div class="appr" style="margin-bottom:12px"><b>Approved by {{ lay.client_ok }} on {{ lay.client_at|when }}.</b><span class="sub small">Need a change now? Contact your Encore sales person.</span></div>
+    {% else %}
+    {% if status == 'waiting' %}
+    <details class="appr" id="approve" {{ 'open' if code_sent or error or form.code }}>
+      <summary style="cursor:pointer;display:flex;align-items:center;gap:8px;list-style:none"><b style="flex-grow:1">Approve Rev {{ lay.rev }}</b><span class="btn" style="min-height:34px;padding:0 12px">Approve with email code</span></summary>
+      {% if not a.can_approve %}<span class="sub small">Your email can view and comment on this layout. Approval is given by the person your company named to us.</span>
+      {% else %}
+      <form method="post" action="{{ base }}/layout/approve#approve" style="display:flex;flex-direction:column;gap:6px">
+        <div class="row" style="gap:6px"><label class="sr" for="nm" style="position:absolute;left:-9999px">Your name</label><input id="nm" name="name" value="{{ form.name or a.name }}" placeholder="Your name" autocomplete="name" style="flex:1 1 140px;width:auto">
+          <label class="sr" for="dg" style="position:absolute;left:-9999px">Designation</label><input id="dg" name="designation" value="{{ form.designation }}" placeholder="Designation" style="flex:1 1 120px;width:auto"></div>
+        {% if code_sent %}<div class="okmsg small">We emailed a 6-digit code to {{ email }}. It is valid for 10 minutes.</div>{% endif %}
+        <div class="row" style="gap:6px;flex-wrap:nowrap"><label class="sr" for="cd" style="position:absolute;left:-9999px">6-digit code from your email</label><input id="cd" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6-digit code" style="flex:1 1 auto;width:auto">
+          <button class="pbtn" name="do" value="code" style="white-space:nowrap">{{ 'New code' if code_sent else 'Email me a code' }}</button></div>
+        <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input type="checkbox" name="agree" value="1" style="width:20px;min-height:20px;margin-top:2px" {{ 'checked' if form.agree }}>
+          <span class="small">I approve this furniture layout (Rev {{ lay.rev }}) as shown.</span></label>
+        <button class="btn" name="do" value="approve">Approve</button>
+      </form>
+      {% endif %}
+    </details>
+    {% endif %}
+    <form method="post" action="{{ base }}/layout/changes" id="pform" class="pcmp">
+      <div id="pchips" style="display:flex;flex-wrap:wrap;gap:4px"></div>
+      <input type="hidden" name="marks" id="marks" value="[]"><input type="hidden" name="name" value="{{ a.name }}">
+      <label class="sr" for="nt" style="position:absolute;left:-9999px">Your message</label>
+      <textarea id="nt" name="note" rows="2" placeholder="Click the layout to mark a spot, or type your change…"></textarea>
+      <div style="display:flex;align-items:center;gap:8px"><span style="flex-grow:1"></span><button class="btn ask" style="min-height:38px">Send change request &uarr;</button></div>
+    </form>
+    {% endif %}
+  </section>
+</div>
+<script>
+var z = 100;
+function zoom(dz){ z = Math.max(50, Math.min(400, z + dz)); document.getElementById('sheet').style.width = z + '%'; document.getElementById('zp').textContent = z + '%'; }
+(function(){
+var img = document.getElementById('img'), pop = document.getElementById('ppop'); if (!pop) return;
+var staged = [], at = null, chips = document.getElementById('pchips');
+function close(){ pop.style.display = 'none'; at = null; }
+img.addEventListener('click', function(e){ var r = img.getBoundingClientRect(); at = {x: (e.clientX - r.left) / r.width * 100, y: (e.clientY - r.top) / r.height * 100};
+  pop.style.left = Math.min(at.x, 70) + '%'; pop.style.top = Math.min(at.y, 80) + '%'; pop.style.display = 'flex';
+  document.getElementById('popn').textContent = staged.length + 1; document.getElementById('poptext').value = ''; document.getElementById('poptext').focus(); });
+document.getElementById('popx').addEventListener('click', close);
+function add(){ if (!at) return; var n = staged.length + 1, t = document.getElementById('poptext').value.trim();
+  var item = {x: Math.round(at.x * 100) / 100, y: Math.round(at.y * 100) / 100, text: t}; staged.push(item);
+  var dot = document.createElement('span'); dot.className = 'ppin new'; dot.textContent = n; dot.style.left = item.x + '%'; dot.style.top = item.y + '%'; document.getElementById('sheet').appendChild(dot);
+  var c = document.createElement('span'); c.className = 'pchip'; var nn = document.createElement('span'); nn.className = 'n'; nn.textContent = n;
+  var tx = document.createElement('span'); tx.textContent = t || 'marked here'; var x = document.createElement('button'); x.type = 'button'; x.innerHTML = '&times;'; x.setAttribute('aria-label', 'Remove marker ' + n);
+  x.addEventListener('click', function(){ staged.splice(staged.indexOf(item), 1); c.remove(); dot.remove(); });
+  c.appendChild(nn); c.appendChild(tx); c.appendChild(x); chips.appendChild(c); close(); document.getElementById('nt').focus(); }
+document.getElementById('popadd').addEventListener('click', add);
+document.getElementById('poptext').addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); add(); } else if (e.key === 'Escape'){ close(); } });
+document.getElementById('pform').addEventListener('submit', function(e){
+  if (!staged.length && !document.getElementById('nt').value.trim()){ e.preventDefault(); document.getElementById('nt').focus(); return; }
+  document.getElementById('marks').value = JSON.stringify(staged.map(function(m){ return {x: m.x, y: m.y, text: m.text}; })); });
+})();
+</script>
+{% endblock %}

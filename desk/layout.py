@@ -174,7 +174,7 @@ async def upload(ref: str, file: UploadFile = File(None), user=User):
         raise HTTPException(403, "Only designers, coordinators, sales and administrators can add a floor plan")
     o = load(ref)
     lay = current(o.id)
-    if lay is not None and lay.status in ("sent", "approved"):
+    if lay is not None and lay.status in ("sent", "approved", "changes"):
         raise HTTPException(400, "The layout has been sent to the client; a new plan needs a new revision of the layout")
     if file is None or not file.filename:
         raise HTTPException(400, "Choose the floor plan file")
