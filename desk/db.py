@@ -494,7 +494,7 @@ class Layout(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     order_id: Mapped[int] = mapped_column(ForeignKey("order_.id"), index=True)
     rev: Mapped[str] = mapped_column(String(4), default="A")
-    status: Mapped[str] = mapped_column(String(20), default="plan")      # plan | rooms | brief | furniture | approval | sent | approved
+    status: Mapped[str] = mapped_column(String(20), default="plan")      # plan | rooms | brief | furniture | approval | sent | approved | changes
     source_kind: Mapped[str] = mapped_column(String(10), default="")     # dwg | dxf | sketch
     reference_id: Mapped[int] = mapped_column(Integer, default=0)        # the client's file, kept as a client reference (#72)
     dxf_path: Mapped[str] = mapped_column(Text, default="")              # the .dxf read (converted from the .dwg when it was one)
@@ -509,6 +509,13 @@ class Layout(Base):
     kushal_ok: Mapped[str] = mapped_column(String(120), default="")      # Kushal's approval
     kushal_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     kushal_fp: Mapped[str] = mapped_column(String(64), default="")
+    sent_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)   # sent to the client on the portal
+    sent_by: Mapped[str] = mapped_column(String(120), default="")
+    sent_pdf: Mapped[str] = mapped_column(Text, default="")              # the PDF the client sees (as approved inside)
+    client_ok: Mapped[str] = mapped_column(String(200), default="")      # the client's approval: name (designation), email; "" = not yet
+    client_email: Mapped[str] = mapped_column(String(200), default="")
+    client_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    client_asks: Mapped[list] = mapped_column(JSON, default=list)        # the client's change requests: [dict(at, by, email, note, marks)]
     error: Mapped[str] = mapped_column(Text, default="")
     by: Mapped[str] = mapped_column(String(120), default="")
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)

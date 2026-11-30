@@ -19,10 +19,19 @@
     <a class="btn" style="padding:6px 12px" href="/orders/{{ o.source_ref }}/layout/out.dxf">DXF</a>
     {% if converter %}<a class="btn" style="padding:6px 12px" href="/orders/{{ o.source_ref }}/layout/out.dwg">.dwg</a>{% else %}<span class="sub">.dwg: converter not installed yet; send the DXF</span>{% endif %}
   </div>
-  <div class="small sub">Sending to the client on the portal comes in the next update.</div>
+  {% if lay.sent_at %}
+  <div style="border-top:1px solid #F0EEE8;padding-top:8px;display:flex;flex-direction:column;gap:4px" class="small">
+    <div><b>Client:</b> sent {{ lay.sent_at|when }} by {{ lay.sent_by }} ·
+      {% if lay.status == 'approved' %}<span class="tag ok">&#10003; approved by {{ lay.client_ok }}, {{ lay.client_at|when }}</span>
+      {% elif lay.status == 'changes' %}<span class="tag ask">changes asked</span>{% else %}<span class="sub">waiting for the client</span>{% endif %}</div>
+    {% for ask in lay.client_asks or [] %}<div style="background:#FFF7ED;border-radius:8px;padding:6px 8px"><b>{{ ask.by }}</b>: {% for m in ask.marks %}[{{ loop.index }}] {{ m.text or '(marked)' }}; {% endfor %}{{ ask.note }}</div>{% endfor %}
+  </div>{% endif %}
 </div>
 <div class="foot">
-  {% if ap.approved %}<span class="tag ok">&#10003; Approved by the designer and Kushal</span><span style="flex-grow:1"></span>
+  {% if locked %}<span class="small sub" style="flex-grow:1">With the client: a change is a new revision.</span>
+    {% if may %}<form method="post" action="/orders/{{ o.source_ref }}/layout/revision"><button class="primary" style="white-space:nowrap">Start Rev {{ LR._next(lay.rev) }}</button></form>{% endif %}
+  {% elif ap.approved %}<span class="tag ok">&#10003; Approved inside</span><span style="flex-grow:1"></span>
+    {% if may %}<form method="post" action="/orders/{{ o.source_ref }}/layout/send" onsubmit="return confirm('Send Layout Rev {{ lay.rev }} to the client on the portal?')"><button class="primary" style="white-space:nowrap">Send to client</button></form>{% endif %}
   {% elif may and not locked %}
     <span class="small sub" style="flex-grow:1">{{ 'Waiting for Kushal' if ap.designer else 'Waiting for the designer' }}</span>
     {% if not ap.designer %}<form method="post" action="/orders/{{ o.source_ref }}/layout/approve/designer"><button class="primary" style="white-space:nowrap" {{ 'disabled' if not ap.ready }}>Designer approves</button></form>

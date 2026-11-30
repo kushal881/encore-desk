@@ -23,6 +23,9 @@
   <h1>Drawings for your approval</h1>
   <div class="sub">{{ sum.total + todo|length }} drawing{{ 's' if sum.total + todo|length != 1 }} · {{ sum.approved }} approved · {{ sum.waiting }} waiting for you{% if sum.changes %} · {{ sum.changes }} change{{ 's' if sum.changes != 1 }} asked{% endif %}{% if todo %} · {{ todo|length }} being drawn{% endif %}</div>
 </div>
+{% if layout %}<a href="/portal/orders/{{ o.source_ref }}/layout" style="display:flex;text-align:left;gap:12px;align-items:center;text-decoration:none;color:inherit;border:1px solid {{ '#0E6B5C' if layout_status == 'waiting' else '#E3E1DA' }};border-radius:12px;padding:12px 14px;background:#fff">
+  <span style="flex-grow:1"><b>Furniture layout</b> · Rev {{ layout.rev }}<span class="sub small" style="display:block">{% if layout_status == 'waiting' %}Waiting for you: approve it or mark changes on the plan{% elif layout_status == 'approved' %}Approved by {{ layout.client_ok }}{% else %}Your change request is with our team{% endif %}</span></span>
+  {% if layout_status == 'waiting' %}<span class="tag ask">Waiting for you</span>{% elif layout_status == 'approved' %}<span class="tag ok">Approved</span>{% else %}<span class="tag ask">Change asked</span>{% endif %}<span aria-hidden="true">&rsaquo;</span></a>{% endif %}
 {% if done.startswith('approved') %}<div class="okmsg">Thank you. Your approval is recorded and a confirmation with the approved drawings is on its way to {{ email }}.</div>{% endif %}
 {% if error %}<div class="err" id="msg">{{ error }}</div>{% endif %}
 {% set all_n = sum.total + todo|length %}
