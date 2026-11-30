@@ -53,10 +53,12 @@
         {% for q in lay.questions %}
         <div style="border-top:1px solid #F0EEE8;padding-top:6px">
           <div class="small"><b>?</b> {{ q.text }}{% if q.answer %} <span class="tag ok">{{ q.answer }}</span>{% endif %}</div>
+          {% if q.key.startswith('layer:') and not q.answer %}<div class="small sub">Add the layer to the plan-layer table on Standards and the next plan is read without asking.</div>{% endif %}
           {% if not q.answer and q.key not in ('room_names', 'rooms', 'wall_layers_done') and may %}
           <form method="post" action="/orders/{{ o.source_ref }}/layout/answer" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">
             <input type="hidden" name="k" value="{{ loop.index0 }}">
-            {% for opt in q.options %}<button class="vbtn" name="value" value="{{ opt }}" style="min-height:28px;padding:0 10px">{{ opt }}</button>{% endfor %}
+            {% if q.thumbs %}{% for opt in q.options %}<button class="vbtn" name="value" value="{{ opt }}" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;height:auto">{{ q.thumbs[loop.index0]|safe }}<span>{{ opt }}</span></button>{% endfor %}
+            {% else %}{% for opt in q.options %}<button class="vbtn" name="value" value="{{ opt }}" style="min-height:28px;padding:0 10px">{{ opt }}</button>{% endfor %}{% endif %}
             {% if not q.options %}<label class="sr" for="la{{ loop.index }}">Answer</label><input id="la{{ loop.index }}" name="value" style="flex:1 1 140px;min-height:28px;font:inherit;padding:0 8px;border:1px solid #D6D3CA;border-radius:8px"><button class="vbtn" style="min-height:28px">Answer</button>{% endif %}
           </form>{% endif %}
         </div>

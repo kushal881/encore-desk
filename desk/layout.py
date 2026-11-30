@@ -12,7 +12,7 @@ import json, os, shutil
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select
-from . import assistant, auth, db, engines, plan as planmod, references, storage
+from . import assistant, auth, db, engines, plan as planmod, references, standards, storage
 from .app import T, User, ctx, load
 
 router = APIRouter()
@@ -54,7 +54,7 @@ def take_plan(o, name, data, user):
         elif ext == ".dxf":
             lay.dxf_path = os.path.join(folder, "plan-%d.dxf" % ref.id); shutil.copy(src, lay.dxf_path)
         if lay.dxf_path:
-            lay.plan, qs = planmod.read_dxf(lay.dxf_path)
+            lay.plan, qs = planmod.read_dxf(lay.dxf_path, table=standards.layer_table())
             lay.questions = [dict(q, answer="") for q in qs]
         else:
             lay.plan, lay.questions = read_sketch(o, src, ext)
@@ -174,6 +174,8 @@ def answer(ref: str, k: int = Form(...), value: str = Form(""), user=User):
     """One answer. The walls' layer reads the plan again with that layer as walls. An empty answer keeps the question open."""
     o = load(ref)
     lay = _lay(o)
+    if lay.status in ("sent", "approved"):
+        raise HTTPException(400, "The layout has been sent to the client; its plan no longer changes")
     value = " ".join((value or "").split())[:200]
     if not (0 <= k < len(lay.questions or [])):
         raise HTTPException(400, "There is no such question")
@@ -182,11 +184,16 @@ def answer(ref: str, k: int = Form(...), value: str = Form(""), user=User):
     qs = [dict(q) for q in lay.questions]
     qs[k]["answer"] = value
     plan = lay.plan
-    if qs[k]["key"] == "wall_layers" and lay.dxf_path:
-        try:
-            plan, more = planmod.read_dxf(lay.dxf_path, wall_layers=[value])
-            qs = [q for q in qs if q["key"] not in planmod.READER_KEYS] + [dict(q, answer="") for q in more if q["key"] != "wall_layers"]
-            qs.append(dict(key="wall_layers_done", text="Walls are on layer %s" % value, options=[], answer=value))
+    key = qs[k]["key"]
+    if (key in ("wall_layers", "plan_area") or key.startswith("layer:")) and lay.dxf_path:
+        try:                                                          # read the plan again with every answer that changes the reading
+            plan, more = planmod.read_dxf(lay.dxf_path, table=standards.layer_table(), **planmod.reader_answers(qs))
+            if key == "wall_layers":
+                qs[k] = dict(key="wall_layers_done", text="Walls are on layer %s" % value, options=[], answer=value)
+            kept = [q for q in qs if (q.get("answer") and (q["key"] in ("wall_layers_done", "plan_area") or q["key"].startswith("layer:")))
+                    or (q["key"] not in planmod.READER_KEYS and not q["key"].startswith("layer:"))]
+            have = {q["key"] for q in kept}
+            qs = kept + [dict(q, answer="") for q in more if q["key"] not in have and not (q["key"] == "wall_layers" and "wall_layers_done" in have)]
         except ValueError as e:
             qs[k]["answer"] = ""
             with db.Session() as s:
