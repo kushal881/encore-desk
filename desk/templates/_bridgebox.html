@@ -1,6 +1,10 @@
 {# The Bridge box on the drawing page (issue #95). bx = dict(job, open, assumed, auto, show, ai_on, is_ai, kind, may_tick, checked, failed) #}
+{% macro folded(title, items) %}<div class="small"><b>{{ title }}</b>
+  <ul style="margin:2px 0 0;padding-left:18px">{% for a in items[:3] %}<li>{{ a }}</li>{% endfor %}</ul>
+  {% if items|length > 3 %}<details><summary class="sub" style="cursor:pointer">{{ items|length - 3 }} more</summary>
+    <ul style="margin:2px 0 0;padding-left:18px">{% for a in items[3:] %}<li>{{ a }}</li>{% endfor %}</ul></details>{% endif %}</div>{% endmacro %}
 {% if bx and bx.show and mode == 'client' %}
-<div id="bridgebox" style="margin:10px 12px 0;border:1px solid #E7B98A;background:#FFF9F2;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;flex:0 0 auto;max-height:55%;overflow-y:auto">
+<div id="bridgebox" style="margin:10px 12px 0;border:1px solid #E7B98A;background:#FFF9F2;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;flex:0 0 auto;max-height:70%;overflow-y:auto">
   <div style="display:flex;align-items:center;gap:8px"><b style="flex-grow:1">Bridge</b>
     {% if bx.is_ai %}<span class="tag" style="background:#FBEFE3;color:#9A4508">AI bridge drawing · {{ 'change on the engine drawing' if bx.kind == 'change' else 'whole product' }}</span>{% endif %}</div>
   {% set j = bx.job %}
@@ -20,7 +24,7 @@
       </form>{% endif %}
     </div>
     {% endfor %}
-    {% if j.assumptions %}<div class="small"><b>Assumptions:</b> {{ j.assumptions|join('; ') }}</div>{% endif %}
+    {% if j.assumptions %}{{ folded("Assumptions:", j.assumptions) }}{% endif %}
     <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
       {% if bx.open %}<span class="small sub" style="flex-grow:1">{{ bx.open|length }} question{{ 's' if bx.open|length != 1 }} open: it draws when they are answered.</span>
       <form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/ai/{{ j.id }}/assume"><button class="vbtn">Go with your assumptions</button></form>
@@ -30,7 +34,7 @@
   {% else %}
     {% if j and j.status == 'failed' %}<div class="small" style="color:#B91C1C">The last bridge drawing could not be made: {{ j.error }}</div>{% endif %}
     {% if bx.is_ai %}
-      {% if bx.assumed %}<div class="small"><b>Assumed:</b> {{ bx.assumed|join('; ') }}</div>{% endif %}
+      {% if bx.assumed %}{{ folded("Assumed:", bx.assumed) }}{% endif %}
       <div class="small" style="font-weight:600">Automatic checks</div>
       {% for c in bx.auto %}<div class="small" style="display:flex;gap:6px"><span class="tag {{ 'ok' if c.ok else 'bad' }}">{{ 'Pass' if c.ok else 'Fail' }}</span><span>{{ c.title }}{% if c.note %}: {{ c.note }}{% endif %}</span></div>{% endfor %}
       <div class="small" style="display:flex;gap:6px;align-items:center">

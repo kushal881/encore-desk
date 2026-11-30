@@ -14,7 +14,7 @@ checks (no clashes, true-view isometric), the DXF and the bill of material.
      "Checked by hand" tick (a designer may tick a change on an engine product; a whole new product needs an administrator).
   4. Redraw on the engine (#73) shows the engine drawing beside the bridge drawing before it replaces it.
 Routes are kept here, apart from app.py; app.py includes this router at its end."""
-import copy, datetime, os, shutil
+import copy, re, datetime, os, shutil
 from fastapi import APIRouter, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, FileResponse
 from sqlalchemy import select
@@ -76,6 +76,52 @@ def _base(s, o, l):
         spec_mod._header(sp, o, l.no, None)
     sp["item"] = dict(sp.get("item") or {}, product_name=l.name.split("(")[0].strip(), qty=int(l.qty or 0), serial="%02d" % l.no)
     return "new", [], sp
+
+
+# ---- the hardware list follows the bridge drawing (Kushal's staging test, 30-Nov-2026) ---------------------------------------
+COUNTED = re.compile(r"hinge|shutter|door|drawer|channel|runner|handle|knob|led|light|profile|glass|lock", re.I)
+def bridge_hardware(engine_hw, blocks, reply):
+    """The hardware list of an AI bridge drawing, from the drawing itself: the engine's lines for things the bridge does not
+    change are kept; hinges are counted from the shutters drawn (crank as the AI or the engine said it), drawer channels from
+    the drawer fronts, handles from the handles drawn; every other item the AI listed follows; every accessory the AI drew
+    (LED profile, glass shelf, lock ...) that it did not list is added from its drawn size. Nothing is left from the old count."""
+    out = [dict(h) for h in engine_hw if not COUNTED.search(h.get("desc", ""))]
+    ai = [h for h in reply.get("hardware") or [] if h.get("item") and h.get("qty")]
+    shutters = [b for b in blocks if re.search(r"shutter|door", b["name"], re.I) and b.get("mat", "board") == "board"]
+    drawers = [b for b in blocks if re.search(r"drawer_?front|drawer\d+$", b["name"], re.I)]
+    handles = [b for b in blocks if re.search(r"handle|knob", b["name"], re.I)]
+    crank = next((m.group(0) for h in ai + [dict(item=x.get("desc", "")) for x in engine_hw]
+                  for m in [re.search(r"(\d+\s*)?crank(\s*\d+)?|full overlay|half overlay|inset", h["item"], re.I)] if m and "hinge" in h["item"].lower()), "")
+    lines = []
+    if shutters:
+        n = sum(bridgecheck.hinges_for(b["box"][5] - b["box"][2]) for b in shutters)
+        lines.append("Soft-close hinge x%d, %s (%d shutter%s; 2 up to 900 high, 3 up to 1200, 4 up to 2400)" % (
+            n, crank or "crank TO BE CONFIRMED in the hand check", len(shutters), "" if len(shutters) == 1 else "s"))
+    if drawers:
+        ch = next((h["item"] for h in ai if re.search(r"channel|runner|tandem", h["item"], re.I)), "Drawer channel (pair)")
+        lines.append("%s x%d (1 per drawer)" % (ch, len(drawers)))
+    if handles:
+        hd = next((h["item"] for h in ai if re.search(r"handle|knob", h["item"], re.I)), "Handle")
+        lines.append("%s x%d (as drawn)" % (hd, len(handles)))
+    listed = set()
+    for h in ai:
+        if re.search(r"hinge|channel|runner|tandem|handle|knob", h["item"], re.I):
+            continue                                                 # counted from the drawing above
+        lines.append("%s x%g" % (h["item"], h["qty"]))
+    for ln in lines:
+        listed |= bridgecheck._words(ln)
+    added = {b["name"] for b in reply.get("add") or []}
+    for b in blocks:
+        if b["name"] in added and (b.get("mat") in ("acc", "ms") or bridgecheck.ACC_NAME.search(b["name"])) and not re.search(r"shutter|door|drawer|handle|knob", b["name"], re.I):
+            if not (bridgecheck._words(b["name"].replace("_", " ")) & listed):
+                d = [round(b["box"][i + 3] - b["box"][i]) for i in range(3)]
+                lines.append("%s %d x %d x %d x1 (as drawn)" % (b["name"].replace("_", " ").strip().capitalize(), *d))
+                listed |= bridgecheck._words(b["name"].replace("_", " "))
+    for ln in lines:
+        out.append(dict(id="", desc=ln + " (bridge drawing, counted by the desk)", image=None))
+    for k, h in enumerate(out, 1):
+        h["id"] = "HW-%02d" % k
+    return out
 
 
 def apply_edits(base, reply):
@@ -220,11 +266,7 @@ def draw(ref: str, no: int, jid: int, user=User):
         bb = bridgecheck._bbox(blocks)
         if kind == "new" or not sp["item"].get("product_code"):
             sp["item"]["product_code"] = "%d x %d x %d" % tuple(bb)
-        hw = list(sp.get("hardware") or [])
-        for h in reply["hardware"]:
-            if h.get("item") and h.get("qty"):
-                hw.append(dict(id="HW-%02d" % (len(hw) + 1), desc="%s x%g (from the bridge drawing, not counted by the engine)" % (h["item"], h["qty"]), image=None))
-        sp["hardware"] = hw
+        sp["hardware"] = bridge_hardware(sp.get("hardware") or [], blocks, reply)
         files = engines.draw(sp, "%d/line%d/aibridge/%d" % (o.id, no, jid), edir)
     except (RuntimeError, ValueError) as e:
         with db.Session() as s:
@@ -236,7 +278,7 @@ def draw(ref: str, no: int, jid: int, user=User):
     except RuntimeError:
         bom_n = None
     sizes = [x for x in reply["sizes"]] + [float(a) for _, a in answers if a.replace(".", "", 1).isdigit()]
-    auto = bridgecheck.run(blocks, sp, files["pdf"], bom_n, sizes)
+    auto = bridgecheck.run(blocks, sp, files["pdf"], bom_n, sizes, files.get("dxf"), [b["name"] for b in reply.get("add") or []])
     with db.Session() as s:
         rq = db.EngineRequest(order_ref=ref[:80], product=l.name.split("(")[0].strip(), asked_by=user.name,
                               text=("AI bridge drawing for Product %d: %s" % (no, j.request)

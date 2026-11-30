@@ -9,6 +9,19 @@ Each check -> dict(title, ok, note)."""
 import itertools, re
 
 TOL = 1.0
+ACC_NAME = re.compile(r"led|light|profile|glass|lock|handle|knob|hinge|channel|runner|basket|rail|bracket", re.I)
+
+
+def hinges_for(height):
+    """Hinges per shutter by its height (the engine's rule): 2 up to 900, 3 up to 1200, 4 up to 2400, 5 above."""
+    return next(k for hmax, k in ((900, 2), (1200, 3), (2400, 4), (99999, 5)) if height <= hmax)
+
+
+def _words(s):
+    return {w for w in re.findall(r"[a-z]{3,}", (s or "").lower()) if w not in ("the", "and", "with", "mm", "shelf", "side", "top", "front", "back")}
+
+
+
 
 
 def _bbox(blocks):
@@ -77,15 +90,52 @@ def _distances(blocks):
     return out
 
 
-def user_sizes(blocks, sizes):
+def dimensions(dxf):
+    """The lengths (mm, at full size) of the dimension lines on the engine's DXF. None when it can't be read."""
+    try:
+        import ezdxf
+        doc = ezdxf.readfile(dxf)
+        return {round(e.get_measurement() * e.override().get("dimlfac", 1.0)) for e in doc.modelspace().query("DIMENSION")}
+    except Exception:
+        return None
+
+
+def user_sizes(blocks, sizes, dxf=None):
+    """Every size the user gave is drawn AND has a dimension line on the sheet (Kushal 30-Nov-2026): until the engine's blocks
+    dimensions (encore-engines #50) are approved, a size that is only drawn fails, so the hand check adds it."""
     have = _distances(blocks)
-    missing = [s for s in sizes if s >= 10 and not any(abs(s - h) <= TOL for h in have)]
-    return dict(title="Every size you gave is drawn", ok=not missing,
-                note="" if not missing else "Not found on the drawing: %s mm" % ", ".join("%g" % s for s in missing))
+    sizes = [s for s in dict.fromkeys(sizes) if s >= 10]
+    missing = [s for s in sizes if not any(abs(s - h) <= TOL for h in have)]
+    dims = dimensions(dxf) if dxf else None
+    undim = [s for s in sizes if s not in missing and dims is not None and not any(abs(s - h) <= TOL for h in dims)]
+    why = (["Not found on the drawing: %s mm" % ", ".join("%g" % s for s in missing)] if missing else []) + \
+          (["%s drawn but not dimensioned: add it by hand or wait for engine #50" % ", ".join("%g" % s for s in undim)] if undim else [])
+    if dxf and dims is None:
+        why.append("the drawing's dimension lines could not be read")
+    return dict(title="Every size you gave is drawn and dimensioned", ok=not why, note="; ".join(why))
 
 
-def run(blocks, spec, pdf, bom_panels, sizes):
-    return [sizes_add_up(blocks, (spec.get("item") or {}).get("product_code")), bom_matches(blocks, bom_panels), sheet_format(pdf, spec), user_sizes(blocks, sizes)]
+def hardware_listed(blocks, spec, added=()):
+    """The hardware list follows the drawing (Kushal 30-Nov-2026): the hinge count is the count for the shutters drawn, and
+    every accessory the AI added (LED profile, glass shelf, lock ...) is on the list."""
+    hw = " ".join((h.get("desc") or "") for h in spec.get("hardware") or [])
+    why = []
+    shutters = [b for b in blocks if re.search(r"shutter|door", b["name"], re.I) and b.get("mat", "board") == "board"]
+    want = sum(hinges_for(b["box"][5] - b["box"][2]) for b in shutters)
+    got = sum(int(n) for n in re.findall(r"hinges?\s*x\s*(\d+)", hw, re.I))
+    if want != got:
+        why.append("%d shutter%s need %d hinges, the list says %d" % (len(shutters), "" if len(shutters) == 1 else "s", want, got))
+    words = _words(hw)
+    for b in blocks:
+        if b["name"] in set(added) and (b.get("mat") in ("acc", "ms") or ACC_NAME.search(b["name"])) \
+                and not re.search(r"shutter|door|drawer|handle|knob", b["name"], re.I) and not (_words(b["name"].replace("_", " ")) & words):
+            why.append("%s is drawn but not on the hardware list" % b["name"])
+    return dict(title="Hardware list follows the drawing", ok=not why, note="; ".join(why))
+
+
+def run(blocks, spec, pdf, bom_panels, sizes, dxf=None, added=()):
+    return [sizes_add_up(blocks, (spec.get("item") or {}).get("product_code")), bom_matches(blocks, bom_panels), sheet_format(pdf, spec),
+            user_sizes(blocks, sizes, dxf), hardware_listed(blocks, spec, added)]
 
 
 def passed(checks):

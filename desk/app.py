@@ -1875,7 +1875,10 @@ def production_preview(ref: str, no: int, rev: int = Form(0), user=User):
         ver = bridge.BRIDGE
     pp = db.ProdPreview(line_id=l.id, shown=sh["key"], engine_version=ver, made_by=user.name)
     try:
-        if ver == bridge.BRIDGE:                                       # issue #73: the uploaded drawing with the BRIDGE band
+        if ver == bridge.BRIDGE and bridge.info(sh["r"] or l.drawing).get("ai"):   # issue #95: the engine's production run of the blocks file
+            from .aibridge import production_files as _ai_prod
+            files = _ai_prod(dict2rev(sh["r"] or l.drawing, sp), "%d/line%d/prodpreview/%s" % (o.id, l.no, sh["key"]), "Production drawing")
+        elif ver == bridge.BRIDGE:                                     # issue #73: the uploaded drawing with the BRIDGE band
             files = bridge.production_files(sh["r"] or l.drawing, "%d/line%d/prodpreview/%s" % (o.id, l.no, sh["key"]))
         else:
             files = engines.draw_set(sp, "%d/line%d/prodpreview/%s" % (o.id, l.no, sh["key"]), edir)
@@ -2626,7 +2629,7 @@ app.include_router(_products)
 def dict2rev(r, sp):
     """A revision-like object with another specification (the production set of an AI bridge revision, issue #95)."""
     from types import SimpleNamespace
-    return SimpleNamespace(spec=sp, files=r.files, number=r.number, rev=r.rev)
+    return SimpleNamespace(spec=sp, files=r.files, number=getattr(r, "number", "PREVIEW"), rev=getattr(r, "rev", "-"))   # a preview has no number yet
 
 
 from . import aibridge                                                # issue #95: AI bridge drawings

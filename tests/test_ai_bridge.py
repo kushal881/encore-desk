@@ -138,6 +138,8 @@ def test_asks_first_then_draws_the_bridge():
     with db.Session() as s:
         r = s.query(db.Revision).join(db.OrderLine).filter(db.OrderLine.no == 2).one()
         assert r.engine_version == bridge.BRIDGE and r.spec["model"]["type"] == "blocks" and r.spec["drawing"]["issued"]
+        # the ITEM on the sheet stays the product number (Product 2), whatever the issue order (Kushal 30-Nov-2026)
+        assert r.spec["item"]["serial"] == "02" and r.number.endswith("-01")
     # production copies: the engine's production set of the blocks file, every sheet with the BRIDGE band
     from desk import aibridge
     out = aibridge.production_files(r, "test/prod-bridge", "Production drawing")
@@ -209,6 +211,60 @@ def test_redraw_on_engine_shows_a_compare_first():
     assert bridge.is_bridge(line(3))                                          # nothing replaced yet
     c.post(A + "/bridge/3/redraw", data={"confirm": "1"})
     assert not bridge.is_bridge(line(3))
+
+
+def test_hardware_follows_the_drawing_and_sizes_need_dimension_lines(monkeypatch):
+    """Kushal's staging test (30-Nov-2026): fewer shutters -> hinges counted again (the engine's old line goes); an LED profile
+    and a glass shelf the AI drew are on the hardware list even when it didn't list them; a size drawn but without a dimension
+    line fails the check; the production preview of the bridge is the engine's production run, not the client sheet."""
+    skip()
+    as_(KUSHAL)
+    base = engines.model_parts(line(3).drawing.spec["model"])
+    old_hw = " ".join(h["desc"] for h in line(3).drawing.spec.get("hardware") or [])
+    shutters = [b for b in base if "shutter" in b["name"] and b.get("mat", "board") == "board"]
+    STATE["plan"] = dict(questions=[], assumptions=["a", "b", "c", "d", "e"], summary="A niche with an LED strip and a glass shelf")
+    c.post(A + "/bridge/3/ai", data={"text": "open niche with a glass shelf and an LED strip"})
+    j = job()
+    x0, y0, z0 = min(b["box"][0] for b in base), min(b["box"][1] for b in base), min(b["box"][2] for b in base)
+    x1, z1 = max(b["box"][3] for b in base), max(b["box"][5] for b in base)
+    STATE["draw"] = dict(said="Niche", remove=[b["name"] for b in shutters], set=[],
+                         add=[dict(name="led_profile", box=[x0 + 40, y0 + 30, z1 - 60, x0 + 277, y0 + 40, z1 - 50], mat="acc"),
+                              dict(name="glass_shelf", box=[x0 + 40, y0 + 30, z0 + 200, x0 + 277, y0 + 300, z0 + 208], mat="acc")],
+                         hardware=[dict(item="Soft-close hinge, crank 0 (full overlay)", qty=99)], sizes=[237])
+    c.post("%s/bridge/3/ai/%d/draw" % (A, j.id))
+    j = job()
+    assert j.status == "drawn", j.error
+    hw = [h["desc"] for h in line(3).drawing.spec["hardware"]]
+    text = " ".join(hw)
+    assert "x99" not in text and not any("hinge" in h.lower() for h in hw), hw    # no shutter left: no hinge line; the AI's 99 is not kept
+    assert any(h.startswith("Led profile") for h in hw) and any(h.startswith("Glass shelf") for h in hw), hw
+    checks = {ch["title"]: ch for ch in j.auto}
+    assert checks["Hardware list follows the drawing"]["ok"], checks["Hardware list follows the drawing"]
+    dim = checks["Every size you gave is drawn and dimensioned"]
+    assert not dim["ok"] and "237 drawn but not dimensioned: add it by hand or wait for engine #50" in dim["note"]
+    if "hinge" in old_hw.lower():
+        assert not any(x in text for x in old_hw.split(";") if "hinge" in x.lower())
+    # the Bridge box: assumptions folded after 3
+    assert "2 more" in c.get(A + "/view/3").text
+    # a bridge that keeps one shutter: hinges counted from it, crank as the AI said
+    from desk import aibridge, bridgecheck
+    one = [dict(name="shutter_left", box=[0, 0, 100, 400, 18, 800], mat="board"), dict(name="shutter_right", box=[400, 0, 100, 800, 18, 1500], mat="board")]
+    out = aibridge.bridge_hardware([dict(id="HW-01", desc="Soft-close hinge x6, 3 shutters"), dict(id="HW-02", desc="Shelf pins 4 nos")], one,
+                                   dict(hardware=[dict(item="Soft-close hinge, crank 8", qty=6)], add=[]))
+    d = [h["desc"] for h in out]
+    assert d[0] == "Shelf pins 4 nos" and d[1].startswith("Soft-close hinge x6, crank 8 (2 shutters")         # 700 high: 2, 1400 high: 4
+    # the check catches a list that doesn't follow the drawing
+    bad = bridgecheck.hardware_listed(one, dict(hardware=[dict(desc="Soft-close hinge x4")]))
+    assert not bad["ok"] and "need 6 hinges, the list says 4" in bad["note"]
+    assert bridgecheck.hardware_listed(one, dict(hardware=out))["ok"]
+    # the production preview of an AI bridge drawing is the engine's production run of the blocks file
+    seen = {}
+    real = engines.draw_set
+    def spy(sp, key, edir=None):
+        seen["set"] = sp.get("drawing_set"); return real(sp, key, edir)
+    monkeypatch.setattr(engines, "draw_set", spy)
+    c.post(A + "/view/3/production")
+    assert seen.get("set") == "PRODUCTION"
 
 
 def test_approved_drawing_needs_a_new_revision():

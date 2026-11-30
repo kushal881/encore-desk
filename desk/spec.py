@@ -164,7 +164,8 @@ def _header(spec, order, serial, issue):
         spec["drawing"].update(quotation=order.source_ref, date=issue["revisions"][0]["date"], rev=issue["revisions"][-1]["rev"], status="FOR APPROVAL", issued=True)
         spec["revisions"] = issue["revisions"]
         spec["numbering"] = dict(folder=issue["folder"], serial=issue["serial"], company_short=order.client.name)
-        spec["item"]["serial"] = issue["serial"]
+        spec["item"]["serial"] = "%02d" % serial                       # ITEM = the product number, not the issue order (Kushal 30-Nov-2026);
+                                                                        # the drawing number's serial runs per client folder, as before
     else:
         spec["drawing"].update(quotation=order.source_ref, date=today, rev="A", status="PREVIEW - NOT ISSUED", issued=False)
         spec["revisions"] = [dict(rev="A", date=today, desc="Preview from the drawing desk", by="")]

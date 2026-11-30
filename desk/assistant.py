@@ -242,7 +242,11 @@ at 100"). No questions when everything needed is known. summary: one line of wha
 
 DRAW_TASK = """TASK: draw it. Start from the BASE BLOCKS (the engine's own parts; empty for a whole new product) and change only what is
 needed for the request: "remove" = names of base blocks to take out, "set" = base blocks with a new box, "add" = new blocks.
-"hardware" = hardware the new parts need (item, qty). "sizes" = every size in mm the user gave (they are checked on the drawing).
+"hardware" = EVERY item of the product that is not a board part, for the drawing as it will be (item, qty): hinges WITH their
+crank (0 full overlay, 8 half overlay, 16 inset), drawer channels, handles, LED profiles and drivers, glass shelves, locks,
+brackets. Count from the drawing, not from the engine's old list (e.g. 2 shutters up to 900 high = 4 hinges). Give every new
+non-board part a name that says what it is ("led_profile", "glass_shelf"). "sizes" = every size in mm the user gave (each is
+checked on the drawing for a part and for a dimension line).
 said: one short line of what you drew."""
 
 COMPARE_TASK = """TASK: the engine has redrawn the product. For each numbered request line, compare what was asked with the parts
