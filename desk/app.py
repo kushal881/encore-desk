@@ -718,7 +718,10 @@ def make_spec(s, o, l, issue=None, edir=None, extra=None):
     values = dict(l.confirmed, **(extra or {}))
     sp = spec.build(edir or engines.ENGINES_DIR, o, l, l.read, {q.key: q.answer for q in l.questions}, l.no, changes=values,
                     finish=lambda text, kind: finishes.lookup(s, text, kind), issue=issue)
-    sp = assistant.apply(sp, {k: v for k, v in values.items() if k.startswith("model.")})
+    mv = {k: v for k, v in values.items() if k.startswith("model.")}
+    sp = assistant.apply(sp, mv)
+    if mv and "model.groups" not in mv:                                # an AI value may have changed the shutters: compartments follow
+        spec.storage_groups(sp["model"])
     areas = [(a.area, int(a.qty)) for a in (getattr(l, "areas", None) or [])]
     if areas:                                                          # Specify: areas per product, adding up to the qty
         sp["item"]["area"] = specify.area_text(areas, l.qty)

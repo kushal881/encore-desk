@@ -12,6 +12,28 @@ TEMPLATES = {("workstation", "loop"): "item_workstation_loop_leg.json", ("workst
 KITCHEN_WIDTHS = (300, 450, 600, 800, 900)                                # the Encore kitchen standard (Kushal 28-Nov-2026)
 
 
+def storage_groups(model):
+    """Storage (engine type cabinet): keeps the shutters-per-compartment value ("groups") in step with the number of shutters.
+    The engine's default is a partition after shutter 2; with 1 or 2 shutters that partition lands on the right side panel
+    (CLASH side_R / partition1). So 1 or 2 shutters with no partition asked for = one compartment, groups [shutters].
+    A groups value that no longer adds up to the shutters (e.g. the shutters were changed afterwards) is dropped. Values only:
+    the engine is not changed. Returns the model."""
+    m = model
+    if not isinstance(m, dict) or m.get("type") != "cabinet":
+        return m
+    ns = m.get("shutters", 3)
+    pa = m.get("partition_after")
+    pa_ok = isinstance(pa, int) and isinstance(ns, int) and 0 < pa < ns
+    if isinstance(ns, int) and 0 < ns < 3 and not pa_ok:
+        m.pop("partition_after", None)
+        m["groups"] = [ns]
+    elif pa_ok and m.get("groups") == [ns]:                            # a partition asked for afterwards: not one compartment any more
+        m.pop("groups", None)
+    elif m.get("groups") is not None and (not isinstance(m["groups"], list) or sum(m["groups"]) != ns):
+        m.pop("groups", None)
+    return m
+
+
 def kitchen_modules(text, run):
     """"600 sink, 800, 800, 800" -> [dict(w=600, kind="sink"), dict(w=800), ...]. "" / "none" -> []. Anything else that
     can't be read, or a width that is not a kitchen standard width, is said plainly (CannotDraw), never guessed."""
@@ -137,6 +159,7 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
             m["shutters"] = changes["shutters"]; m.pop("partition_after", None)
         if "shelves" in changes:
             m["shelves"] = changes["shelves"]
+        storage_groups(m)
     elif family == "manager_table":                                    # Vertex table + separate side unit (ENCORE_RULES_PRODUCTS)
         tt = _mm(fields.get("table top"), m.get("top_t", 25))
         m.update(top_t=tt, frame_L=L - 20, frame_D=D - 20, frame_H=H - tt)
