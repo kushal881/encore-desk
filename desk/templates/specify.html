@@ -69,7 +69,7 @@
         <input type="hidden" name="back" value="specify">
         <label for="q{{ q.id }}" style="font-weight:600">{{ q.text }}</label>
         {% if q.options %}<div style="display:flex;flex-wrap:wrap;gap:6px">{% for op in q.options %}<button class="sm" name="value" value="{{ op }}">{{ op }}</button>{% endfor %}</div>{% endif %}
-        <div class="row" style="flex-wrap:nowrap"><input class="sm" id="q{{ q.id }}" name="value" placeholder="Or type the answer"><button class="sm primary">Send</button></div>
+        <div class="row" style="flex-wrap:nowrap"><input class="sm" id="q{{ q.id }}" name="typed" placeholder="Or type the answer"><button class="sm primary">Send</button></div>
       </form>
       {% endfor %}
       {% else %}<div class="small">Nothing is missing.</div>{% endif %}
