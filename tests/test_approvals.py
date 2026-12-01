@@ -10,6 +10,8 @@ import pytest
 from fastapi.testclient import TestClient
 from desk.app import app
 from desk import db, engines, auth
+import datetime as _dt
+MON = _dt.date.today().strftime("%b-%Y")   # drawing numbers take the month of the issue date: Encore-<Mon>-<YYYY>-...
 
 A = "/orders/Q-2026-10-444"
 KUSHAL, SUSHIL, ANCHAL = 1, 2, 3
@@ -87,7 +89,7 @@ def test_change_after_client_approval():
     c.post(A + "/draw")
     c.post(A + "/issue", data={"folder_no": "6"})
     with db.Session() as s:
-        rid = s.query(db.Revision).filter_by(number="Encore-Nov-2026-06-02").one().id
+        rid = s.query(db.Revision).filter_by(number=f"Encore-{MON}-06-02").one().id
     c.post("%s/answer-from-client/%d" % (A, rid), data={"outcome": "approved", "name": "Mr Singh", "how": "email", "on": "2026-11-27"},
            files={"proof": ("reply.eml", b"Approved", "message/rfc822")})
     v = c.get(A + "/view/2").text
@@ -110,7 +112,7 @@ def test_change_after_client_approval():
     c.post("%s/change/%d/yes" % (A, cid))
     c.post(A + "/issue")
     with db.Session() as s:
-        rid2 = s.query(db.Revision).filter_by(number="Encore-Nov-2026-06-02", rev="B").one().id
+        rid2 = s.query(db.Revision).filter_by(number=f"Encore-{MON}-06-02", rev="B").one().id
     c.post("%s/answer-from-client/%d" % (A, rid2), data={"outcome": "approved", "name": "Mr Singh", "how": "email", "on": "2026-11-28"},
            files={"proof": ("reply.eml", b"Approved", "message/rfc822")})
     assert "so it is locked" in c.get(A + "/view/2").text

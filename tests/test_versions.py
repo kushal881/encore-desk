@@ -12,6 +12,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fastapi.testclient import TestClient
 from desk.app import app
 from desk import db, engines
+import datetime as _dt
+MON = _dt.date.today().strftime("%b-%Y")   # drawing numbers take the month of the issue date: Encore-<Mon>-<YYYY>-...
 
 c = TestClient(app)
 U = "/orders/Q-2026-10-444"
@@ -52,7 +54,7 @@ def test_versions():
     # production and subcontractor drawings
     c.post(U + "/step/released", data={"note": "Client wants it this week"})
     h = c.post(U + "/sets/production", data={"job_order": "JO 26-27-10-0108", "job_order_date": "26 NOV 2026", "deadline": "10 DEC 2026"}).text
-    assert "Production drawings made for Encore-Nov-2026-06-01 Rev B" in h and "Metal Shop" in h and "Complete product" in h
+    assert f"Production drawings made for Encore-{MON}-06-01 Rev B" in h and "Metal Shop" in h and "Complete product" in h
     with db.Session() as s:
         sets = {ps.line_id: ps for ps in s.query(db.ProductionSet)}
         assert len(sets) == 3 and {ps.engine_version for ps in sets.values()} == {"v2", "v3"}
