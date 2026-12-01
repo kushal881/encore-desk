@@ -13,6 +13,8 @@ from urllib.parse import unquote
 from fastapi.testclient import TestClient
 from desk.app import app
 from desk import app as desk_app, db, engines, storage
+import datetime as _dt
+MON = _dt.date.today().strftime("%b-%Y")   # drawing numbers take the month of the issue date: Encore-<Mon>-<YYYY>-...
 
 A = "/orders/Q-2026-10-444"
 c = TestClient(app)
@@ -139,7 +141,7 @@ def test_desk_files_through_the_bucket(monkeypatch):
     assert r.status_code == 200 and r.content.startswith(b"%PDF")
     with db.Session() as s:
         g = s.query(db.FileLog).one()
-        assert (g.who, g.side, g.action, g.key, g.name) == ("Sushil Singhal", "desk", "view", "", "Encore-Nov-2026-06-01-RevA.pdf")
+        assert (g.who, g.side, g.action, g.key, g.name) == ("Sushil Singhal", "desk", "view", "", f"Encore-{MON}-06-01-RevA.pdf")
 
     fake = FakeBucket()
     monkeypatch.setattr(storage, "_CLIENT", fake)
@@ -155,9 +157,9 @@ def test_desk_files_through_the_bucket(monkeypatch):
         s.add(db.AiTurn(line_id=l2.id, typed="make it 1500", kind="change", status="trial", files={"pdf": trial})); s.commit()
     c.post("/storage/keep-all")
     assert "Copied" in c.get("/storage?done=4").text
-    folder = "Encore-Nov-2026-06-Achiever Apparels Pvt Ltd"
-    assert "%s/PDF/Encore-Nov-2026-06-01-RevA.pdf" % folder in fake.keys() and "%s/DXF/Encore-Nov-2026-06-01-RevA.dxf" % folder in fake.keys()
-    assert any(k.startswith(folder + "/_previews/Encore-Nov-2026-06-01-RevA-") for k in fake.keys())
+    folder = f"Encore-{MON}-06-Achiever Apparels Pvt Ltd"
+    assert f"%s/PDF/Encore-{MON}-06-01-RevA.pdf" % folder in fake.keys() and f"%s/DXF/Encore-{MON}-06-01-RevA.dxf" % folder in fake.keys()
+    assert any(k.startswith(folder + f"/_previews/Encore-{MON}-06-01-RevA-") for k in fake.keys())
     assert storage.key_of(trial) == "" and not any("trial" in k for k in fake.keys())
 
     # now a signed link, never the bucket's own address; the DXF downloads
@@ -169,7 +171,7 @@ def test_desk_files_through_the_bucket(monkeypatch):
     # issued with the bucket on: kept straight away
     assert c.post(A + "/issue", data={"folder_no": "6", "nos": "2", "back": "issue"}).status_code == 400      # its AI change is waiting
     c.post(A + "/issue", data={"folder_no": "6", "nos": "3", "back": "issue"})
-    assert "%s/PDF/Encore-Nov-2026-06-02-RevA.pdf" % folder in fake.keys()
+    assert f"%s/PDF/Encore-{MON}-06-02-RevA.pdf" % folder in fake.keys()
 
     # the disk copy gone: the desk fetches it back to join the set and to show a sheet
     os.remove(r1.files["pdf"])

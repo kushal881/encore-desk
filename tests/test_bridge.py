@@ -173,7 +173,9 @@ def test_redraw_on_engine():
         for qid in qs:
             q = next(x for x in l.questions if x.id == qid)
             c.post("%s/answer/%d" % (A, qid), data={"value": (q.options or ["1"])[0]})
-    r = c.post(A + "/bridge/2/redraw", follow_redirects=False)
+    r = c.post(A + "/bridge/2/redraw", follow_redirects=False)      # issue #95: the engine drawing is shown beside the bridge first
+    assert r.status_code == 200 and "Replace with the engine drawing" in r.text and line(2).bridge
+    r = c.post(A + "/bridge/2/redraw", data={"confirm": "1"}, follow_redirects=False)
     assert r.status_code == 303
     l = line(2)
     assert not l.bridge and l.drawing.engine_version != "BRIDGE" and l.drawing.status == "preview" and not l.issued_current

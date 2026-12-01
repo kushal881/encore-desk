@@ -23,7 +23,7 @@
         <span class="t" style="flex-grow:1;min-width:0">{{ "Engine can't draw this yet" if x.state == 'bridge' else x.text }}{% if x.carried %} <span class="sub">(earlier)</span>{% endif %}</span>
         {% if x.state == 'waiting' %}<form method="post" action="/orders/{{ o.source_ref }}/view/{{ l.no }}/ai/{{ tr.id }}/drop/{{ x.k }}"><button class="vbtn" style="min-height:26px;padding:0 8px">Undo</button></form>
         {% elif x.state == 'accepted' %}<span class="tag ok">&#10003;</span>
-        {% elif x.state == 'bridge' %}<a class="tag" style="background:#FBEFE3;color:#9A4508;border:1px solid #E7B98A;text-decoration:none" href="/orders/{{ o.source_ref }}/work#bridge{{ l.no }}">&rarr; Bridge</a>
+        {% elif x.state == 'bridge' %}<form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/ai"><input type="hidden" name="text" value="{{ (x.typed.split(': ', 1)[1] if ': ' in x.typed else x.typed) or x.text }}"><button class="tag" style="background:#FBEFE3;color:#9A4508;border:1px solid #E7B98A;cursor:pointer;font:inherit;font-size:12px" title="The AI asks what it needs, then draws it as a bridge drawing (issue #95)">&rarr; Bridge: ask AI to draw it</button></form>
         {% elif x.state == 'dropped' %}<span class="tag dim">Undone</span>{% elif x.state == 'failed' %}<span class="tag bad">Not drawn</span>{% endif %}
       </div>
       {% endfor %}

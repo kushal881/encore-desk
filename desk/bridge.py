@@ -16,7 +16,7 @@ Clients and production never wait for an engine fix.
   and is issued as the next revision; BRIDGE is cleared.
 Routes are kept here, apart from app.py; app.py includes this router at its end."""
 import datetime, os, shutil
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import select
 from . import auth, db, engines
@@ -40,6 +40,21 @@ def info(d):
 
 def checked(d):
     return bool(info(d).get("checked_by"))
+
+
+def auto_ok(d):
+    """issue #95: an AI bridge drawing's automatic checks passed (uploads made by hand have none: True)."""
+    b = info(d)
+    return bool(b.get("auto_ok", True)) if b.get("ai") else True
+
+
+def may_tick(user, d):
+    """Who may tick the hand check: an administrator always; a designer only for an AI bridge drawing of a change on an
+    engine-drawn product (a whole new product needs an administrator) - Kushal 30-Nov-2026, issue #95."""
+    if _is_admin(user):
+        return True
+    b = info(d)
+    return bool(b.get("ai")) and b.get("kind") == "change" and _may_upload(user)
 
 
 def _may_upload(user):
@@ -215,11 +230,13 @@ def upload(ref: str, no: int, pdf: UploadFile = File(None), dxf: UploadFile = Fi
 @router.post("/orders/{ref}/bridge/{no}/check")
 def hand_check(ref: str, no: int, user=User):
     """The administrator's tick: the bridge drawing was checked by hand, since the engine checks cannot run on it."""
-    if not _is_admin(user):
-        raise HTTPException(403, "Only an administrator can tick the hand check")
     o, l = _line(ref, no)
     if not is_bridge(l):
         raise HTTPException(400, "Product %d has no bridge drawing" % no)
+    if not may_tick(user, l.drawing):
+        raise HTTPException(403, "Only an administrator can tick the hand check" + (" of a whole new product" if info(l.drawing).get("ai") else ""))
+    if not auto_ok(l.drawing):
+        raise HTTPException(400, "The automatic checks of this bridge drawing failed: make it again before the hand check")
     with db.Session() as s:
         d = s.get(db.OrderLine, l.id).drawing
         b = info(d)
@@ -233,9 +250,10 @@ def hand_check(ref: str, no: int, user=User):
 
 
 @router.post("/orders/{ref}/bridge/{no}/redraw")
-def redraw(ref: str, no: int, user=User):
-    """Draws the product on the engine again. If the engine can draw it now, its drawing becomes the preview (issued as the
-    next revision) and BRIDGE is cleared; if not, the bridge drawing stays and the reason is shown."""
+def redraw(request: Request, ref: str, no: int, confirm: str = Form(""), user=User):
+    """Draws the product on the engine again. If the engine can draw it now, the engine drawing is first shown beside the
+    bridge drawing (issue #95); "Replace" makes it the preview (issued as the next revision) and clears BRIDGE. If not, the
+    bridge drawing stays and the reason is shown."""
     if not _may_upload(user):
         raise HTTPException(403, "Only designers, coordinators and administrators can redraw a product")
     from . import spec as spec_mod
@@ -247,10 +265,21 @@ def redraw(ref: str, no: int, user=User):
     if open_q:
         raise HTTPException(400, "Answer the questions of Product %d on Specify first" % no)
     edir, ver = engines.dir_for(None)                                     # the newest approved engine version
+    cand = info(l.drawing).get("candidate") or {}
     with db.Session() as s:
         try:
-            sp = make_spec(s, o, l, edir=edir)
-            files = engines.draw(sp, "%d/line%d/preview" % (o.id, no), edir)
+            if confirm and cand.get("ver") == ver and cand.get("files"):     # the drawing shown on the compare page
+                sp, files = cand["spec"], cand["files"]
+            else:
+                sp = make_spec(s, o, l, edir=edir)
+                files = engines.draw(sp, "%d/line%d/redraw-check" % (o.id, no) if not confirm else "%d/line%d/preview" % (o.id, no), edir)
+            if not confirm:                                                # compare first: the bridge drawing stays until Replace
+                d = s.get(db.OrderLine, l.id).drawing
+                b = info(d); b["candidate"] = dict(ver=ver, spec=sp, files=files)
+                d.spec = dict(d.spec, bridge=b)
+                s.commit()
+                from .aibridge import compare_page
+                return compare_page(request, user, o, l, ver)
         except (spec_mod.CannotDraw, RuntimeError) as e:
             s.add(db.Message(order_id=o.id, who="desk", text="Product %d: the engine (%s) still cannot draw it, so the bridge drawing stays. %s" % (no, ver, str(e)[:300])))
             s.commit()

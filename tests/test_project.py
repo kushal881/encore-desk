@@ -7,6 +7,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fastapi.testclient import TestClient
 from desk.app import app
 from desk import db
+import datetime as _dt
+MON = _dt.date.today().strftime("%b-%Y")   # drawing numbers take the month of the issue date: Encore-<Mon>-<YYYY>-...
 
 c = TestClient(app)
 A = "/orders/Q-2026-10-444"
@@ -62,7 +64,7 @@ def test_project():
     c.post(A + "/issue", data={"folder_no": "6"})
     assert "Drawings pending (0)" in c.get("/?focus=pending").text
     d = c.get("/?focus=with_client").text
-    assert "Drawings waiting for client approval (3)" in d and "Encore-Nov-2026-06-02 Rev A" in d
+    assert "Drawings waiting for client approval (3)" in d and f"Encore-{MON}-06-02 Rev A" in d
     # a step taken on the project page comes back to the project page
     r = c.post(A + "/step/sent", data={"note": "Email"}, headers={"referer": "http://testserver" + A}, follow_redirects=False)
     assert r.headers["location"] == A

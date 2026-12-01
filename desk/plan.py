@@ -11,7 +11,7 @@ read_dxf(path) -> (plan, questions)
 Layers are recognised by name (wall, partition, glass, door, window, column, beam ...). Architects name layers differently;
 when the walls cannot be found by name, the designer is asked which layer holds them (the answer is passed back as
 wall_layers=[...])."""
-import math, os, re, shutil, subprocess, tempfile
+import html, math, os, re, shutil, subprocess, tempfile
 
 MM = {0: 1.0, 1: 25.4, 2: 304.8, 4: 1.0, 5: 10.0, 6: 1000.0}          # $INSUNITS -> mm (0 = unitless: taken as mm)
 MIN_ROOM_M2 = 1.5
@@ -435,6 +435,11 @@ def summary(plan):
                                                            n("doors") + n("windows"))
 
 
+def _esc(text):
+    """Text inside the SVG: names come from the client's drawing ("CHEMICAL& SOLVENT STORE"), so & < > and quotes are escaped (#115)."""
+    return html.escape(str(text or ""), quote=True)
+
+
 def svg(plan, selected=0, width=None, items=None, outlines=None):
     """The plan as SVG (y up in the drawing, so the picture is flipped): walls, glass, partitions, doors with swings, windows,
     columns, beams (dashed), rooms you can click (data-room)."""
@@ -449,7 +454,7 @@ def svg(plan, selected=0, width=None, items=None, outlines=None):
     for r in plan.get("rooms") or []:
         on = r["id"] == selected
         out.append('<polygon class="room" data-room="%d" points="%s" fill="%s" stroke="none" style="cursor:pointer"><title>%s · %.1f m²</title></polygon>'
-                   % (r["id"], " ".join(f(p) for p in r["poly"]), "#DCEFEA" if on else "#F7F6F2", r["name"].replace("<", ""), r["area_m2"]))
+                   % (r["id"], " ".join(f(p) for p in r["poly"]), "#DCEFEA" if on else "#F7F6F2", _esc(r["name"]), r["area_m2"]))
     shown = set()
     for r in plan.get("rooms") or []:                                  # one name per room, at its label, no larger than the room
         key = (r["name"], round((r.get("at") or [0])[0], -3))
@@ -464,7 +469,7 @@ def svg(plan, selected=0, width=None, items=None, outlines=None):
         if items:                                                        # with furniture on it: the name in the room's top-left corner
             cx, cy, anchor = min(p[0] for p in r["poly"]) + sw * 6, max(p[1] for p in r["poly"]) - fs * 1.2, "start"
         labels.append('<text x="%s" y="%s" font-size="%.0f" text-anchor="%s" fill="#17191C" style="pointer-events:none">%s</text>'
-                      % (*f([cx, cy]).split(","), fs, anchor, r["name"].replace("<", "").replace("&", "and")))
+                      % (*f([cx, cy]).split(","), fs, anchor, _esc(r["name"])))
     for c in plan.get("columns") or []:
         out.append('<polygon points="%s" fill="#5B5F66"/>' % " ".join(f(p) for p in c))
     style = dict(wall=("#17191C", 0.9), partition=("#5B5F66", 0.7), glass=("#1D4ED8", 0.9))   # walls are drawn as their two faces: thin lines
@@ -496,7 +501,7 @@ def svg(plan, selected=0, width=None, items=None, outlines=None):
         out.append('<g class="item" data-item="%d" style="cursor:move"><rect x="%s" y="%s" width="%.0f" height="%.0f" fill="%s" stroke="%s" stroke-width="%.1f"/>'
                    '<title>%s</title><text x="%s" y="%s" font-size="%.0f" text-anchor="middle" dominant-baseline="middle" fill="%s" style="pointer-events:none">%s</text></g>'
                    % (it["id"], *f([F[0], F[3]]).split(","), F[2] - F[0], F[3] - F[1], "#FEE2E2" if it["red"] else "#DCEFEA" if it["sel"] else "#fff", col,
-                      sw * (2.5 if it["red"] or it["sel"] else 1.2), it["name"].replace("<", ""),
+                      sw * (2.5 if it["red"] or it["sel"] else 1.2), _esc(it["name"]),
                       *f([(F[0] + F[2]) / 2, (F[1] + F[3]) / 2]).split(","), min(sw * 10, (F[3] - F[1]) * 0.3, (F[2] - F[0]) * 0.18), col,
                       re.sub(r"[^A-Za-z]", "", "".join(w[0] for w in it["name"].split()[:3])).upper()))
     out += labels

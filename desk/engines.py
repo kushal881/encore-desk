@@ -223,6 +223,43 @@ def _run(spec, edir):
     return work, checks
 
 
+PARTS_SCRIPT = r"""
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import encore_drawing as ed
+m = json.load(open(sys.argv[2], encoding="utf-8"))
+out = []
+for p in ed.BUILDERS[m["type"]](m):
+    if "x0" not in p or p.get("only_in"):
+        continue
+    c = ed.mat_rgb(p)
+    mat = "board" if c == ed.COL_BOARD else "ms" if c == ed.COL_MS else "acc"
+    out.append(dict(name=p["name"], box=[round(float(p[k]), 1) for k in ("x0", "y0", "z0", "x1", "y1", "z1")], mat=mat,
+                    rgb=list(p.get("color") or (120, 120, 120)), hidden_in=list(p.get("hidden_in") or ()), overall=bool(p.get("overall", True))))
+print(json.dumps(out))
+"""
+
+
+def model_parts(model, edir=None):
+    """The 3D parts the approved engine builds for a product model (issue #95: the starting point of an AI bridge drawing, and
+    what the engine actually drew, to compare with the request). Read-only: the engine runs in its own process, as for a drawing.
+    -> [dict(name, box [x0 y0 z0 x1 y1 z1], mat board | ms | acc, rgb, hidden_in, overall)], or raises RuntimeError."""
+    edir = edir or ENGINES_DIR
+    tool = os.path.join(edir or "", "tool")
+    if not os.path.exists(os.path.join(tool, "encore_drawing.py")):
+        raise RuntimeError("The approved engines are not available on this server (%s)." % version_label())
+    work = tempfile.mkdtemp(prefix="desk_parts_")
+    try:
+        mp = os.path.join(work, "model.json")
+        json.dump(model, open(mp, "w", encoding="utf-8"))
+        r = subprocess.run([sys.executable, "-W", "ignore", "-c", PARTS_SCRIPT, tool, mp], capture_output=True, text=True, timeout=120, cwd=work)
+        if r.returncode != 0:
+            raise RuntimeError((r.stderr.strip().splitlines() or ["the engine could not build the parts"])[-1][:300])
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def draw(spec, key, edir=None):
     """Runs the drawing engine on a specification. -> dict(pdf, dxf, png) paths, plus pages and checks, under FILES/key, or raises RuntimeError(message).
     edir = the folder of a particular approved version (see dir_for); the version in use when not given."""

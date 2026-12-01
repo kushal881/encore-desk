@@ -200,3 +200,102 @@ def _finish(reply, model):
         out["kind"] = "cannot"
         out["answer"] = out["answer"] or "I could not turn this into a change of this product's values (%s)." % "; ".join(out["problems"] or ["nothing to change"])
     return out
+
+
+# ---- issue #95: AI bridge drawings ---------------------------------------------------------------------------------------
+# Kushal 30-Nov-2026 (hard rule 2): the engine draws whenever it can; the AI draws a BRIDGE only for what the engine can't, or
+# where the engine's drawing differs from what the user asked. The AI never draws a PDF and never changes engine code: it writes
+# a "blocks" product file (boxes with names, sizes and materials) and the approved engine draws it on Encore's sheet with its
+# own checks (clash, true-view isometric).
+
+STR, NUM = {"type": "string"}, {"type": "number"}
+PLAN_SCHEMA = {"type": "object", "properties": {
+    "questions": {"type": "array", "items": {"type": "object", "properties": {"text": STR, "options": {"type": "array", "items": STR}, "assume": STR},
+                                             "required": ["text", "options", "assume"], "additionalProperties": False}},
+    "assumptions": {"type": "array", "items": STR},
+    "summary": STR}, "required": ["questions", "assumptions", "summary"], "additionalProperties": False}
+BLOCK = {"type": "object", "properties": {"name": STR, "box": {"type": "array", "items": NUM}, "mat": {"type": "string", "enum": ["board", "ms", "acc"]}},
+         "required": ["name", "box", "mat"], "additionalProperties": False}
+DRAW_SCHEMA = {"type": "object", "properties": {
+    "said": STR, "remove": {"type": "array", "items": STR}, "set": {"type": "array", "items": BLOCK}, "add": {"type": "array", "items": BLOCK},
+    "hardware": {"type": "array", "items": {"type": "object", "properties": {"item": STR, "qty": NUM}, "required": ["item", "qty"], "additionalProperties": False}},
+    "sizes": {"type": "array", "items": NUM}}, "required": ["said", "remove", "set", "add", "hardware", "sizes"], "additionalProperties": False}
+COMPARE_SCHEMA = {"type": "object", "properties": {"lines": {"type": "array", "items": {"type": "object", "properties": {
+    "marker": NUM, "matches": {"type": "boolean"}, "asked": STR, "drew": STR}, "required": ["marker", "matches", "asked", "drew"], "additionalProperties": False}}},
+    "required": ["lines"], "additionalProperties": False}
+
+BRIDGE_INSTRUCTIONS = """You are the bridge assistant of the Encore Prime Furniture drawing desk. The approved drawing engine could not
+draw what the user asked, or drew something else. You make the bridge drawing: a list of BLOCKS (boxes) that the approved engine
+draws on Encore's sheet with its own checks. Coordinates in mm: x = width left to right, y = depth (0 = front), z = up from the floor.
+A block is {"name", "box": [x0, y0, z0, x1, y1, z1], "mat": "board" | "ms" | "acc"}. Boards are 18 mm unless the rules say otherwise.
+Name panels the way the engine does (side_L, side_R, top, bottom, back, shelf1, partition1, shutter1, drawer_front1, skirting ...),
+so the bill of material reads them. Blocks must not overlap (touching is fine). Follow the drawing rules and product knowledge below.
+Never guess a size the user did not give and the rules do not fix: ask for it.
+Wording: products are "Product 1, 2...", never "Line 1". Sizes are in mm.
+
+ENCORE DRAWING RULES, PRODUCT RULES AND PRODUCT KNOWLEDGE (read-only):
+"""
+
+PLAN_TASK = """TASK: decide whether you can draw this now. List the open points as SHORT questions, one point each, with options
+where possible (e.g. "Niche width?" options ["400", "450"]). List what you would assume for everything else ("I'll keep the plinth
+at 100"). For EVERY question also give "assume": what you will draw if the user doesn't answer it, as a short statement
+with sizes ("LED profile under the drawer, 20 from the front"; "Toughened clear glass 8 mm, 300 deep, on 4 studs").
+No questions when everything needed is known. summary: one line of what you will draw."""
+
+DRAW_TASK = """TASK: draw it. Start from the BASE BLOCKS (the engine's own parts; empty for a whole new product) and change only what is
+needed for the request: "remove" = names of base blocks to take out, "set" = base blocks with a new box, "add" = new blocks.
+"hardware" = EVERY item of the product that is not a board part, for the drawing as it will be (item, qty): hinges WITH their
+crank (0 full overlay, 8 half overlay, 16 inset), drawer channels, handles, LED profiles and drivers, glass shelves, locks,
+brackets. Count from the drawing, not from the engine's old list (e.g. 2 shutters up to 900 high = 4 hinges). Give every new
+non-board part a name that says what it is ("led_profile", "glass_shelf"). "sizes" = every size in mm the user gave (each is
+checked on the drawing for a part and for a dimension line).
+said: one short line of what you drew."""
+
+COMPARE_TASK = """TASK: the engine has redrawn the product. For each numbered request line, compare what was asked with the parts
+the engine built (sizes given below). matches = true only when the engine's parts show what was asked. asked / drew: short and
+plain, e.g. asked "niche 450 wide", drew "no niche, the shelf is full width"."""
+
+
+def _bridge_user(product, request, markers, answers=(), assumptions=(), base=None, extra=""):
+    lines = ["PRODUCT: %s" % json.dumps(product, sort_keys=True), "REQUEST: %s" % request,
+             "MARKERS ON THE DRAWING: %s" % ("; ".join(markers) or "none")]
+    if answers:
+        lines.append("ANSWERS: %s" % "; ".join("%s -> %s" % qa for qa in answers))
+    if assumptions:
+        lines.append("ASSUMPTIONS ACCEPTED: %s" % "; ".join(assumptions))
+    if base is not None:
+        lines.append("BASE BLOCKS: %s" % json.dumps([dict(name=b["name"], box=b["box"], mat=b["mat"]) for b in base]))
+    if extra:
+        lines.append(extra)
+    return "\n".join(lines)
+
+
+def bridge_plan(product, request, markers, engines_dir):
+    """-> dict(questions [dict(text, options)], assumptions [..], summary). Needs the AI key."""
+    r = _call(BRIDGE_INSTRUCTIONS + _rules(engines_dir), _bridge_user(product, request, markers) + "\n" + PLAN_TASK, PLAN_SCHEMA)
+    if r.get("kind") == "cannot" and "questions" not in r:
+        raise RuntimeError(r.get("answer") or "The assistant could not be reached")
+    qs = [dict(text=str(q.get("text", ""))[:300], options=[str(o)[:80] for o in (q.get("options") or [])][:6], assume=str(q.get("assume") or "")[:300])
+          for q in r.get("questions") or [] if q.get("text")]
+    return dict(questions=qs[:8], assumptions=[str(a)[:300] for a in r.get("assumptions") or []][:10], summary=str(r.get("summary") or "")[:300])
+
+
+def bridge_draw(product, request, markers, answers, assumptions, base, engines_dir):
+    """-> dict(said, remove, set, add, hardware, sizes) for the blocks product file. Needs the AI key."""
+    r = _call(BRIDGE_INSTRUCTIONS + _rules(engines_dir), _bridge_user(product, request, markers, answers, assumptions, base) + "\n" + DRAW_TASK, DRAW_SCHEMA)
+    if r.get("kind") == "cannot" and "add" not in r:
+        raise RuntimeError(r.get("answer") or "The assistant could not be reached")
+    return dict(said=str(r.get("said") or "")[:300], remove=[str(x) for x in r.get("remove") or []], set=list(r.get("set") or []),
+                add=list(r.get("add") or []), hardware=list(r.get("hardware") or []), sizes=[float(x) for x in r.get("sizes") or [] if isinstance(x, (int, float))])
+
+
+def compare(product, items, parts, engines_dir):
+    """items = [(marker, request line)]; parts = the engine's parts after the redraw. -> [dict(marker, matches, asked, drew)].
+    Without the AI key: [] (nothing is compared)."""
+    if not configured() or not items:
+        return []
+    sizes = "; ".join("%s %gx%gx%g" % (p["name"], p["box"][3] - p["box"][0], p["box"][4] - p["box"][1], p["box"][5] - p["box"][2]) for p in parts)
+    req = "; ".join("[%d] %s" % (mk, it) for mk, it in items)
+    r = _call(BRIDGE_INSTRUCTIONS + _rules(engines_dir), _bridge_user(product, req, [], extra="ENGINE PARTS (name LxDxH): " + sizes) + "\n" + COMPARE_TASK, COMPARE_SCHEMA)
+    return [dict(marker=int(x.get("marker") or 0), matches=bool(x.get("matches")), asked=str(x.get("asked") or "")[:200], drew=str(x.get("drew") or "")[:200])
+            for x in r.get("lines") or []]
