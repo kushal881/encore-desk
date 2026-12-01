@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_references.html" import refs_box %}
 {% set help_page = 'specify' %}
-{% block title %}Specify product {{ l.no }} · {{ o.source_ref }}{% endblock %}
+{% block title %}Fill in product details: Product {{ l.no }} · {{ o.source_ref }}{% endblock %}
 {% block crumb %}{% endblock %}
 {% block body %}
 {% include "_ordernav.html" %}
@@ -20,7 +20,7 @@
 <div class="cols">
   <div class="right" style="max-width:260px;flex:1 1 220px">
     <div class="card">
-      <div class="label">{{ o.client.name }} · Step 2 of 8 · Specify</div>
+      <div class="label">{{ o.client.name }} · Step 2 of 8 · Fill in product details</div>
       <div style="font-weight:600">Product {{ pos }} of {{ o.lines|length }}</div>
       <div class="sub small">{{ done }} of {{ o.lines|length }} specified</div>
       <nav class="plist" aria-label="Products">

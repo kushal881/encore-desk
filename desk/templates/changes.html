@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% set help_page = 'changes' %}
-{% block title %}Quotation changes · {{ o.source_ref }}{% endblock %}
+{% block title %}Odoo quotation changes · {{ o.source_ref }}{% endblock %}
 {% block body %}
 {% include "_ordernav.html" %}
 <div class="page">
   <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
     <div style="flex:1 1 360px"><div class="sub small">{{ o.client.name }} · {{ o.source_ref }}{% if last %} · Odoo version {{ last.n }}{% if prev %} vs {{ prev.n }}{% endif %}{% endif %}</div>
-      <h1 style="margin:0;font-size:22px">Quotation changes</h1></div>
+      <h1 style="margin:0;font-size:22px">Odoo quotation changes</h1></div>
     <span class="sub small">Last checked {{ (o.checked_at or (last.at if last else none))|when or 'never' }}</span>
     <form method="post" action="/orders/{{ o.source_ref }}/changes/check"><button class="primary">Check Odoo now</button></form>
   </div>

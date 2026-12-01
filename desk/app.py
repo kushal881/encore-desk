@@ -555,7 +555,7 @@ def _why_not_ready(l):
     return _old_engine(l)
 
 
-GUIDE_STEPS = ["Questions", "Previews", "Issue", "Client approval", "Production", "Completed"]
+GUIDE_STEPS = ["Client conversation", "Previews", "Issue", "Client approval", "Production", "Completed"]
 
 
 def guide(o):
@@ -567,7 +567,7 @@ def guide(o):
     unissued = [l.no for l in o.lines if _ready(l) and not l.issued_current]
     failed = [l.no for l in o.lines if l.drawing and l.drawing.status == "failed"]
     names = lambda nos: "product " + ", ".join(map(str, nos)) if len(nos) < len(o.lines) or len(nos) == 1 else "all %d products" % len(nos)
-    g = dict(warn="Product %s cannot be drawn yet. Ask for an engine addition in the conversation; the other products can go ahead." % ", ".join(map(str, failed)) if failed else "")
+    g = dict(warn="Product %s cannot be drawn yet. Ask for an engine addition in Client conversation; the other products can go ahead." % ", ".join(map(str, failed)) if failed else "")
     if o.stage == "completed":
         return dict(g, step=5, title="This project is completed", text="Its drawings are kept. Reopen it only if work has to continue.", label="", url="")
     if q:
@@ -579,7 +579,7 @@ def guide(o):
     if unissued:
         return dict(g, step=2, title="Check the previews, then issue", text="Open each preview of %s and check it. Issue gives the drawing its number and revision, and cannot be undone." % names(unissued), label="Check and issue", url=work + "#issue")
     if o.stage == "drawing":
-        return dict(g, step=1, title="Nothing can be drawn yet", text="See the note below.", label="Open the conversation", url=work)
+        return dict(g, step=1, title="Nothing can be drawn yet", text="See the note below.", label="Open the client conversation", url=work)
     if o.stage == "issued":
         return dict(g, step=3, title="Send the drawings to the client", text="Send the issued drawings for approval, then record here how they were sent.", label="Record that they were sent", url="#next")
     if o.stage == "sent":
@@ -1256,7 +1256,7 @@ def ai_ask(ref: str, no: int, text: str = Form(""), marker: int = Form(0), use_r
     sh = _shown(l)
     why = _panel_state(o, l, sh, "client")
     if why or sh["failed"]:
-        raise HTTPException(400, why or "This drawing could not be made. Ask for an engine addition in Questions and changes.")
+        raise HTTPException(400, why or "This drawing could not be made. Ask for an engine addition in Client conversation.")
     cache, marks, chips = {}, [], []
     for m in l.marks:
         if m.shown.split("s")[0] == sh["key"]:

@@ -167,7 +167,7 @@ def open_changes(order_id):
 def lock_reason(order_id):
     """Issue and production are locked while quotation changes are open. -> the reason in plain words, or ''."""
     n = len(open_changes(order_id))
-    return "Handle the %d quotation change%s first (Quotation changes): drawings and quotation must match." % (n, "" if n == 1 else "s") if n else ""
+    return "Handle the %d quotation change%s first (Odoo quotation changes): drawings and quotation must match." % (n, "" if n == 1 else "s") if n else ""
 
 
 def maybe_check(ref, minutes=10):

@@ -44,13 +44,13 @@ def next_step(l, shown_is_preview, checks, review, asked, mode, approved=None, a
     if mode == "prod":
         return dict(kind="info", title="Production drawing", text="Changes to construction are made on the production screen. Switch back to the client drawing to review it.")
     if l.drawing is not None and l.drawing.status == "failed" and not shown_is_preview:
-        return dict(kind="failed", title="This drawing could not be made", text="The engine stopped. See the checks. If it needs something new, ask for an engine addition in Questions and changes.")
+        return dict(kind="failed", title="This drawing could not be made", text="The engine stopped. See the checks. If it needs something new, ask for an engine addition in Client conversation.")
     if not shown_is_preview:
         return dict(kind="info", title="This drawing is issued", text="An issued drawing is never changed. A change makes a new revision.")
     if ai:
         return dict(kind="confirm", title="Accept or Undo the change first", text="A change from the change panel is waiting. Accept it or Undo it before this drawing is checked or issued.")
     if asked:
-        return dict(kind="confirm", title="Confirm the change request first", text="A change to this product is waiting for your yes or no in Questions and changes.")
+        return dict(kind="confirm", title="Confirm the change request first", text="A change to this product is waiting for your yes or no in Client conversation.")
     if getattr(l, "bridge", False):                                         # issue #73: made outside the engine
         b_ = (l.drawing.spec.get("bridge") or {}) if l.drawing is not None else {}
         if b_.get("ai") and not b_.get("auto_ok", True):                     # issue #95: an AI bridge drawing's automatic checks
