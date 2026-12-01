@@ -79,25 +79,165 @@ def _base(s, o, l):
     return "new", [], sp
 
 
+# ---- the hinges of the shutters (issue #135, follows engines #56) -----------------------------------------------------------
+# From approved engine v39 the BOM of a bridge ("blocks") file counts a shutter's hinges only from the hardware list in the file,
+# each hinge naming its crank; without them it stops. The desk lists them on each shutter block: the count by the shutter's
+# height and the crank by how the shutter sits. When the drawing does not tell the crank, the user picks it (recommended first).
+CRANKS = {"0": "0 crank (full overlay)", "8": "8 crank (half overlay)", "16": "16 crank (inset)"}     # as the engine names them
+HINGE = "Soft-close hinge, %s"
+NO_CRANK = "Soft-close hinge, crank to be confirmed"                  # the engine stops on it ("names no crank"): never guessed
+_CRANK_RX = (("16", r"\b16\s*(mm\s*)?crank\b|\bcrank\s*16\b|\binset\b"), ("8", r"\b8\s*(mm\s*)?crank\b|\bcrank\s*8\b|\bhalf[\s-]*overlay\b"),
+             ("0", r"\b0\s*(mm\s*)?crank\b|\bcrank\s*0\b|\bfull[\s-]*overlay\b"))
+
+
+def crank_of(text):
+    """"Soft-close hinge, crank 8" -> "8"; '' when the text names no crank or more than one."""
+    got = [k for k, rx in _CRANK_RX if re.search(rx, text or "", re.I)]
+    return got[0] if len(got) == 1 else ""
+
+
+def _zover(a, b):
+    return min(a[5], b[5]) - max(a[2], b[2])
+
+
+def _panels(blocks):
+    """Sides and partitions: upright board parts, thin along the length (drawer boxes, fronts and backs are not)."""
+    return [b for b in blocks if b.get("mat", "board") == "board" and not bridgecheck.FRONTS.search(b["name"])
+            and 8 <= b["box"][3] - b["box"][0] <= 40 and b["box"][4] - b["box"][1] >= 100 and b["box"][5] - b["box"][2] >= 100]
+
+
+def _fronts(blocks):
+    return [b for b in blocks if b.get("mat", "board") == "board" and re.search(r"shutter|door|drawer_?front", b["name"], re.I)]
+
+
+def _hinge_edges(s, blocks):
+    """The edge(s) the shutter may be hinged on: 0 = left, 1 = right. The handle sits on the other edge; no handle (or one in
+    the middle): both edges."""
+    x0, y0, z0, x1, y1, z1 = s["box"]
+    hs = [b for b in blocks if b["name"].lower() in ("handle_" + s["name"].lower(), "knob_" + s["name"].lower())]
+    hs = hs or [b for b in blocks if re.search(r"handle|knob", b["name"], re.I) and _zover(b["box"], s["box"]) > 0
+                and b["box"][0] >= x0 - 1 and b["box"][3] <= x1 + 1 and b["box"][4] <= y0 + 1]
+    if len(hs) != 1:
+        return [0, 1]
+    cx, mid, w = (hs[0]["box"][0] + hs[0]["box"][3]) / 2.0, (x0 + x1) / 2.0, x1 - x0
+    return [1] if cx < mid - 0.05 * w else [0] if cx > mid + 0.05 * w else [0, 1]
+
+
+def _edge_crank(s, edge, panels, fronts):
+    """The crank of hinges on one edge of the shutter, from the panel behind it: covers the whole panel = 0 (full overlay);
+    shares it with the front on its other side = 8 (half overlay); sits against its inner face, inside the depth = 16 (inset).
+    '' when the drawing doesn't tell."""
+    x0, y0, z0, x1, y1, z1 = s["box"]
+    e = x1 if edge else x0
+    for p in panels:
+        P = p["box"]
+        if _zover(P, s["box"]) < 0.5 * (z1 - z0) or not (P[0] - 2 <= e <= P[3] + 2):
+            continue
+        if y0 >= P[1] - 1 and abs(e - (P[0] if edge else P[3])) <= 4:
+            return "16"                                               # inside the carcass, against the panel's inner face
+        if y1 > P[1] + 1:
+            continue
+        if min(x1, P[3]) - max(x0, P[0]) >= (P[3] - P[0]) - 4:
+            return "0"
+        for f in fronts:
+            F = f["box"]
+            if f is s or _zover(F, s["box"]) <= 0 or F[4] > P[1] + 1:
+                continue
+            other = F[0] if edge else F[3]
+            if P[0] - 2 <= other <= P[3] + 2 and (F[0] >= x1 - 1 if edge else F[3] <= x0 + 1):
+                return "8"                                            # a partition shared with the next front
+        return ""
+    return ""
+
+
+def shutter_crank(s, blocks):
+    """The crank of a shutter's hinges as the drawing shows it, '' when it can't be told."""
+    panels, fronts = _panels(blocks), _fronts(blocks)
+    edges = _hinge_edges(s, blocks)
+    got = {e: _edge_crank(s, e, panels, fronts) for e in edges}
+    vals = {v for v in got.values() if v}
+    if len(edges) == 1:
+        return got[edges[0]]
+    return vals.pop() if len(vals) == 1 else ""
+
+
+def _recommend(s, blocks):
+    """The likely crank when the drawing doesn't tell: 16 when the shutter sits inside the depth of the sides, else 0."""
+    ps = [p for p in _panels(blocks) if _zover(p["box"], s["box"]) > 0]
+    return "16" if ps and s["box"][1] >= min(p["box"][1] for p in ps) - 1 else "0"
+
+
+def crank_hint(reply, engine_hw):
+    """A crank the AI or the engine's own list named for the hinges: only ever a recommendation, never used without asking."""
+    for t in [h.get("item", "") for h in (reply or {}).get("hardware") or []] + [h.get("desc", "") for h in engine_hw or []]:
+        if "hinge" in (t or "").lower() and crank_of(t):
+            return crank_of(t)
+    return ""
+
+
+def hinge_plan(blocks, hint="", chosen=None):
+    """-> one row per shutter: dict(name, width, height, n, crank ('' = can't tell), how (drawing | chosen), recommend)."""
+    chosen = chosen or {}
+    out = []
+    for s in bridgecheck.shutters(blocks):
+        b = s["box"]
+        c, how = shutter_crank(s, blocks), "drawing"
+        if not c and chosen.get(s["name"]) in CRANKS:
+            c, how = chosen[s["name"]], "chosen"
+        out.append(dict(name=s["name"], width=round(b[3] - b[0]), height=round(b[5] - b[2]), n=bridgecheck.hinges_for(b[5] - b[2]),
+                        crank=c, how=how, recommend=c or hint or _recommend(s, blocks)))
+    return out
+
+
+def put_hinges(blocks, plan):
+    """The blocks with each shutter's hinges on its own hardware list (the engine counts them from there); any hinge listed
+    there before is replaced, other items stay."""
+    by = {p["name"]: p for p in plan}
+    out = []
+    for b in blocks:
+        nb = dict(b)
+        if b["name"] in by or b.get("hardware"):
+            hw = [dict(h) for h in b.get("hardware") or [] if "hinge" not in str(h.get("item", "")).lower()]
+            if b["name"] in by:
+                p = by[b["name"]]
+                hw.append(dict(item=HINGE % CRANKS[p["crank"]] if p["crank"] else NO_CRANK, qty=int(p["n"])))
+            nb["hardware"] = hw
+        out.append(nb)
+    return out
+
+
+def hinges_missing(blocks):
+    """True when a shutter of the drawing has no hinge with a crank on its hardware list (made before issue #135, or the
+    crank is still to be picked)."""
+    return any(not any("hinge" in str(h.get("item", "")).lower() and crank_of(h.get("item", "")) for h in s.get("hardware") or [])
+               for s in bridgecheck.shutters(blocks))
+
+
+def hinge_lines(plan):
+    """The hinge lines of the sheet's hardware list, one per crank."""
+    groups = {}
+    for p in plan:
+        groups.setdefault(p["crank"], []).append(p)
+    return ["Soft-close hinge x%d, %s (%d shutter%s; %s)" % (
+        sum(p["n"] for p in ps), CRANKS[c] if c else "crank TO BE CONFIRMED (pick it in the Bridge box)", len(ps), "" if len(ps) == 1 else "s",
+        bridgecheck.HINGE_RULE) for c, ps in groups.items()]
+
+
 # ---- the hardware list follows the bridge drawing (Kushal's staging test, 30-Nov-2026) ---------------------------------------
 COUNTED = re.compile(r"hinge|shutter|door|drawer|channel|runner|handle|knob|led|light|profile|glass|lock", re.I)
-def bridge_hardware(engine_hw, blocks, reply, base=()):
+def bridge_hardware(engine_hw, blocks, reply, base=(), plan=None):
     """The hardware list of an AI bridge drawing, from the drawing itself: the engine's lines for things the bridge does not
-    change are kept; hinges are counted from the shutters drawn (crank as the AI or the engine said it), drawer channels from
-    the drawer fronts, handles from the handles drawn; every other item the AI listed follows; every accessory the AI drew
-    (LED profile, glass shelf, lock ...) that it did not list is added from its drawn size. Nothing is left from the old count."""
+    change are kept; hinges are counted from the shutters drawn (crank as the drawing shows it or as the user picked it,
+    issue #135), drawer channels from the drawer fronts, handles from the handles drawn; every other item the AI listed
+    follows; every accessory the AI drew (LED profile, glass shelf, lock ...) that it did not list is added from its drawn size.
+    Nothing is left from the old count."""
     out = [dict(h) for h in engine_hw if not COUNTED.search(h.get("desc", ""))]
     ai = [h for h in reply.get("hardware") or [] if h.get("item") and h.get("qty")]
-    shutters = [b for b in blocks if re.search(r"shutter|door", b["name"], re.I) and b.get("mat", "board") == "board"]
     drawers = [b for b in blocks if re.search(r"(^|_)drawer_?front\d*$", b["name"], re.I)]    # the fronts only (not "handle_drawer1", the box parts)
     handles = [b for b in blocks if re.search(r"handle|knob", b["name"], re.I)]
-    crank = next((m.group(0) for h in ai + [dict(item=x.get("desc", "")) for x in engine_hw]
-                  for m in [re.search(r"(\d+\s*)?crank(\s*\d+)?|full overlay|half overlay|inset", h["item"], re.I)] if m and "hinge" in h["item"].lower()), "")
-    lines = []
-    if shutters:
-        n = sum(bridgecheck.hinges_for(b["box"][5] - b["box"][2]) for b in shutters)
-        lines.append("Soft-close hinge x%d, %s (%d shutter%s; 2 up to 900 high, 3 up to 1200, 4 up to 2400)" % (
-            n, crank or "crank TO BE CONFIRMED in the hand check", len(shutters), "" if len(shutters) == 1 else "s"))
+    if plan is None:
+        plan = hinge_plan(blocks, crank_hint(reply, engine_hw))
+    lines = hinge_lines(plan)
     if drawers:
         ch = next((h["item"] for h in ai if re.search(r"channel|runner|tandem", h["item"], re.I)), "Drawer channel (pair)")
         ch = re.sub(r",?\s*\(?pairs?\)?\s*$", "", ch, flags=re.I).strip()
@@ -272,6 +412,10 @@ def draw(ref: str, no: int, jid: int, user=User):
             reply = assistant.bridge_draw(_product(l), j.request, _markers(l), answers, assumed(j), base, edir, size=size, correction=note)
             blocks = apply_edits(base, reply)
         sp = copy.deepcopy(sp)
+        hint = crank_hint(reply, sp.get("hardware"))                  # issue #135: each shutter's hinges on its own hardware list
+        chosen = _carried_cranks(l.drawing, blocks)
+        plan = hinge_plan(blocks, hint, chosen)
+        blocks = put_hinges(blocks, plan)
         sp["model"] = dict(type="blocks", blocks=blocks)
         sizes = [x for x in reply["sizes"]] + [float(a) for _, a in answers if a.replace(".", "", 1).isdigit()]
         if has_block_dims(edir):                                      # engine #50 (v30): a dimension line for every size given
@@ -281,7 +425,7 @@ def draw(ref: str, no: int, jid: int, user=User):
         bb = bridgecheck._bbox(blocks)
         if kind == "new" or not sp["item"].get("product_code"):
             sp["item"]["product_code"] = "%d x %d x %d" % tuple(bb)
-        sp["hardware"] = bridge_hardware(sp.get("hardware") or [], blocks, reply, base)
+        sp["hardware"] = bridge_hardware(sp.get("hardware") or [], blocks, reply, base, plan=plan)
         key = "%d/line%d/aibridge/%d" % (o.id, no, jid)
         try:
             files = engines.draw(sp, key, edir)
@@ -316,9 +460,9 @@ def draw(ref: str, no: int, jid: int, user=User):
         n = int(bridge.info(d).get("upload") or 0) + 1 if d.engine_version == bridge.BRIDGE else 1
         sp["bridge"] = dict(upload=n, request=rq.id, by=user.name, at=db.now().isoformat(), checked_by="", checked_at="", files=["pdf", "dxf", "bom"],
                             ai=jid, kind=kind, assumed=assumed(j), auto_ok=bridgecheck.passed(auto), said=reply["said"],
-                            bom_error=bom_why)
+                            bom_error=bom_why, sizes=sizes, crank_hint=hint, cranks=chosen)
         if bom_n is not None:
-            files["bom"], files["bom_name"] = os.path.join(engines.FILES, "%d/line%d/aibridge/%d-bom.xlsx" % (o.id, no, jid)), "Bridge BOM Product %d.xlsx" % no
+            _bom_file(files, o, no, jid)
         d.engine_version, d.status, d.error, d.made_by, d.made_at, d.spec, d.files = bridge.BRIDGE, "preview", "", user.name, db.now(), sp, files
         jj = s.get(db.BridgeJob, jid)
         jj.status, jj.spec, jj.files, jj.auto, jj.request_id, jj.said = "drawn", sp, files, auto, rq.id, reply["said"]
@@ -330,6 +474,19 @@ def draw(ref: str, no: int, jid: int, user=User):
             "the hand check ('%s')" % bridge.CHECK)))
         s.commit()
     return RedirectResponse(_view_url(ref, no) + "#bridgebox", status_code=303)
+
+
+def _bom_file(files, o, no, jid):
+    files["bom"], files["bom_name"] = os.path.join(engines.FILES, "%d/line%d/aibridge/%d-bom.xlsx" % (o.id, no, jid)), "Bridge BOM Product %d.xlsx" % no
+
+
+def _carried_cranks(d, blocks):
+    """The cranks the user picked on the last bridge drawing, for the shutters drawn again exactly where they were."""
+    if d is None or not is_ai(d):
+        return {}
+    was = {b["name"]: [round(v) for v in b["box"]] for b in (d.spec.get("model") or {}).get("blocks") or []}
+    now = {b["name"]: [round(v) for v in b["box"]] for b in blocks}
+    return {k: v for k, v in (bridge.info(d).get("cranks") or {}).items() if v in CRANKS and k in now and was.get(k) == now[k]}
 
 
 def has_block_dims(edir):
@@ -346,6 +503,10 @@ def bom_reason(msg):
     if re.search(r"hinge crank could not be found", msg):
         msg += (" (The approved engine counts hinges only on its own product types, not yet on a bridge drawing with a shutter: "
                 "this needs an engine change, listed for Kushal in the engine request.)")
+    elif re.search(r"names no crank|names more than one crank", msg):
+        msg += " (Pick the hinge crank in the Bridge box.)"
+    elif re.search(r"no hinge is listed in its hardware list", msg):
+        msg += " (Press Add the hinges in the Bridge box.)"
     return msg
 
 
@@ -377,6 +538,122 @@ def cancel(ref: str, no: int, jid: int, user=User):
     if j.status in OPEN:
         with db.Session() as s:
             s.get(db.BridgeJob, jid).status = "cancelled"; s.commit()
+    return RedirectResponse(_view_url(ref, no) + "#bridgebox", status_code=303)
+
+
+# ---- hinges on a bridge drawing already made (issue #135) ---------------------------------------------------------------------
+
+def hinge_box(o, l, sh, user):
+    """What the Bridge box shows about the hinges of the AI bridge drawing shown, or None when there is nothing to do: the
+    shutters whose crank the user must pick (recommended first), or one "Add the hinges" button for a drawing made before the
+    desk listed them. Never for an issued or client-approved drawing."""
+    d = l.drawing
+    if sh.get("r") is not None or d is None or d.status != "preview" or not is_ai(d) or getattr(l, "issued_current", False):
+        return None
+    blocks = (d.spec.get("model") or {}).get("blocks") or []
+    if not hinges_missing(blocks) or bridge._locked(o, l):
+        return None
+    b = bridge.info(d)
+    plan = hinge_plan(blocks, b.get("crank_hint", ""), b.get("cranks"))
+    why = ("Accept or Undo the change first." if getattr(l, "ai_waiting", False) else
+           "" if bridge._may_upload(user) else "A designer, coordinator or administrator adds the hinges.")
+    return dict(plan=plan, ask=[p for p in plan if not p["crank"]], cranks=list(CRANKS.items()), may=not why, why=why)
+
+
+def _fix_hardware(hw, plan):
+    """The sheet's hardware list with the hinge lines counted again (the desk's lines replace any hinge line there)."""
+    keep = [dict(h) for h in hw or [] if "hinge" not in (h.get("desc") or "").lower()]
+    at = next((k for k, h in enumerate(hw or []) if "hinge" in (h.get("desc") or "").lower()), 0)
+    at = min(at, len(keep))
+    out = keep[:at] + [dict(id="", desc=ln + " (bridge drawing, counted by the desk)", image=None) for ln in hinge_lines(plan)] + keep[at:]
+    for k, h in enumerate(out, 1):
+        h["id"] = "HW-%02d" % k
+    return out
+
+
+def _recheck(auto, blocks, sp, pdf, bom_n, bom_why):
+    """The automatic checks after the hinges changed: the bill of material, the hinge count of the hardware list and the sheet
+    are checked again; the sizes and parts did not change, so their checks stand."""
+    out, seen = [], set()
+    for c in auto or []:
+        t = c.get("title")
+        seen.add(t)
+        if t == "Bill of material matches the drawing":
+            c = bridgecheck.bom_matches(blocks, bom_n, bom_why)
+        elif t == "Hardware list follows the drawing":
+            why = [w for w in (c.get("note") or "").split("; ") if w and not re.search(r"need \d+ hinges", w)]
+            why = [x for x in [bridgecheck.hinge_reason(blocks, sp)] if x] + why
+            c = dict(c, ok=not why, note="; ".join(why))
+        elif t == "Sheet format and title block":
+            c = bridgecheck.sheet_format(pdf, sp)
+        out.append(dict(c))
+    if "Bill of material matches the drawing" not in seen:
+        out.append(bridgecheck.bom_matches(blocks, bom_n, bom_why))
+    return out
+
+
+@router.post("/orders/{ref}/bridge/{no}/hinges")
+def add_hinges(ref: str, no: int, name: str = Form(""), crank: str = Form(""), user=User):
+    """Add the hinges (issue #135): lists each shutter's hinges on the AI bridge drawing's hardware list - with the crank the
+    drawing shows, or the one the user picks here for a shutter (name) the drawing doesn't tell - draws it again on the
+    engine and makes the bill of material again. The hand check is needed again. Issued or approved drawings never change."""
+    o, l = _line(ref, no)
+    _check_allowed(o, l, user)
+    d = l.drawing
+    if d is None or d.status != "preview" or not is_ai(d):
+        raise HTTPException(400, "Product %d has no AI bridge drawing to add hinges to" % no)
+    if getattr(l, "issued_current", False):
+        raise HTTPException(400, "This bridge drawing is issued, so it never changes. Raise a new revision first.")
+    if getattr(l, "ai_waiting", False):
+        raise HTTPException(400, "Accept or Undo the change first")
+    crank, name = (crank or "").strip(), (name or "").strip()
+    if crank and crank not in CRANKS:
+        raise HTTPException(400, "Pick 0 crank (full overlay), 8 crank (half overlay) or 16 crank (inset)")
+    blocks = copy.deepcopy((d.spec.get("model") or {}).get("blocks") or [])
+    b = bridge.info(d)
+    chosen = dict(b.get("cranks") or {})
+    names = [x["name"] for x in bridgecheck.shutters(blocks)]
+    if not names:
+        raise HTTPException(400, "This bridge drawing has no shutter, so it needs no hinges")
+    if name:
+        if name not in names:
+            raise HTTPException(400, "There is no shutter %s on this drawing" % name)
+        if not crank:
+            raise HTTPException(400, "Pick the hinge crank for %s" % name)
+        chosen[name] = crank
+    plan = hinge_plan(blocks, b.get("crank_hint", ""), chosen)
+    new = put_hinges(blocks, plan)
+    if new == blocks:
+        raise HTTPException(400, "The hinges are already on the hardware list")
+    sp = copy.deepcopy(d.spec)
+    sp["model"]["blocks"] = new
+    sp["hardware"] = _fix_hardware(sp.get("hardware"), plan)
+    jid = int(b["ai"])
+    edir, _ = engines.dir_for(l.engine_for)
+    try:
+        files = engines.draw(sp, "%d/line%d/aibridge/%d-hinges-%d" % (o.id, no, jid, int(datetime.datetime.now().timestamp() * 1000)), edir)
+    except RuntimeError as e:
+        raise HTTPException(400, "The engine could not draw it again: %s" % e)
+    bom_why = ""
+    try:
+        bom_n = _bom_panels(sp, o, no, jid, edir)
+    except RuntimeError as e:
+        bom_n, bom_why = None, bom_reason(str(e))
+        log.warning("AI bridge %s Product %d request %d (hinges): the bill of material could not be made: %s", ref, no, jid, e)
+    with db.Session() as s:
+        jj = s.get(db.BridgeJob, jid)
+        auto = _recheck(jj.auto if jj else [], new, sp, files["pdf"], bom_n, bom_why)
+        sp["bridge"] = dict(b, auto_ok=bridgecheck.passed(auto), bom_error=bom_why, cranks=chosen, checked_by="", checked_at="")
+        if bom_n is not None:
+            _bom_file(files, o, no, jid)
+        dd = s.get(db.OrderLine, l.id).drawing
+        dd.spec, dd.files, dd.made_by, dd.made_at = sp, files, user.name, db.now()
+        if jj:
+            jj.auto, jj.spec, jj.files = auto, sp, files
+        s.add(db.Message(order_id=o.id, who="desk", text="Product %d: hinges listed on the AI bridge drawing by %s: %s. %s" % (
+            no, user.name, "; ".join(hinge_lines(plan)),
+            "Bill of material made." if bom_n is not None else "Bill of material not made: " + bom_why)))
+        s.commit()
     return RedirectResponse(_view_url(ref, no) + "#bridgebox", status_code=303)
 
 

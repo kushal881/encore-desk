@@ -37,6 +37,22 @@
       {% if bx.assumed %}{{ folded("Assumed:", bx.assumed) }}{% endif %}
       <div class="small" style="font-weight:600">Automatic checks</div>
       {% for c in bx.auto %}<div class="small" style="display:flex;gap:6px"><span class="tag {{ 'ok' if c.ok else 'bad' }}">{{ 'Pass' if c.ok else 'Fail' }}</span><span>{{ c.title }}{% if c.note %}: {{ c.note }}{% endif %}</span></div>{% endfor %}
+      {% if bx.hardware %}{{ folded("Hardware list:", bx.hardware) }}{% endif %}
+      {% set hg = bx.hinges %}{# issue #135: each shutter's hinges, with the crank #}
+      {% if hg %}<div id="bridgehinges" style="border-top:1px solid #F1E2D0;padding-top:6px;display:flex;flex-direction:column;gap:6px">
+        {% for p in hg.ask %}
+        <div class="small"><b>Hinge crank for {{ p.name }}</b> ({{ p.width }} wide, {{ p.height }} high, {{ p.n }} hinges): the drawing doesn't show how it sits. Pick one:</div>
+        {% if hg.may %}<form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/hinges" style="display:flex;flex-wrap:wrap;gap:4px">
+          <input type="hidden" name="name" value="{{ p.name }}">
+          {% for k, label in hg.cranks %}<button class="vbtn{{ ' pri' if k == p.recommend }}" name="crank" value="{{ k }}" style="min-height:28px;padding:0 10px">{{ label }}{% if k == p.recommend %} (recommended){% endif %}</button>{% endfor %}
+        </form>{% endif %}
+        {% endfor %}
+        {% if not hg.ask %}
+        <div class="small">The shutters' hinges are not on this bridge drawing's hardware list yet (it was made before the desk listed them), so the bill of material stops.</div>
+        {% if hg.may %}<form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/hinges"><button class="vbtn pri" style="min-height:28px">Add the hinges</button></form>{% endif %}
+        {% endif %}
+        {% if not hg.may %}<div class="small sub">{{ hg.why }}</div>{% endif %}
+      </div>{% endif %}
       <div class="small" style="display:flex;gap:6px;align-items:center">
         {% if bx.checked %}<span class="tag ok">&#10003; {{ bridge_check }} · {{ bx.checked }}</span>
         {% elif bx.may_tick and bx.auto_ok %}<form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/check"><button class="vbtn pri" style="min-height:28px">{{ bridge_check }}</button></form>
