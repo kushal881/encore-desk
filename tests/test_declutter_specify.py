@@ -12,7 +12,7 @@ from desk import db
 c = TestClient(app)
 A = "/orders/Q-2026-10-444"
 OLD = ("Fill what's missing", "Desk rules", "The draft is built from Odoo", "Nothing is missing.", "Area on drawing",
-       "Save areas", "+ Add area", "Left blank, the Area field", "what the desk understood", "No description on the quotation line",
+       "Save areas", "+ Add area", "<div class=\"sub small\">Left blank", "what the desk understood", "No description on the quotation line",
        "Needs the hand check", "Summary to build", "Skip for now", "Open drawing in viewer", "Draw the preview &rarr;",
        "Engine template:", "From the quotation line", "Frame read as", "specified</div>", "· Fill in product details</div>")
 
