@@ -22,7 +22,7 @@
 .pqs{padding:10px 12px 14px 52px;border-top:1px dashed #E3E1DA;background:#FFFBF4}
 .pqs .qbline{max-width:340px}
 @media (max-width:820px){.pqs{padding-left:12px}}
-@media (max-width:820px){.prow{grid-template-columns:28px 40px minmax(0,1fr) 120px}.prow .hide-s{display:none}}
+@media (max-width:820px){.prow{grid-template-columns:28px 32px minmax(0,1fr) auto}.prow .hide-s{display:none}}
 </style>
 <div class="ptools">
   <label class="sr" for="pq">Search products</label>
@@ -32,7 +32,7 @@
 <form method="post" action="/orders/{{ o.source_ref }}/issue" id="pform" data-confirm="Issue the ticked drawings that are ready?\nAn issued drawing is never changed. A later change makes a new revision." data-yes="Yes, issue">
   <input type="hidden" name="back" value="issue"><input type="hidden" name="nos" id="pnos">
   <div class="plist" role="table" aria-label="Products">
-    <div class="prow head" role="row"><span><input type="checkbox" id="pall" aria-label="Tick every product shown" style="width:18px;min-height:18px"></span><span>#</span><span>Product</span><span>Area</span><span class="hide-s">Qty</span><span class="hide-s">Drawn by</span><span>Status</span></div>
+    <div class="prow head" role="row"><span><input type="checkbox" id="pall" aria-label="Tick every product shown" style="width:18px;min-height:18px"></span><span>#</span><span>Product</span><span class="hide-s">Area</span><span class="hide-s">Qty</span><span class="hide-s">Drawn by</span><span>Status</span></div>
     {% for area, rs, ready in groups %}
     <details class="pgrp" open>
       <summary><span>{{ area }} · {{ rs|length }} product{{ 's' if rs|length != 1 }}</span><span class="sub small" style="font-weight:400">{{ ready }} ready</span></summary>
@@ -41,7 +41,7 @@
         <span>{% if r.pick %}<input type="checkbox" class="pick" value="{{ r.no }}" data-ready="{{ 1 if r.issuable else 0 }}" aria-label="Tick Product {{ r.no }}" style="width:18px;min-height:18px">{% endif %}</span>
         <b>{{ r.no if r.no else '' }}</b>
         <span style="min-width:0"><a href="{{ r.url }}">{{ ('Product %d · '|format(r.no)) if r.no and r.key != 'nodrawing' else '' }}{{ r.name }}</a></span>
-        <span class="sub small">{{ r.areas or '—' }}</span>
+        <span class="hide-s sub small">{{ r.areas or '—' }}</span>
         <span class="hide-s">{{ '%g'|format(r.qty) }}</span>
         <span class="hide-s sub small">{{ r.by }}</span>
         <span><span class="tag {{ r.cls }}">{{ r.text }}</span>{% if r.bridge %} <span class="tag bad">BRIDGE</span>{% endif %}</span>
