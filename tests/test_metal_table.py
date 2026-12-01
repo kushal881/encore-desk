@@ -210,12 +210,12 @@ def test_desk_flow_old_data_ai_change_and_issued():
     _add_line(4, NAME, DESC)
     _add_line(5, "Office Table", "Size : L1200 D600 H750\nFrame : ")                    # empty Frame line
     v = c.get(A + "/specify/4").text
-    assert ("Frame read as: <b>C leg, MS pipe 40 x 40, powder coated White 9010 Satin (the approved C leg design; " +
+    assert ("Frame: <b>C leg, MS pipe 40 x 40, powder coated White 9010 Satin (the approved C leg design; " +
             ("the whole frame, beams too, in the quotation&#39;s pipe)" if spec.whole_frame(engines.ENGINES_DIR) else
              "legs in the quotation&#39;s pipe, beams 50 x 25 until the engine update for 40 x 40 beams is approved)")) + "</b>" in v
     assert "workstation_c_leg" in v and "desk_panel_legs" not in v
     v5 = c.get(A + "/specify/5").text
-    assert "Frame read as" not in v5 and "desk_panel_legs" in v5
+    assert "Frame: <b>" not in v5 and "desk_panel_legs" in v5
 
     # old data: a panel-leg preview made before this change stays as it is until drawn again
     with db.Session() as s:
