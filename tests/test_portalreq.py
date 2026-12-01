@@ -80,7 +80,7 @@ def test_requests():
         assert len(s.query(db.Order).one().lines) == 3 and s.query(db.QuoteChange).count() == 0
         # when the quotation change arrives from Odoo, the card links to it
         s.add(db.QuoteChange(order_id=oid, version=2, kind="added", name="Side table", stage="not drawn")); s.commit()
-    assert "The quotation change has come from Odoo" in staff.get(A + "/work").text
+    assert '/changes">Odoo quotation changes ›</a>' in staff.get(A + "/work").text
 
 
 if __name__ == "__main__":

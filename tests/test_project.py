@@ -44,7 +44,7 @@ def test_project():
         m2 = s.query(db.Mark).filter_by(no=2).one().id
     c.post("%s/marks/2/%d/label" % (A, m2), data={"label": "top"})
     h = c.post(A + "/change", data={"text": "At 1 and 2 make it 1500 long", "line": "2", "shown": shown}).text
-    assert re.search(r"At 1 and 2 make it 1500 long \[Markers: 1 = left shutter[^;\]]*; 2 = top[^\]]*\]", h) and "length 1500 mm" in h and "see the markers on the drawing" in h
+    assert re.search(r"At 1 and 2 make it 1500 long \[Markers: 1 = left shutter[^;\]]*; 2 = top[^\]]*\]", h) and "length 1500 mm" in h and 'aria-label="See the markers on the drawing">Markers</a>' in h
     v = c.post("%s/marks/2/%d/remove" % (A, m2)).text
     assert v.count('class="pin" data-mark=') == 1
     with db.Session() as s:

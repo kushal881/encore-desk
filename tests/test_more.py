@@ -25,7 +25,7 @@ def test_more():
     for key, val in (("note", "Black bracket"), ("size", "L1200 D450 H750"), ("shelves", "1"), ("hinge", "Right")):
         c.post("%s/answer/%d" % (A, qs[key]), data={"value": val})
     h = c.post(A + "/draw").text
-    assert "Product 1" in h and "Line 1" not in h and "View full size" in h and "Next step" not in h
+    assert "Product 1" in h and "Line 1" not in h and 'aria-label="Open Product 1 full size"><b>Open</b></a>' in h and "Next step" not in h
     v = c.get(A + "/view/2")
     assert v.status_code == 200 and "Preview, not issued" in v.text and "/drawings/2/big" in v.text
     assert c.get("/drawings/2/big").headers["content-type"] == "image/png"

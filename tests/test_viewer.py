@@ -101,7 +101,7 @@ def test_viewer_page():
     assert c.get(A + "/view/1").text.count("Previous product") == 0
     assert c.get(A + "/view/2?s=9").status_code == 200                          # a sheet past the end shows the last sheet
     assert c.get("/drawings/2/big?page=0").status_code == 200 and c.get("/drawings/2/big?page=7").status_code == 404
-    assert "Not checked yet" in c.get(A + "/work").text
+    assert 'class="tag ask">Your review</span>' in c.get(A + "/work").text
 
     # markers are kept per sheet
     key = _key(v)
@@ -117,7 +117,7 @@ def test_viewer_page():
     h = c.post(A + "/view/2/ready", data={"shown": key}).text
     assert "Ready to issue" in h and "Marked by Sushil Singhal." in h and "Go to issue" in h
     w = c.get(A + "/work").text
-    assert "Checked, ready to issue" in w and "marked ready to issue by Sushil Singhal" in w
+    assert 'class="tag ok">Ready to issue</span>' in w and "marked ready to issue by Sushil Singhal" in w
 
     # a change request waiting comes first
     c.post(A + "/change", data={"text": "make it 1500 long", "line": "3", "shown": ""})

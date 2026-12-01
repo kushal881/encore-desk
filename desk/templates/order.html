@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Client conversation · {{ o.source_ref }}{% endblock %}
+{% from "_help.html" import help %}
 {% block crumb %}<span class="tag {{ 'ask' if o.stage in ('drawing','issued','sent') else 'ok' if o.stage in ('approved','production') else 'dim' }}">{{ o.stage_text }}</span>{% endblock %}
 {% macro bridge_form(l, again=False) %}{% if can_bridge %}
 <style>.bridgef > *,.bridgef > input[type=text],.bridgef > select{flex:0 0 auto}</style>
-<details id="bridge{{ l.no }}"{% if again %} class="small"{% endif %}><summary>{{ 'Upload a new version of the bridge drawing' if again else 'Use a bridge drawing (made outside the engine)' }}</summary>
+<details id="bridge{{ l.no }}"{% if again %} class="small"{% endif %}><summary>{{ 'New bridge version' if again else 'Bridge drawing' }}</summary>
   <form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}" enctype="multipart/form-data" class="bridgef" style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
     <label class="small" for="bp{{ l.no }}">Drawing PDF (needed)</label><input type="file" id="bp{{ l.no }}" name="pdf" accept=".pdf,application/pdf" required>
     <label class="small" for="bd{{ l.no }}">DXF (optional)</label><input type="file" id="bd{{ l.no }}" name="dxf" accept=".dxf">
@@ -13,10 +14,9 @@
     <select class="sm" id="br{{ l.no }}" name="request_id" style="min-height:34px;font-size:13px"><option value="0">New engine request (describe below)</option>
       {% for rq in bridge_requests %}<option value="{{ rq.id }}"{% if loop.first and rq.product and rq.product in l.name %} selected{% endif %}>#{{ rq.id }} {{ rq.product }}: {{ rq.text[:60] }}</option>{% endfor %}</select>
     <label class="sr" for="bt{{ l.no }}">What the engine should learn</label>
-    <input class="sm" type="text" id="bt{{ l.no }}" name="request_text" placeholder="For a new request: what the engine should be able to draw" value="Add {{ l.name.split('(')[0].strip() }} to the engine">
+    <input class="sm" type="text" id="bt{{ l.no }}" name="request_text" placeholder="What the engine should draw" value="Add {{ l.name.split('(')[0].strip() }} to the engine">
     {% else %}<input type="hidden" name="request_id" value="{{ l.drawing.spec.bridge.request }}">{% endif %}
-    <div><button class="sm primary">Upload bridge drawing</button></div>
-    <div class="sub small">It is checked by hand instead of by the engine: an administrator ticks "{{ bridge_check }}" before it can be issued. The client sees a normal Encore drawing.</div>
+    <div style="display:flex;align-items:center;gap:6px"><button class="sm primary" aria-label="Upload bridge drawing">Upload</button>{{ help('Made outside the engine and checked by hand: an administrator ticks "%s" before it can be issued. The client sees a normal Encore drawing.'|format(bridge_check), "About bridge drawings") }}</div>
   </form></details>
 {% endif %}{% endmacro %}
 {% block body %}
@@ -27,7 +27,7 @@
 .qhead .qnone{width:64px;height:48px;border:1px dashed #D6D3CA;border-radius:4px;flex:none;display:flex;align-items:center;justify-content:center;font-size:10px;color:#5B5F66;text-align:center}</style>
 <div class="cols">
   <div class="side">
-    <div class="label">Products in this order ({{ o.source }})</div>
+    <div class="label">Products</div>
     {% for l in o.lines %}
     <div class="card">
       <div style="display:flex;gap:10px">
@@ -47,9 +47,8 @@
         <form class="row" method="post" action="/orders/{{ o.source_ref }}/photo/{{ l.no }}" enctype="multipart/form-data" style="margin-top:8px">
           <label class="sr" for="ph{{ l.no }}">Photograph of product {{ l.no }}</label>
           <input type="file" id="ph{{ l.no }}" name="file" accept="image/*" required style="flex:1 1 160px;min-width:0;font-size:13px">
-          <button class="sm">Save photo</button>
+          <button class="sm" aria-label="Save photo">Save</button>{{ help("Photographs come from Odoo on their own. Use this only when Odoo has none, or to replace one.", "About photos") }}
         </form>
-        <div class="sub small">Photographs come from Odoo on their own. Use this only when Odoo has none, or to replace one.</div>
       </details>
       {% if o.past and not l.revisions %}
       <details>
@@ -60,9 +59,8 @@
             <option value="">Choose a past drawing of this client</option>
             {% for p in o.past %}<option value="{{ p.id }}" {{ 'selected' if l.remake == p.id }}>{{ p.label }}</option>{% endfor %}
           </select>
-          <button class="sm" data-confirm="Make this product an exact copy of the chosen past drawing?\nIts questions will no longer apply." data-yes="Yes, remake">Remake exactly</button>
+          <button class="sm" data-confirm="Make this product an exact copy of the chosen past drawing?\nIts questions will no longer apply." data-yes="Yes, remake">Remake</button>{{ help("Makes an exact copy under a new drawing number for this order.", "About remake") }}
         </form>
-        <div class="sub small">Makes an exact copy under a new drawing number for this order.</div>
       </details>
       {% endif %}
     </div>
@@ -75,7 +73,7 @@
     <div class="chat">
       {% for e in events %}
       {% if e.kind == 'say' %}<div class="b desk">{{ e.text }}</div>
-      {% elif e.kind == 'me' %}<div class="b me">{{ e.text }}<div style="font-size:12px;color:#D6D3CA">{{ e.by }}{% if e.view %} · <a href="/orders/{{ o.source_ref }}/view/{{ e.view }}" style="color:#fff">see the markers on the drawing</a>{% endif %}</div></div>
+      {% elif e.kind == 'me' %}<div class="b me">{{ e.text }}<div style="font-size:12px;color:#D6D3CA">{{ e.by }}{% if e.view %} · <a href="/orders/{{ o.source_ref }}/view/{{ e.view }}" style="color:#fff" aria-label="See the markers on the drawing">Markers</a>{% endif %}</div></div>
       {% elif e.kind == 'step' %}<div class="b step"><b>{{ e.text }}</b>{% if e.note %}<br>{{ e.note }}{% endif %}<br>{{ e.by }}</div>
       {% elif e.kind == 'question' %}{% set q = e.q %}{% set l = e.line %}
       {% if not l.remake or q.answer %}
@@ -84,7 +82,7 @@
         {# issue #130: the product line and a small picture above each question #}
         <div class="qhead">{% set p = l.pic if l.pic is defined else none %}{% if p %}<img src="{{ p.src }}" alt="{{ p.text }} of Product {{ l.no }}" loading="lazy">{% else %}<span class="qnone">No drawing yet</span>{% endif %}
           <span><b>Product {{ l.no }}.</b> {{ l.name.split("(")[0] }}<br><span class="sub small">{{ l.size_text }} · qty {{ '%g' % l.qty }}</span></span></div>
-        <div>{{ q.text }}{% if not q.answer %} <span class="tag ask">needs your answer</span>{% endif %}</div>
+        <div>{{ q.text }}{% if not q.answer %} <span class="tag ask">To answer</span>{% endif %}</div>
         {% if not q.answer %}
         <form class="q" method="post" action="/orders/{{ o.source_ref }}/answer/{{ q.id }}">
           <input type="hidden" name="back" value="work">
@@ -92,7 +90,7 @@
           {% for opt in q.options or [] %}<button name="value" value="{{ opt }}">{{ opt }}</button>{% endfor %}
           <label class="sr" for="qa{{ q.id }}">Your answer</label>
           <input type="text" id="qa{{ q.id }}" name="typed" placeholder="{{ 'Or type another answer' if q.options else 'Type your answer' }}">
-          <button class="primary" name="via" value="typed">Answer</button>
+          <button class="primary" name="via" value="typed">Send</button>
         </form>
         {% endif %}
       </div>
@@ -102,14 +100,14 @@
       <div class="b desk"><b>Product {{ l.no }}.</b> {{ c.understood }}
         <form method="post" action="/engine-requests" style="margin-top:10px">
           <input type="hidden" name="order_ref" value="{{ o.source_ref }}"><input type="hidden" name="product" value="{{ l.name.split('(')[0].strip() }}"><input type="hidden" name="text" value="{{ c.typed }}">
-          <button class="sm">Ask for this as an engine addition</button>
+          <button class="sm" aria-label="Ask for this as an engine addition">Request</button>
         </form>
       </div>
       {% else %}
       <div class="b desk"{% if c.status == 'asked' and not ns.marked %} id="todo"{% set ns.marked = true %}{% endif %}{% if c.status == 'asked' %} style="border:2px solid #F2B441;background:#FFF8E8"{% endif %}><b>Product {{ l.no }}, understood as:</b> {{ c.understood }}.
         {% if c.status == 'asked' %} Correct?
         <div class="q" style="display:flex;gap:8px;margin-top:10px">
-          <form method="post" action="/orders/{{ o.source_ref }}/change/{{ c.id }}/yes"><button class="primary">Yes, redraw</button></form>
+          <form method="post" action="/orders/{{ o.source_ref }}/change/{{ c.id }}/yes"><button class="primary" aria-label="Yes, redraw">Redraw</button></form>
           <form method="post" action="/orders/{{ o.source_ref }}/change/{{ c.id }}/no"><button>No</button></form>
         </div>
         {% elif c.status == 'confirmed' %} <span class="tag ok">Applied</span>
@@ -119,7 +117,7 @@
       {% endif %}
       {% endif %}
       {% endfor %}
-      {% if open_total == 0 and not drawn %}<div class="b desk">All questions are answered. Press Draw previews on the right.</div>{% endif %}
+      {% if open_total == 0 and not drawn %}<div class="b desk">All answered.</div>{% endif %}
     </div>
     {% if drawn %}
     <form method="post" action="/orders/{{ o.source_ref }}/change" style="display:flex;flex-wrap:wrap;gap:10px;padding:14px 18px;border-top:1px solid #EEECE6">
@@ -128,7 +126,7 @@
         {% for l in o.lines %}{% if l.drawing and l.drawing.status == 'preview' and not l.remake %}<option value="{{ l.no }}">Product {{ l.no }}</option>{% endif %}{% endfor %}
       </select>
       <label class="sr" for="chg">Change request</label>
-      <input type="text" id="chg" name="text" required placeholder="Type a change for the chosen product, for example: make it 1500 long">
+      <input type="text" id="chg" name="text" required placeholder="Change, e.g. make it 1500 long">
       <button class="primary">Send</button>
     </form>
     {% endif %}
@@ -139,7 +137,7 @@
     {% include "_next.html" %}
     <div class="label">Drawings</div>
     {% if can_draw %}
-    <form method="post" action="/orders/{{ o.source_ref }}/draw"><button class="primary" style="width:100%">{{ 'Redraw previews' if drawn else 'Draw previews' }}</button></form>
+    <form method="post" action="/orders/{{ o.source_ref }}/draw"><button class="primary" style="width:100%">{{ 'Redraw' if drawn else 'Draw' }}</button></form>
     {% endif %}
     {% for l in o.lines %}{% if l.drawing %}
     <div class="card">
@@ -153,26 +151,26 @@
         <input type="hidden" name="order_ref" value="{{ o.source_ref }}"><input type="hidden" name="product" value="{{ l.name.split('(')[0].strip() }}">
         <label class="sr" for="er{{ l.no }}">What the engine should draw</label>
         <input class="sm" type="text" id="er{{ l.no }}" name="text" required value="Add {{ l.name.split('(')[0].strip() }} ({{ l.size_text }}) to the engine">
-        <button class="sm">Ask for an engine addition</button>
+        <button class="sm" aria-label="Ask for an engine addition">Request</button>
       </form>
       {{ bridge_form(l) }}
       {% else %}
       <a href="/orders/{{ o.source_ref }}/view/{{ l.no }}"><img src="{% if l.issued_current %}/revisions/{{ l.last_rev.id }}/png{% else %}/drawings/{{ l.drawing.id }}/png?v={{ l.drawing.made_at.timestamp()|int }}{% endif %}" alt="Drawing for product {{ l.no }}. Opens full size." style="width:100%;display:block;border:1px solid #D6D3CA;border-radius:4px"></a>
-      {% if not l.issued_current %}<div class="small">{% if l.review %}<span class="tag ok">Checked, ready to issue</span> <span class="sub">by {{ l.review.by }}</span>{% else %}<span class="tag ask">Not checked yet</span> <span class="sub">open it in the viewer and mark it ready</span>{% endif %}</div>{% endif %}
-      <div class="sub small"><a href="/orders/{{ o.source_ref }}/view/{{ l.no }}"><b>View full size</b></a> · <a href="/drawings/{{ l.drawing.id }}/pdf?download=1">Download PDF</a>{% if l.drawing.files.dxf %} · <a href="/drawings/{{ l.drawing.id }}/dxf">DXF</a>{% endif %} · {{ l.drawing.made_by }}</div>
+      {% if not l.issued_current %}<div class="small">{% if l.review %}<span class="tag ok">Ready to issue</span> <span class="sub">by {{ l.review.by }}</span>{% else %}<span class="tag ask">Your review</span>{% endif %}</div>{% endif %}
+      <div class="sub small"><a href="/orders/{{ o.source_ref }}/view/{{ l.no }}" aria-label="Open Product {{ l.no }} full size"><b>Open</b></a> · <a href="/drawings/{{ l.drawing.id }}/pdf?download=1">PDF</a>{% if l.drawing.files.dxf %} · <a href="/drawings/{{ l.drawing.id }}/dxf">DXF</a>{% endif %} · {{ l.drawing.made_by }}</div>
       {% if l.bridge %}
       <div class="small" style="background:#FDE8E8;padding:8px 10px;border-radius:8px">
-        <b>BRIDGE drawing v{{ l.drawing.spec.bridge.upload }}</b>: made outside the engine (engine request #{{ l.drawing.spec.bridge.request }}). Changes are made outside and uploaded as a new version.
+        <b>BRIDGE drawing v{{ l.drawing.spec.bridge.upload }}</b> · engine request #{{ l.drawing.spec.bridge.request }} {{ help("Made outside the engine. Changes are made outside and uploaded as a new version.", "About this bridge drawing") }}
         {% if l.drawing.files.bom %}<br><a href="/bridge/drawings/{{ l.drawing.id }}/bom">BOM / cut list uploaded with it</a>{% else %}<br>No BOM uploaded with it.{% endif %}
         {% if not l.issued_current %}<br>{% if l.bridge_checked %}<span class="tag ok">{{ bridge_check }}</span> <span class="sub">by {{ l.drawing.spec.bridge.checked_by }}</span>
         {% elif is_admin or role == 'Secondary administrator' %}<form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/check" style="margin-top:6px" data-confirm="Tick '{{ bridge_check }}' for Product {{ l.no }}?\nYou confirm you checked clashes, sizes and the true view by hand." data-yes="Yes, checked"><button class="sm primary">{{ bridge_check }}</button></form>
-        {% else %}<span class="tag ask">Waiting for an administrator's hand check</span>{% endif %}{% endif %}
+        {% else %}<span class="tag ask">Waiting for an administrator</span>{% endif %}{% endif %}
       </div>
       {{ bridge_form(l, True) }}
-      <form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/redraw" class="small" data-confirm="Try drawing Product {{ l.no }} on the engine?\nIf the engine can draw it now, its drawing replaces the bridge drawing (issued as the next revision). If not, the bridge drawing stays." data-yes="Yes, try"><button class="sm">Redraw on the engine</button></form>
+      <form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/redraw" class="small" data-confirm="Try drawing Product {{ l.no }} on the engine?\nIf the engine can draw it now, its drawing replaces the bridge drawing (issued as the next revision). If not, the bridge drawing stays." data-yes="Yes, try"><button class="sm" aria-label="Redraw on the engine">Redraw</button></form>
       {% elif not l.remake %}
       <details>
-        <summary>Ask for a change to this drawing</summary>
+        <summary>Change</summary>
         <form class="row" method="post" action="/orders/{{ o.source_ref }}/change" style="margin-top:8px">
           <input type="hidden" name="line" value="{{ l.no }}">
           <label class="sr" for="c{{ l.no }}">Change to product {{ l.no }}</label>
@@ -184,7 +182,7 @@
       {% endif %}
       {% if l.can_update_engine and l.issued_current %}
       <form method="post" action="/orders/{{ o.source_ref }}/engine/{{ l.no }}" class="sub small" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-        <span>Issued on engines {{ l.last_rev.engine_version }} and kept on it. Latest is {{ latest }}.</span>
+        <span>Engines {{ l.last_rev.engine_version }} · latest {{ latest }}</span>
         <button class="sm" data-confirm="Redraw this issued drawing on engines {{ latest }}?\nIt becomes a preview. Issuing it will make a new revision." data-yes="Yes, redraw">Redraw on {{ latest }}</button>
       </form>
       {% endif %}
@@ -197,24 +195,22 @@
     {% endif %}{% endfor %}
     {% if drawn and can_issue and needs_issue %}
     <form method="post" action="/orders/{{ o.source_ref }}/issue" class="card" id="issue" style="border-color:#0E6B5C" data-confirm="Issue these drawings?\n{{ plan|join('\n') }}\n\nAn issued drawing is never changed. A later change makes a new revision." data-yes="Yes, issue">
-      <div class="label">Issue</div>
+      <div style="display:flex;align-items:center;gap:6px"><span class="label">Issue</span>{{ help("Issue gives each drawing its number and revision. An issued revision is never changed. After issue, send them to the client.", "About issuing") }}</div>
       <div class="small">{% for x in plan %}{{ x }}<br>{% endfor %}</div>
       {% if not o.client.folder_no %}<label for="fno" style="font-weight:600;font-size:13px">Folder number for {{ o.client.name }}</label>
-      <input type="text" id="fno" name="folder_no" required inputmode="numeric" pattern="[0-9]+" placeholder="for example 06">
-      <div class="sub small">This is the client's folder number on the design server. It is asked once per client and becomes part of every drawing number.</div>{% endif %}
-      <button class="primary">{{ 'Issue the ready drawings' if not_ready else 'Issue drawings' }}</button>
-      {% if not_ready %}<div class="sub small">Not included, because {{ 'it is' if not_ready|length == 1 else 'they are' }} not ready: product {{ not_ready|join(', ') }}.</div>{% endif %}
-      <div class="sub small">Issue gives each drawing its number and revision. An issued revision is never changed. After issue, the next step is to send them to the client.</div>
+      <input type="text" id="fno" name="folder_no" required inputmode="numeric" pattern="[0-9]+" placeholder="e.g. 06">{% endif %}
+      <button class="primary" aria-label="{{ 'Issue the ready drawings' if not_ready else 'Issue drawings' }}">Issue</button>
+      {% if not_ready %}<div class="sub small">Not ready: Product {{ not_ready|join(', ') }}</div>{% endif %}
     </form>
     {% endif %}
     {% if not drawn %}
     <div class="card" style="border-style:dashed;align-items:center;text-align:center;padding:28px 18px">
       <div style="font-weight:600">No drawings yet</div>
-      <div class="sub">{% if open_total %}{{ open_total }} question{{ '' if open_total == 1 else 's' }} left to answer.{% else %}Press Draw previews.{% endif %}</div>
+      {% if open_total %}<div class="sub">{{ open_total }} to answer</div>{% endif %}
     </div>
     {% endif %}
     {% include "_sets.html" %}
-    <div class="sub small">Engines: {{ engine_version }}, approved. Nothing here reaches the client.</div>
+    <div class="sub small">Engines {{ engine_version }}</div>
   </div>
 </div>
 {% endblock %}
