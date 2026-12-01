@@ -11,6 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 from desk.app import app
 from desk import db, engines, issuing
+import datetime as _dt
+MON = _dt.date.today().strftime("%b-%Y")   # drawing numbers take the month of the issue date: Encore-<Mon>-<YYYY>-...
 
 A = "/orders/Q-2026-10-444"
 
@@ -71,7 +73,7 @@ def test_issue_screen(monkeypatch):
     # only the drawings picked; none picked issues nothing
     assert c.post(A + "/issue", data={"folder_no": "6", "nos": "none", "back": "issue"}).status_code == 400
     r = c.post(A + "/issue", data={"folder_no": "6", "nos": "1,3", "back": "issue"}, follow_redirects=False)
-    assert r.headers["location"] == A + "/issue" and _issued() == [("Encore-Nov-2026-06-01", "A"), ("Encore-Nov-2026-06-02", "A")]
+    assert r.headers["location"] == A + "/issue" and _issued() == [(f"Encore-{MON}-06-01", "A"), (f"Encore-{MON}-06-02", "A")]
     v = c.get(A + "/issue").text
     assert "Ready to issue (1)" in v and "Issued drawings (2)" in v
     r = c.get(A + "/combined.pdf")
@@ -112,7 +114,7 @@ def test_issue_screen(monkeypatch):
     # the client's answers, per drawing
     with db.Session() as s:
         revs = {r.number: r for r in s.query(db.Revision)}
-    r1, r2 = revs["Encore-Nov-2026-06-01"], revs["Encore-Nov-2026-06-02"]
+    r1, r2 = revs[f"Encore-{MON}-06-01"], revs[f"Encore-{MON}-06-02"]
     assert "Enter who answered" in c.post("%s/answer-from-client/%d" % (A, r1.id), data={"outcome": "approved", "name": ""}).text
     c.post("%s/answer-from-client/%d" % (A, r2.id), data={"outcome": "changes", "name": "Mr Singh", "how": "phone", "note": "Make it 1500 long"})
     c.post("%s/answer-from-client/%d" % (A, r1.id), data={"outcome": "approved", "name": "Mr Singh", "designation": "Admin head", "how": "email", "on": "2026-11-27"},
