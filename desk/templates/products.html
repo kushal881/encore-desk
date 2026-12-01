@@ -3,6 +3,8 @@
 {% block crumb %}{% endblock %}
 {% block body %}
 {% include "_ordernav.html" %}
+{% import "_qbeside.html" as qb %}
+{{ qb.style() }}
 {# Products tab (issue #84): every product in one list, 100+ at a time. #}
 <style>
 .ptools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 24px 0}
@@ -16,6 +18,9 @@
 .pgrp>summary{list-style:none;cursor:pointer;display:flex;gap:8px;align-items:center;padding:8px 12px;background:#F7F6F2;border-top:1px solid #E3E1DA;font-weight:600;font-size:13px}
 .pgrp>summary::before{content:"\25B8";display:inline-block;width:12px}.pgrp[open]>summary::before{content:"\25BE"}
 .pbulk{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 24px 16px;padding:10px 14px;background:#F3FAF8;border:1px solid #BFE0D6;border-top:0;border-radius:0 0 12px 12px}
+.pqs{padding:10px 12px 14px 52px;border-top:1px dashed #E3E1DA;background:#FFFBF4}
+.pqs .qbline{max-width:340px}
+@media (max-width:820px){.pqs{padding-left:12px}}
 @media (max-width:820px){.prow{grid-template-columns:28px 40px minmax(0,1fr) 120px}.prow .hide-s{display:none}}
 </style>
 <div class="ptools">
@@ -31,7 +36,7 @@
     <details class="pgrp" open>
       <summary><span>{{ area }} · {{ rs|length }} product{{ 's' if rs|length != 1 }}</span><span class="sub small" style="font-weight:400">{{ ready }} ready</span></summary>
       {% for r in rs %}
-      <div class="prow" role="row" data-key="{{ r.key }}" data-bridge="{{ 1 if r.bridge else 0 }}" data-text="{{ (r.no ~ ' ' ~ r.name ~ ' ' ~ r.areas)|lower }}">
+      <div class="prow" role="row"{% if r.key != 'nodrawing' %} id="product-{{ r.no }}"{% endif %} data-key="{{ r.key }}" data-bridge="{{ 1 if r.bridge else 0 }}" data-text="{{ (r.no ~ ' ' ~ r.name ~ ' ' ~ r.areas)|lower }}">
         <span>{% if r.pick %}<input type="checkbox" class="pick" value="{{ r.no }}" data-ready="{{ 1 if r.issuable else 0 }}" aria-label="Tick Product {{ r.no }}" style="width:18px;min-height:18px">{% endif %}</span>
         <b>{{ r.no if r.no else '' }}</b>
         <span style="min-width:0"><a href="{{ r.url }}">{{ ('Product %d · '|format(r.no)) if r.no and r.key != 'nodrawing' else '' }}{{ r.name }}</a></span>
@@ -40,6 +45,22 @@
         <span class="hide-s sub small">{{ r.by }}</span>
         <span><span class="tag {{ r.cls }}">{{ r.text }}</span>{% if r.bridge %} <span class="tag bad">BRIDGE</span>{% endif %}</span>
       </div>
+      {% set l = lines.get(r.no) if r.key != 'nodrawing' else none %}
+      {% set open = (l.questions|selectattr('answer', 'equalto', '')|list) if l and not l.remake and r.key != 'cancelled' else [] %}
+      {% if open %}{# issue #130: the questions beside this product's line and picture #}
+      <div class="pqs qbeside" id="pq{{ r.no }}" data-for="{{ r.no }}" aria-label="Questions about Product {{ r.no }}">
+        <div class="qbline">
+          <div style="font-weight:600">Product {{ r.no }} · {{ l.name.split('(')[0] }}</div>
+          <div class="ltext">{{ l.name }}</div>
+          <div class="sub small">{{ l.size_text }} · qty {{ '%g' % l.qty }}</div>
+          {{ qb.pic(o, l, 180) }}
+        </div>
+        <div class="qbq">
+          <div class="small"><span class="tag ask">{{ open|length }} question{{ '' if open|length == 1 else 's' }}</span> <a href="/orders/{{ o.source_ref }}/specify/{{ l.no }}">Open in Fill in product details</a></div>
+          {{ qb.forms(o, l, open, 'products', True) }}
+        </div>
+      </div>
+      {% endif %}
       {% endfor %}
     </details>
     {% endfor %}
@@ -54,10 +75,12 @@
     <button class="primary" id="pissue" disabled>Issue 0 to client</button>
   </div>
 </form>
+{# issue #130: the answer forms of the questions shown in the list above (outside the issue form; see _qbeside.html) #}
+{% for l in o.lines if not l.remake %}{{ qb.detached_forms(o, l.questions|selectattr('answer', 'equalto', '')|list, 'products') }}{% endfor %}
 <script>
 (function(){
 var rows=[].slice.call(document.querySelectorAll('.prow[data-key]')),q=document.getElementById('pq'),f='all',picks=[].slice.call(document.querySelectorAll('.pick'));
-function show(){var v=q.value.toLowerCase().trim(),n=0;rows.forEach(function(r){var k=r.getAttribute('data-key'),ok=(f==='all'||k===f||(f==='bridge'&&r.getAttribute('data-bridge')==='1'))&&(!v||r.getAttribute('data-text').indexOf(v)>=0);r.style.display=ok?'':'none';if(ok)n++;});
+function show(){var v=q.value.toLowerCase().trim(),n=0;rows.forEach(function(r){var k=r.getAttribute('data-key'),ok=(f==='all'||k===f||(f==='bridge'&&r.getAttribute('data-bridge')==='1'))&&(!v||r.getAttribute('data-text').indexOf(v)>=0);r.style.display=ok?'':'none';var x=r.nextElementSibling;if(x&&x.classList.contains('pqs'))x.style.display=ok?'':'none';if(ok)n++;});
   document.querySelectorAll('.pgrp').forEach(function(g){g.style.display=[].some.call(g.querySelectorAll('.prow'),function(r){return r.style.display!=='none'})?'':'none';});
   document.getElementById('pnone').style.display=n?'none':'block';}
 q.addEventListener('input',show);

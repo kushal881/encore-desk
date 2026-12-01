@@ -59,7 +59,7 @@ def test_specify_page():
 
     # answering on Specify comes back to Specify; then the summary appears and the product counts as done
     r = c.post("%s/answer/%d" % (A, _qid("size")), data={"value": "L1200 D450 H750", "back": "specify"}, follow_redirects=False)
-    assert r.headers["location"] == A + "/specify/2"
+    assert r.headers["location"] == A + "/specify/2#product-2"              # issue #130: back to the same product
     c.post("%s/answer/%d" % (A, _qid("shelves")), data={"value": "2", "back": "specify"})
     v = c.get(A + "/specify/2").text
     assert "Nothing is missing." in v and "Summary to build" in v and "<div>Shelves</div><div>2</div>" in v and "Draw the preview" in v

@@ -24,7 +24,7 @@ def test_project():
         qs = {q.key: q.id for q in s.query(db.Question)}
     for key, val in (("note", "Black bracket"), ("size", "L1200 D450 H750"), ("shelves", "1"), ("hinge", "Right")):
         r = c.post("%s/answer/%d" % (A, qs[key]), data={"value": val}, follow_redirects=False)
-        assert r.headers["location"] == A + "/work"
+        assert r.headers["location"] == A + "/work#q%d" % qs[key]               # issue #130: back to that question
     h = c.get(A).text
     assert "Product 1, 2, 3 ready to draw" in h and "Draw the previews" in h and 'action="/orders/Q-2026-10-444/draw"' in h
     c.post(A + "/draw")

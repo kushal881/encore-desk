@@ -22,6 +22,9 @@
 {% block body %}
 {% include "_ordernav.html" %}
 {% include "_guide.html" %}
+<style>.qhead{display:flex;gap:8px;align-items:center;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid #E3E1DA;font-size:13px}
+.qhead img{width:64px;height:48px;object-fit:contain;background:#fff;border:1px solid #E3E1DA;border-radius:4px;flex:none}
+.qhead .qnone{width:64px;height:48px;border:1px dashed #D6D3CA;border-radius:4px;flex:none;display:flex;align-items:center;justify-content:center;font-size:10px;color:#5B5F66;text-align:center}</style>
 <div class="cols">
   <div class="side">
     <div class="label">Products in this order ({{ o.source }})</div>
@@ -76,16 +79,20 @@
       {% elif e.kind == 'step' %}<div class="b step"><b>{{ e.text }}</b>{% if e.note %}<br>{{ e.note }}{% endif %}<br>{{ e.by }}</div>
       {% elif e.kind == 'question' %}{% set q = e.q %}{% set l = e.line %}
       {% if not l.remake or q.answer %}
-      <div class="b desk"{% if not q.answer and not ns.marked %} id="todo"{% set ns.marked = true %}{% endif %}{% if not q.answer %} style="border:2px solid #F2B441;background:#FFF8E8"{% endif %}>
-        <div><b>Product {{ l.no }}.</b> {{ q.text }}{% if not q.answer %} <span class="tag ask">needs your answer</span>{% endif %}</div>
+      {% if not q.answer and not ns.marked %}<span id="todo"></span>{% set ns.marked = true %}{% endif %}
+      <div class="b desk" id="q{{ q.id }}"{% if not q.answer %} style="border:2px solid #F2B441;background:#FFF8E8"{% endif %}>
+        {# issue #130: the product line and a small picture above each question #}
+        <div class="qhead">{% set p = l.pic if l.pic is defined else none %}{% if p %}<img src="{{ p.src }}" alt="{{ p.text }} of Product {{ l.no }}" loading="lazy">{% else %}<span class="qnone">No drawing yet</span>{% endif %}
+          <span><b>Product {{ l.no }}.</b> {{ l.name.split("(")[0] }}<br><span class="sub small">{{ l.size_text }} · qty {{ '%g' % l.qty }}</span></span></div>
+        <div>{{ q.text }}{% if not q.answer %} <span class="tag ask">needs your answer</span>{% endif %}</div>
         {% if not q.answer %}
         <form class="q" method="post" action="/orders/{{ o.source_ref }}/answer/{{ q.id }}">
-          {% for opt in q.options %}<button name="value" value="{{ opt }}">{{ opt }}</button>{% endfor %}
-        </form>
-        <form class="q" method="post" action="/orders/{{ o.source_ref }}/answer/{{ q.id }}">
-          <label class="sr" for="q{{ q.id }}">Your answer</label>
-          <input type="text" id="q{{ q.id }}" name="value" required placeholder="{{ 'Or type another answer' if q.options else 'Type your answer' }}">
-          <button class="primary">Answer</button>
+          <input type="hidden" name="back" value="work">
+          <button class="sr" name="via" value="typed" tabindex="-1" aria-hidden="true">Send the typed answer</button>
+          {% for opt in q.options or [] %}<button name="value" value="{{ opt }}">{{ opt }}</button>{% endfor %}
+          <label class="sr" for="qa{{ q.id }}">Your answer</label>
+          <input type="text" id="qa{{ q.id }}" name="typed" placeholder="{{ 'Or type another answer' if q.options else 'Type your answer' }}">
+          <button class="primary" name="via" value="typed">Answer</button>
         </form>
         {% endif %}
       </div>

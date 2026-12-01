@@ -1,10 +1,12 @@
 {% extends "base.html" %}
 {% from "_references.html" import refs_box %}
+{% import "_qbeside.html" as qb %}
 {% set help_page = 'specify' %}
 {% block title %}Fill in product details: Product {{ l.no }} · {{ o.source_ref }}{% endblock %}
 {% block crumb %}{% endblock %}
 {% block body %}
 {% include "_ordernav.html" %}
+{{ qb.style() }}
 <style>
 .plist{display:flex;flex-direction:column;gap:4px}
 .plist a{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:10px;text-decoration:none;color:#17191C;border:1px solid transparent}
@@ -35,11 +37,12 @@
     </div>
   </div>
   <div class="main" style="flex:999 1 420px;padding:18px;display:flex;flex-direction:column;gap:14px">
-    <div style="display:flex;gap:14px;flex-wrap:wrap">
-      {% if l.photo %}<img class="thumb" style="width:140px;height:140px" src="/photos/{{ l.photo }}?v={{ l.photo_v }}" alt="Photograph of {{ l.name.split('(')[0] }}, from Odoo">{% else %}<div class="nophoto" style="width:140px;height:140px">No photo</div>{% endif %}
-      <div style="flex:1 1 260px;display:flex;flex-direction:column;gap:6px">
+    {# Issue #130: the product's line and picture on one side, its questions on the other; narrow screen: questions under the picture #}
+    <section class="qbeside" id="product-{{ l.no }}" aria-label="Product {{ l.no }} and its questions">
+      <div class="qbline">
         <div style="font-size:18px;font-weight:600">Product {{ l.no }} · {{ l.name.split('(')[0] }}</div>
         <div class="label">From the quotation line</div>
+        <div class="ltext">{{ l.name }}</div>
         <div class="kv">
           <div>Quantity</div><div>{{ '%g' % l.qty }}</div>
           <div>Size</div><div>{{ l.size_text }}</div>
@@ -47,8 +50,18 @@
         </div>
         <div class="small">{% if template %}Engine template: <b>{{ template[5:-5] if template.startswith('item_') else template }}</b> <span class="tag ok">approved</span>{% else %}<span class="tag ask">No approved template for this product yet</span>{% endif %}</div>
         {% if frame_read %}<div class="small">Frame read as: <b>{{ frame_read }}</b></div>{% endif %}
+        {{ qb.pic(o, l, 260) }}
       </div>
-    </div>
+      <div class="card qbq" id="questions" style="border-color:#1D4ED8">
+        <div style="display:flex;justify-content:space-between;align-items:center"><div style="font-weight:600">Fill what's missing</div><span class="tag info">Desk rules</span></div>
+        {% set open = l.questions|selectattr('answer', 'equalto', '')|list %}
+        {% if open %}
+        <div class="sub small">The draft is built from Odoo with the standard rules. {{ open|length }} thing{{ '' if open|length == 1 else 's' }} missing.</div>
+        {{ qb.forms(o, l, open, 'specify') }}
+        {% else %}<div class="small">Nothing is missing.</div>{% endif %}
+        {% for q in l.questions if q.answer %}<div class="sub small">{{ q.text }} <b>{{ q.answer }}</b> · {{ q.answered_by }}</div>{% endfor %}
+      </div>
+    </section>
 
     <form class="card" id="areas" method="post" action="/orders/{{ o.source_ref }}/specify/{{ l.no }}/areas">
       <div style="font-weight:600">Area on drawing <span class="sub small">(optional)</span></div>
@@ -78,23 +91,6 @@
         {% endfor %}
       </ul>
       {% else %}<div class="small">No description on the quotation line.</div>{% endif %}
-    </div>
-
-    <div class="card" style="border-color:#1D4ED8">
-      <div style="display:flex;justify-content:space-between;align-items:center"><div style="font-weight:600">Fill what's missing</div><span class="tag info">Desk rules</span></div>
-      {% set open = l.questions|selectattr('answer', 'equalto', '')|list %}
-      {% if open %}
-      <div class="sub small">The draft is built from Odoo with the standard rules. {{ open|length }} thing{{ '' if open|length == 1 else 's' }} missing.</div>
-      {% for q in open %}
-      <form method="post" action="/orders/{{ o.source_ref }}/answer/{{ q.id }}" style="display:flex;flex-direction:column;gap:6px;border-top:1px solid #EEECE6;padding-top:8px">
-        <input type="hidden" name="back" value="specify">
-        <label for="q{{ q.id }}" style="font-weight:600">{{ q.text }}{% if q.since == 'update' %} <span class="tag info">New since the update</span>{% endif %}</label>
-        {% if q.options %}<div style="display:flex;flex-wrap:wrap;gap:6px">{% for op in q.options %}<button class="sm" name="value" value="{{ op }}">{{ op }}</button>{% endfor %}</div>{% endif %}
-        <div class="row" style="flex-wrap:nowrap"><input class="sm" id="q{{ q.id }}" name="typed" placeholder="Or type the answer"><button class="sm primary">Send</button></div>
-      </form>
-      {% endfor %}
-      {% else %}<div class="small">Nothing is missing.</div>{% endif %}
-      {% for q in l.questions if q.answer %}<div class="sub small">{{ q.text }} <b>{{ q.answer }}</b> · {{ q.answered_by }}</div>{% endfor %}
     </div>
 
     {% if cannot %}
