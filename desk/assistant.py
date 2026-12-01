@@ -47,6 +47,7 @@ How to answer:
 - kind "cannot": the request cannot be expressed with the product's values or the engine options in the rules (a new
   kind of part, a different product type, anything about the PDF itself). Say that it needs an engine change, which
   Kushal approves, and name what would be needed. Never invent a key the product file does not have.
+Never ask again what ALREADY ANSWERED lists (the product's answered questions and confirmed changes): use those answers.
 Markers: the user may refer to numbered markers ("at 1"). Each comes with the part it sits on and its note; use them
 to know which part is meant. A change for one client never changes the engine or the rules: it is this product only.
 Wording: products are "Product 1, 2...", never "Line 1". Sizes are in mm.
@@ -157,9 +158,14 @@ def ask(text, product, model, markers, engines_dir, history=(), images=()):
     if hv and set(hv) == {"hinge"}:                     # issue #94: a hinge side is the desk's own rule, never left to the AI's guess
         return dict(kind="change", said=hs, values=hv, problems=[], answer="")
     fam = product.get("family", "")
+    known_ = product.get("answered") or []
+    side = next((k["answer"] for k in known_ if k.get("key") == "hinge"), "")
     if re.search(r"\bhing", text, re.I) and not hv:
         if fam in chg.HINGE_FAMILIES and not re.search(r"\b(left|right)\b", text, re.I):
-            return dict(kind="cannot", said="", values={}, problems=[], answer="Which side should the shutter be hinged: left or right? For example: hinge left.")
+            if not side:
+                return dict(kind="cannot", said="", values={}, problems=[], answer="Which side should the shutter be hinged: left or right? For example: hinge left.")
+            if not configured():                     # issue #142: answered already - say it, never ask it again
+                return dict(kind="answer", said="", values={}, problems=[], answer=_known_side(known_))
         if fam not in chg.HINGE_FAMILIES and re.search(r"\b(left|right)\b", text, re.I):
             return dict(kind="cannot", said="", values={}, problems=[], answer="The approved engine hinges these shutters on the outer edges by rule; the side can't be chosen for this product.")
     if not configured():
@@ -175,12 +181,85 @@ def ask(text, product, model, markers, engines_dir, history=(), images=()):
         json.dumps(model, sort_keys=True, indent=1),
         "MARKERS ON THE DRAWING: %s" % ("; ".join(markers) or "none"),
         "EARLIER ON THIS PRODUCT: %s" % ("; ".join("asked %r -> %s" % (t, r) for t, r in history[-6:]) or "nothing"),
+        "ALREADY ANSWERED (use these answers; never ask them again): %s" % (known_text(known_) or "nothing"),
         "THE USER TYPED: %s" % text,
     ] + (["THE CLIENT'S REFERENCE PICTURES (sketches / photos) ARE ATTACHED ABOVE: read sizes or details from them only when "
           "they are clearly written; say what you read in 'said'."] if images else []))
     if images:                                                          # issue #72: the client's sketches, read when staff ticked it
         user = [{"type": "image", "source": {"type": "base64", "media_type": mt, "data": data}} for mt, data in images] + [{"type": "text", "text": user}]
-    return _finish(_call(INSTRUCTIONS + _rules(engines_dir), user), model)
+    return not_reasked(_finish(_call(INSTRUCTIONS + _rules(engines_dir), user), model), known_)
+
+
+# ---- issue #142: what is answered already is never asked again ---------------------------------------------------------------
+# The product's answered questions (Specify, from reading the quotation line) and its confirmed changes are given to the
+# assistant and to the bridge; a question the AI still asks on an answered point is answered from them, not shown.
+TOPICS = (("hinge", r"\bhing\w*\b[^?]*\b(side|left|right)\b|\b(which|what)\s+side\b[^?]*\bhing"),
+          ("shelves", r"\bhow many shelves\b|\bnumber of shelves\b|\bshelf count\b"),
+          ("handles", r"\bhandles?\b[^?]*\bwhich units\b|\bwhich units\b[^?]*\bhandles?\b"),
+          ("unit", r"\bsize of the side unit\b|\bside unit\b[^?]*\bsize\b"))
+CONFIRMED = ("hinge", "shelves")                    # the desk's own change keys that answer a point (changes.understand)
+
+
+def _norm(t):
+    return " ".join(re.findall(r"[a-z0-9]+", (t or "").lower()))
+
+
+def known(questions, confirmed=None):
+    """-> [dict(key, text, answer, how)]: the product's answered questions, then its confirmed changes of the same points (a
+    confirmed change is newer than the answer, so it wins). Empty or missing answers are not known."""
+    out = {}
+    for q in questions or []:
+        g = (lambda k: q.get(k)) if isinstance(q, dict) else (lambda k: getattr(q, k, None))
+        a = " ".join(str(g("answer") or "").split())
+        if a:
+            out[g("key") or _norm(g("text"))] = dict(key=g("key") or "", text=str(g("text") or ""), answer=a, how="answered on Specify")
+    for k in CONFIRMED:
+        v = (confirmed or {}).get(k)
+        if v not in (None, "", [], {}):
+            txt = out.get(k, {}).get("text") or {"hinge": "Which side is the shutter hinged?", "shelves": "How many shelves inside?"}[k]
+            out[k] = dict(key=k, text=txt, answer=str(v).capitalize(), how="confirmed change")
+    return list(out.values())
+
+
+def known_text(known_):
+    return "; ".join("%s -> %s (%s)" % (k["text"], k["answer"], k["how"]) for k in known_ or [])
+
+
+def _known_side(known_):
+    k = next(k for k in known_ if k.get("key") == "hinge")
+    return "The shutter is hinged on the %s (%s). To change it, type: hinge %s." % (
+        k["answer"].lower(), k["how"], "right" if k["answer"].lower().startswith("l") else "left")
+
+
+def answered_by(text, known_):
+    """The known answer to a question the AI asks, or None: the same point (TOPICS) or the same question."""
+    for k in known_ or []:
+        rx = dict(TOPICS).get(k.get("key"))
+        if (rx and re.search(rx, text or "", re.I)) or (_norm(text) and _norm(text) == _norm(k.get("text"))):
+            return k
+    return None
+
+
+def drop_answered(questions, known_):
+    """-> (questions still open, questions answered already [dict(question, answer, known)])."""
+    keep, done = [], []
+    for q in questions or []:
+        k = answered_by(q.get("text"), known_)
+        if k is None:
+            keep.append(q)
+        else:
+            done.append(dict(q, answer=k["answer"], known=k["how"]))
+    return keep, done
+
+
+def not_reasked(out, known_):
+    """An assistant reply that only asks again an answered point gets the answer instead."""
+    a = out.get("answer") or ""
+    if out.get("kind") != "change" and a.rstrip().endswith("?"):
+        k = answered_by(a, known_)
+        if k is not None:
+            out = dict(out, kind="answer", answer=_known_side(known_) if k.get("key") == "hinge" else "%s %s (%s)." % (k["text"], k["answer"], k["how"]))
+    return out
 
 
 def _finish(reply, model):
@@ -240,7 +319,8 @@ PLAN_TASK = """TASK: decide whether you can draw this now. List the open points 
 where possible (e.g. "Niche width?" options ["400", "450"]). List what you would assume for everything else ("I'll keep the plinth
 at 100"). For EVERY question also give "assume": what you will draw if the user doesn't answer it, as a short statement
 with sizes ("LED profile under the drawer, 20 from the front"; "Toughened clear glass 8 mm, 300 deep, on 4 studs").
-No questions when everything needed is known. summary: one line of what you will draw."""
+Never ask what ALREADY ANSWERED lists: use those answers. No questions when everything needed is known. summary: one line of
+what you will draw."""
 
 DRAW_TASK = """TASK: draw it. Start from the BASE BLOCKS (the engine's own parts; empty for a whole new product) and change only what is
 needed for the request: "remove" = names of base blocks to take out, "set" = base blocks with a new box, "add" = new blocks.
@@ -264,8 +344,10 @@ plain, e.g. asked "niche 450 wide", drew "no niche, the shelf is full width"."""
 
 
 def _bridge_user(product, request, markers, answers=(), assumptions=(), base=None, extra=""):
-    lines = ["PRODUCT: %s" % json.dumps(product, sort_keys=True), "REQUEST: %s" % request,
+    lines = ["PRODUCT: %s" % json.dumps({k: v for k, v in product.items() if k != "answered"}, sort_keys=True), "REQUEST: %s" % request,
              "MARKERS ON THE DRAWING: %s" % ("; ".join(markers) or "none")]
+    if product.get("answered"):                                       # issue #142: never asked again
+        lines.append("ALREADY ANSWERED (use these answers; never ask them again): %s" % known_text(product["answered"]))
     if answers:
         lines.append("ANSWERS: %s" % "; ".join("%s -> %s" % qa for qa in answers))
     if assumptions:
@@ -284,7 +366,8 @@ def bridge_plan(product, request, markers, engines_dir):
         raise RuntimeError(r.get("answer") or "The assistant could not be reached")
     qs = [dict(text=str(q.get("text", ""))[:300], options=[str(o)[:80] for o in (q.get("options") or [])][:6], assume=str(q.get("assume") or "")[:300])
           for q in r.get("questions") or [] if q.get("text")]
-    return dict(questions=qs[:8], assumptions=[str(a)[:300] for a in r.get("assumptions") or []][:10], summary=str(r.get("summary") or "")[:300])
+    qs, done = drop_answered(qs, product.get("answered"))             # issue #142: an answered point is not asked again
+    return dict(questions=qs[:8], answered=done, assumptions=[str(a)[:300] for a in r.get("assumptions") or []][:10], summary=str(r.get("summary") or "")[:300])
 
 
 def bridge_draw(product, request, markers, answers, assumptions, base, engines_dir, size="", correction=""):

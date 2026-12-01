@@ -13,7 +13,7 @@
     {% if j.said %}<div class="small sub">The AI will draw: {{ j.said }}</div>{% endif %}
     {% for q in j.questions %}
     <div style="border-top:1px solid #F1E2D0;padding-top:6px">
-      <div class="small"><b>{{ loop.index }}.</b> {{ q.text }}{% if q.answer %} <span class="tag ok">{{ q.answer }}</span>{% elif q.assumed %} <span class="tag dim">Assumed:</span> {{ q.assume or 'as the AI judged' }}{% endif %}</div>
+      <div class="small"><b>{{ loop.index }}.</b> {{ q.text }}{% if q.answer %} <span class="tag ok">{{ q.answer }}</span>{% if q.known %} <span class="sub">({{ q.known }})</span>{% endif %}{% elif q.assumed %} <span class="tag dim">Assumed:</span> {{ q.assume or 'as the AI judged' }}{% endif %}</div>
       {% if not q.answer and not q.assumed %}
       <form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/ai/{{ j.id }}/answer" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">
         <input type="hidden" name="k" value="{{ loop.index0 }}">
@@ -48,8 +48,8 @@
         </form>{% endif %}
         {% endfor %}
         {% if not hg.ask %}
-        <div class="small">The shutters' hinges are not on this bridge drawing's hardware list yet (it was made before the desk listed them), so the bill of material stops.</div>
-        {% if hg.may %}<form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/hinges"><button class="vbtn pri" style="min-height:28px">Add the hinges</button></form>{% endif %}
+        <div class="small">{% if hg.hinges is not defined or hg.hinges %}The shutters' hinges{% if hg.bought %} and the bought-in items (glass, LED, supports ...){% endif %} are not on this bridge drawing's hardware list yet (it was made before the desk listed them), so the bill of material stops.{% else %}The bought-in items (glass, LED, supports ...) are not on their parts' hardware lists yet (the drawing was made before the desk listed them), so the bill of material leaves them out.{% endif %}</div>
+        {% if hg.may %}<form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/hinges"><button class="vbtn pri" style="min-height:28px">{{ hg.label or 'Add the hinges' }}</button></form>{% endif %}
         {% endif %}
         {% if not hg.may %}<div class="small sub">{{ hg.why }}</div>{% endif %}
       </div>{% endif %}

@@ -36,8 +36,9 @@ def drawn_items(blocks, base=()):
             continue                                                   # a board part: on the cut list, not here
         d = sorted((round(b["box"][i + 3] - b["box"][i]) for i in range(3)), reverse=True)
         st = _stem(b["name"]) or b["name"]
-        g = groups.setdefault(st, dict(stem=st, n=0, dims=d))
+        g = groups.setdefault(st, dict(stem=st, n=0, dims=d, names=[]))
         g["n"] += 1
+        g["names"].append(b["name"])                                   # issue #142: each piece gets it on its own hardware list
     out = []
     for st, g in groups.items():
         L, W, T = g["dims"]
@@ -49,13 +50,28 @@ def drawn_items(blocks, base=()):
             label = "%s %d x %d x %d" % (st.capitalize(), L, W, T)
         out.append(dict(g, label=label))
     if any(re.search(r"led|light", g["stem"]) for g in out):
-        out.append(dict(stem="led driver", n=1, dims=[0, 0, 0], label="LED driver (to suit the LED profile)", needed_by="LED"))
+        out.append(dict(stem="led driver", n=1, dims=[0, 0, 0], label="LED driver (to suit the LED profile)", needed_by="LED", names=[]))
     return out
 
 
 def _listed(stem, words):
     w = _words(stem)
     return bool(w) and w <= words
+
+
+def _on_list(g, words, lines):
+    """The drawn item g is on the hardware list: by what it is (its name's words), or - for a part named only by a common word
+    such as "shelf" (issue #142: "Shelf 390 x 362 x 6 is drawn but not on the hardware list") - by a line that names it with
+    its drawn size."""
+    if _listed(g["stem"], words):
+        return True
+    raw = set(re.findall(r"[a-z]{3,}", g["stem"].lower()))
+    size = {d for d in g.get("dims") or [] if d}
+    for ln in lines:
+        low = (ln or "").lower()
+        if raw and raw <= set(re.findall(r"[a-z]{3,}", low)) and size and size <= {int(x) for x in re.findall(r"\d+", low)}:
+            return True
+    return False
 
 
 HINGE_RULE = "2 up to 900 high, 3 up to 1600, 4 up to 2000, 5 above"
@@ -244,11 +260,12 @@ def dims_for(blocks, sizes, base=()):
 def hardware_listed(blocks, spec, base=()):
     """The hardware list follows the drawing (Kushal 30-Nov-2026): the hinge count is the count for the shutters drawn, and
     every non-board part the AI drew or changed (glass shelf, supports, LED profile and its driver, lock ...) is on the list."""
-    hw = " ".join((h.get("desc") or "") for h in spec.get("hardware") or [])
+    lines = [(h.get("desc") or "") for h in spec.get("hardware") or []]
+    hw = " ".join(lines)
     why = [x for x in [hinge_reason(blocks, spec)] if x]
     words = _words(hw)
     for g in drawn_items(blocks, base):
-        if not _listed(g["stem"], words):
+        if not _on_list(g, words, lines):
             why.append("%s is drawn but not on the hardware list" % g["label"])
     return dict(title="Hardware list follows the drawing", ok=not why, note="; ".join(why))
 

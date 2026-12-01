@@ -43,8 +43,10 @@ def _line(ref, no):
 
 
 def _product(l):
+    """The product as the AI sees it, with what is answered already (issue #142: never asked again)."""
     return dict(product="Product %d" % l.no, name=l.name.split("(")[0].strip(), family=l.read["family"], qty=l.qty,
-                description=(l.description or "")[:1500], issued=("Rev %s" % l.last_rev.rev) if l.last_rev else "not issued")
+                description=(l.description or "")[:1500], issued=("Rev %s" % l.last_rev.rev) if l.last_rev else "not issued",
+                answered=assistant.known(l.questions, getattr(l, "confirmed", None)))
 
 
 def _markers(l):
@@ -223,9 +225,118 @@ def hinge_lines(plan):
         bridgecheck.HINGE_RULE) for c, ps in groups.items()]
 
 
+# ---- bought-in items on each part's hardware list (issue #142, the same way as the hinges of #135) ----------------------------
+# The engine's BOM of a bridge ("blocks") file lists the bought-in items only from the hardware lists in the file (engines #50).
+# Every non-board part the AI drew (glass shelf, LED profile, supports, lock ...) is listed on its own block with its drawn size,
+# 1 per piece; the LED driver on the first LED part; the supports of a glass shelf the AI did not draw (it assumed them) on the
+# glass shelf; drawn handles on the handle, a pair of drawer channels on each drawer front. Hinges stay as #135 writes them.
+SUPPORTS = re.compile(r"support|stud|pin|grip|clip|bracket|cleat", re.I)
+GLASS_SUPPORT = "Glass shelf support stud (glass grip)"
+SUPPORTS_PER_SHELF = 4                                                # as the AI assumes them ("on 4 studs"), stated as assumed
+
+
+def _ai_items(reply):
+    return [h for h in (reply or {}).get("hardware") or [] if str(h.get("item") or "").strip() and h.get("qty")]
+
+
+def _glassy(g, reply, request=""):
+    """A thin (12 mm or less) non-board shelf is glass when its name says so, or the AI or the request says glass."""
+    st = g["stem"]
+    if "shelf" not in st or SUPPORTS.search(st) or not g["dims"] or g["dims"][2] > 12:
+        return False
+    said = " ".join([str((reply or {}).get("said") or ""), request or ""] + [str(h.get("item")) for h in _ai_items(reply)])
+    return "glass" in st or bool(re.search(r"glass", said, re.I))
+
+
+def _whole(q):
+    try:
+        return max(1, int(round(float(q))))
+    except (TypeError, ValueError):
+        return 1
+
+
+def bought_in(blocks, base=(), reply=None, request=""):
+    """-> (items per block {name: [dict(item, qty[, unit])]}, sheet lines [text], assumed [text], AI items used [ids]).
+    Never guesses an item that is not drawn, except the supports a drawn glass shelf needs (listed as assumed, or as the AI
+    named them)."""
+    per, lines, assumed_, used = {}, [], [], set()
+    ai = _ai_items(reply)
+    groups = bridgecheck.drawn_items(blocks, base)
+    glass = []
+    for g in groups:
+        if g.get("needed_by") == "LED":
+            leds = [n for x in groups if re.search(r"led|light", x["stem"]) for n in x.get("names") or []]
+            if leds:
+                per.setdefault(leds[0], []).append(dict(item=g["label"], qty=1))
+                lines.append("%s x1" % g["label"])
+            continue
+        label = g["label"]
+        if _glassy(g, reply, request):
+            if "glass" not in g["stem"]:
+                L, W, T = g["dims"]
+                label = "Glass %s %d x %d, %d mm thick" % (g["stem"], L, W, T)
+            glass.append(g)
+        for n in g["names"]:
+            per.setdefault(n, []).append(dict(item=label, qty=1))
+        lines.append("%s x%d (as drawn)" % (label, g["n"]))
+        sw = bridgecheck._words(g["stem"]) or set(re.findall(r"[a-z]{3,}", g["stem"]))
+        for h in ai:                                                  # the AI's own line for it is not listed twice
+            if id(h) not in used and sw and sw <= set(re.findall(r"[a-z]{3,}", h["item"].lower())) and not (
+                    SUPPORTS.search(h["item"]) and not SUPPORTS.search(g["stem"])):
+                used.add(id(h))
+    if glass and not any(SUPPORTS.search(g["stem"]) for g in groups):  # the supports were not drawn: the AI assumed them
+        shelves = [n for g in glass for n in g["names"]]
+        named = next((h for h in ai if SUPPORTS.search(h["item"]) and id(h) not in used), None)
+        if named is not None:
+            used.add(id(named))
+            total, item = _whole(named["qty"]), named["item"].strip()
+            each = [total // len(shelves) + (1 if k < total % len(shelves) else 0) for k in range(len(shelves))]
+            note = "as the AI listed them"
+        else:
+            item, each, total = GLASS_SUPPORT, [SUPPORTS_PER_SHELF] * len(shelves), SUPPORTS_PER_SHELF * len(shelves)
+            note = "%d per glass shelf, ASSUMED" % SUPPORTS_PER_SHELF
+            assumed_.append("%s: %d per glass shelf (not drawn)" % (GLASS_SUPPORT, SUPPORTS_PER_SHELF))
+        for n, q in zip(shelves, each):
+            if q:
+                per.setdefault(n, []).append(dict(item=item, qty=q))
+        lines.append("%s x%d (%s)" % (item, total, note))
+    drawers = [b["name"] for b in blocks if re.search(r"(^|_)drawer_?front\d*$", b["name"], re.I)]
+    if drawers:
+        ch = next((h["item"] for h in ai if re.search(r"channel|runner|tandem", h["item"], re.I)), "Drawer channel (pair)")
+        ch = re.sub(r",?\s*\(?pairs?\)?\s*$", "", ch, flags=re.I).strip()
+        for n in drawers:
+            per.setdefault(n, []).append(dict(item=ch, qty=1, unit="pairs"))
+    handles = [b["name"] for b in blocks if re.search(r"handle|knob", b["name"], re.I)]
+    if handles:
+        hd = next((h["item"] for h in ai if re.search(r"handle|knob", h["item"], re.I)), "Handle")
+        for n in handles:
+            per.setdefault(n, []).append(dict(item=hd, qty=1))
+    return per, lines, assumed_, used
+
+
+def put_bought(blocks, per):
+    """The blocks with the bought-in items on their own hardware lists. The hinges (#135) stay; any other item listed on a block
+    before is replaced by the desk's count (nothing is left from an old count)."""
+    out = []
+    for b in blocks:
+        nb = dict(b)
+        hinges = [dict(h) for h in b.get("hardware") or [] if "hinge" in str(h.get("item", "")).lower()]
+        hw = hinges + [dict(h) for h in per.get(b["name"]) or []]
+        if hw or "hardware" in b:
+            nb["hardware"] = hw
+        out.append(nb)
+    return out
+
+
+def bought_missing(blocks):
+    """True when a bought-in part of the bridge drawing is not on its own hardware list (a drawing made before issue #142)."""
+    per = bought_in(blocks)[0]
+    return any(per.get(b["name"]) and not any("hinge" not in str(h.get("item", "")).lower() for h in b.get("hardware") or []) for b in blocks)
+
+
 # ---- the hardware list follows the bridge drawing (Kushal's staging test, 30-Nov-2026) ---------------------------------------
 COUNTED = re.compile(r"hinge|shutter|door|drawer|channel|runner|handle|knob|led|light|profile|glass|lock", re.I)
-def bridge_hardware(engine_hw, blocks, reply, base=(), plan=None):
+def bridge_hardware(engine_hw, blocks, reply, base=(), plan=None, request=""):
     """The hardware list of an AI bridge drawing, from the drawing itself: the engine's lines for things the bridge does not
     change are kept; hinges are counted from the shutters drawn (crank as the drawing shows it or as the user picked it,
     issue #135), drawer channels from the drawer fronts, handles from the handles drawn; every other item the AI listed
@@ -245,17 +356,12 @@ def bridge_hardware(engine_hw, blocks, reply, base=(), plan=None):
     if handles:
         hd = next((h["item"] for h in ai if re.search(r"handle|knob", h["item"], re.I)), "Handle")
         lines.append("%s x%d (as drawn)" % (hd, len(handles)))
-    listed = set()
-    for h in ai:
-        if re.search(r"hinge|channel|runner|tandem|handle|knob", h["item"], re.I):
+    _, drawn, _, used = bought_in(blocks, base, reply, request)       # issue #142: every non-board part drawn, with its drawn size,
+    for h in ai:                                                      # as on its own hardware list (the AI's line for it is not repeated)
+        if re.search(r"hinge|channel|runner|tandem|handle|knob", h["item"], re.I) or id(h) in used:
             continue                                                 # counted from the drawing above
         lines.append("%s x%g" % (h["item"], h["qty"]))
-    for ln in lines:
-        listed |= bridgecheck._words(ln)
-    for g in bridgecheck.drawn_items(blocks, base):                  # every non-board part drawn or changed, listed from its drawn size
-        if not bridgecheck._listed(g["stem"], listed):
-            lines.append("%s x%d (as drawn)" % (g["label"], g["n"]))
-            listed |= bridgecheck._words(g["stem"])
+    lines += drawn
     for ln in lines:
         out.append(dict(id="", desc=ln + " (bridge drawing, counted by the desk)", image=None))
     for k, h in enumerate(out, 1):
@@ -297,7 +403,30 @@ def current_job(line_id):
 
 
 def open_questions(j):
-    return [q for q in (j.questions or []) if not (q.get("answer") or "").strip() and not q.get("assumed")]
+    qs = j.get("questions") if isinstance(j, dict) else j.questions
+    return [q for q in (qs or []) if not (q.get("answer") or "").strip() and not q.get("assumed")]
+
+
+def fill_known(j, l):
+    """A request still waiting for answers (made before issue #142, or answered on Specify since): every open question the
+    product has answered already is answered from it, never asked again. -> the request as it is now."""
+    if j is None or j.status not in OPEN or not open_questions(j):
+        return j
+    kn = assistant.known(l.questions, getattr(l, "confirmed", None))
+    qs, changed = [], False
+    for q in j.questions or []:
+        k = None if (q.get("answer") or "").strip() or q.get("assumed") else assistant.answered_by(q.get("text"), kn)
+        if k is not None:
+            q, changed = dict(q, answer=k["answer"], known=k["how"]), True
+        qs.append(dict(q))
+    if not changed:
+        return j
+    with db.Session() as s:
+        jj = s.get(db.BridgeJob, j.id)
+        jj.questions = qs
+        jj.status = "ready" if not open_questions(jj) else "asking"
+        s.commit()
+    return _job(l, j.id)
 
 
 def assumed(j):
@@ -337,8 +466,9 @@ def start(ref: str, no: int, text: str = Form(""), user=User):
     with db.Session() as s:
         for j in s.scalars(select(db.BridgeJob).where(db.BridgeJob.line_id == l.id, db.BridgeJob.status.in_(OPEN))):
             j.status = "cancelled"                                    # one open request per product
-        j = db.BridgeJob(line_id=l.id, kind=kind, request=text[:4000], questions=[dict(q, answer="", assumed=False) for q in plan["questions"]],
-                         assumptions=plan["assumptions"], said=plan["summary"], status="asking" if plan["questions"] else "ready", by=user.name)
+        qs = [dict(q, assumed=False) for q in plan.get("answered") or []] + [dict(q, answer="", assumed=False) for q in plan["questions"]]
+        j = db.BridgeJob(line_id=l.id, kind=kind, request=text[:4000], questions=qs,
+                         assumptions=plan["assumptions"], said=plan["summary"], status="asking" if open_questions(dict(questions=qs)) else "ready", by=user.name)
         s.add(j); s.commit()
     return RedirectResponse(_view_url(ref, no) + "#bridgebox", status_code=303)
 
@@ -393,7 +523,7 @@ def draw(ref: str, no: int, jid: int, user=User):
     BRIDGE preview, waiting for the hand check. An engine request is filed."""
     o, l = _line(ref, no)
     _check_allowed(o, l, user)
-    j = _job(l, jid)
+    j = fill_known(_job(l, jid), l)
     if j.status == "asking" or open_questions(j):
         raise HTTPException(400, "Answer the open questions first, or press Go with your assumptions")
     if j.status != "ready":
@@ -416,6 +546,8 @@ def draw(ref: str, no: int, jid: int, user=User):
         chosen = _carried_cranks(l.drawing, blocks)
         plan = hinge_plan(blocks, hint, chosen)
         blocks = put_hinges(blocks, plan)
+        per, _, assumed_hw, _ = bought_in(blocks, base, reply, j.request)    # issue #142: bought-in items on each part's own list
+        blocks = put_bought(blocks, per)
         sp["model"] = dict(type="blocks", blocks=blocks)
         sizes = [x for x in reply["sizes"]] + [float(a) for _, a in answers if a.replace(".", "", 1).isdigit()]
         if has_block_dims(edir):                                      # engine #50 (v30): a dimension line for every size given
@@ -425,7 +557,7 @@ def draw(ref: str, no: int, jid: int, user=User):
         bb = bridgecheck._bbox(blocks)
         if kind == "new" or not sp["item"].get("product_code"):
             sp["item"]["product_code"] = "%d x %d x %d" % tuple(bb)
-        sp["hardware"] = bridge_hardware(sp.get("hardware") or [], blocks, reply, base, plan=plan)
+        sp["hardware"] = bridge_hardware(sp.get("hardware") or [], blocks, reply, base, plan=plan, request=j.request)
         key = "%d/line%d/aibridge/%d" % (o.id, no, jid)
         try:
             files = engines.draw(sp, key, edir)
@@ -450,7 +582,7 @@ def draw(ref: str, no: int, jid: int, user=User):
         rq = db.EngineRequest(order_ref=ref[:80], product=l.name.split("(")[0].strip(), asked_by=user.name,
                               text=("AI bridge drawing for Product %d: %s" % (no, j.request)
                                     + (". Answers: " + "; ".join("%s %s" % qa for qa in answers) if answers else "")
-                                    + (". Assumed: " + "; ".join(assumed(j)) if assumed(j) else "")
+                                    + (". Assumed: " + "; ".join(assumed(j) + assumed_hw) if assumed(j) + assumed_hw else "")
                                     + (". Bill of material not made: " + bom_why if bom_why else "")
                                     + ". Bridge drawing: /orders/%s/view/%d" % (ref, no))[:2000])
         s.add(rq); s.flush()
@@ -459,8 +591,8 @@ def draw(ref: str, no: int, jid: int, user=User):
         line.drawing = d
         n = int(bridge.info(d).get("upload") or 0) + 1 if d.engine_version == bridge.BRIDGE else 1
         sp["bridge"] = dict(upload=n, request=rq.id, by=user.name, at=db.now().isoformat(), checked_by="", checked_at="", files=["pdf", "dxf", "bom"],
-                            ai=jid, kind=kind, assumed=assumed(j), auto_ok=bridgecheck.passed(auto), said=reply["said"],
-                            bom_error=bom_why, sizes=sizes, crank_hint=hint, cranks=chosen)
+                            ai=jid, kind=kind, assumed=assumed(j) + assumed_hw, auto_ok=bridgecheck.passed(auto), said=reply["said"],
+                            bom_error=bom_why, sizes=sizes, crank_hint=hint, cranks=chosen, bought=True)
         if bom_n is not None:
             _bom_file(files, o, no, jid)
         d.engine_version, d.status, d.error, d.made_by, d.made_at, d.spec, d.files = bridge.BRIDGE, "preview", "", user.name, db.now(), sp, files
@@ -543,21 +675,30 @@ def cancel(ref: str, no: int, jid: int, user=User):
 
 # ---- hinges on a bridge drawing already made (issue #135) ---------------------------------------------------------------------
 
+def needs_bought(d):
+    """True when an AI bridge drawing made before issue #142 has a bought-in part that is not on its own hardware list."""
+    return not bridge.info(d).get("bought") and bought_missing((d.spec.get("model") or {}).get("blocks") or [])
+
+
 def hinge_box(o, l, sh, user):
-    """What the Bridge box shows about the hinges of the AI bridge drawing shown, or None when there is nothing to do: the
-    shutters whose crank the user must pick (recommended first), or one "Add the hinges" button for a drawing made before the
-    desk listed them. Never for an issued or client-approved drawing."""
+    """What the Bridge box shows about the hinges and bought-in items of the AI bridge drawing shown, or None when there is
+    nothing to do: the shutters whose crank the user must pick (recommended first), or one button ("Add the hinges", "Add the
+    bought-in items" or both) for a drawing made before the desk listed them (issues #135, #142). Never for an issued or
+    client-approved drawing."""
     d = l.drawing
     if sh.get("r") is not None or d is None or d.status != "preview" or not is_ai(d) or getattr(l, "issued_current", False):
         return None
     blocks = (d.spec.get("model") or {}).get("blocks") or []
-    if not hinges_missing(blocks) or bridge._locked(o, l):
+    need_h, need_b = hinges_missing(blocks), needs_bought(d)
+    if not (need_h or need_b) or bridge._locked(o, l):
         return None
     b = bridge.info(d)
     plan = hinge_plan(blocks, b.get("crank_hint", ""), b.get("cranks"))
     why = ("Accept or Undo the change first." if getattr(l, "ai_waiting", False) else
            "" if bridge._may_upload(user) else "A designer, coordinator or administrator adds the hinges.")
-    return dict(plan=plan, ask=[p for p in plan if not p["crank"]], cranks=list(CRANKS.items()), may=not why, why=why)
+    label = "Add the hinges and bought-in items" if need_h and need_b else "Add the hinges" if need_h else "Add the bought-in items"
+    return dict(plan=plan, ask=[p for p in plan if not p["crank"]] if need_h else [], cranks=list(CRANKS.items()), may=not why, why=why,
+                hinges=need_h, bought=need_b, label=label)
 
 
 def _fix_hardware(hw, plan):
@@ -571,15 +712,29 @@ def _fix_hardware(hw, plan):
     return out
 
 
-def _recheck(auto, blocks, sp, pdf, bom_n, bom_why):
+def _fix_bought(hw, lines):
+    """The sheet's hardware list with the bought-in lines of issue #142: the desk's old "(as drawn)" lines of the drawn parts
+    (not the handles) are replaced by the lines with the size and quantity, as on each part's own list."""
+    keep = [dict(h) for h in hw or [] if not re.search(r"\(as drawn\) \(bridge drawing, counted by the desk\)$|^LED driver", h.get("desc") or "")
+            or re.search(r"handle|knob", h.get("desc") or "", re.I)]
+    out = keep + [dict(id="", desc=ln + " (bridge drawing, counted by the desk)", image=None) for ln in lines]
+    for k, h in enumerate(out, 1):
+        h["id"] = "HW-%02d" % k
+    return out
+
+
+def _recheck(auto, blocks, sp, pdf, bom_n, bom_why, bought=False):
     """The automatic checks after the hinges changed: the bill of material, the hinge count of the hardware list and the sheet
-    are checked again; the sizes and parts did not change, so their checks stand."""
+    are checked again; the sizes and parts did not change, so their checks stand. bought: the bought-in items were listed
+    again (issue #142), so the whole hardware check runs again."""
     out, seen = [], set()
     for c in auto or []:
         t = c.get("title")
         seen.add(t)
         if t == "Bill of material matches the drawing":
             c = bridgecheck.bom_matches(blocks, bom_n, bom_why)
+        elif t == "Hardware list follows the drawing" and bought:
+            c = bridgecheck.hardware_listed(blocks, sp)
         elif t == "Hardware list follows the drawing":
             why = [w for w in (c.get("note") or "").split("; ") if w and not re.search(r"need \d+ hinges", w)]
             why = [x for x in [bridgecheck.hinge_reason(blocks, sp)] if x] + why
@@ -613,7 +768,8 @@ def add_hinges(ref: str, no: int, name: str = Form(""), crank: str = Form(""), u
     b = bridge.info(d)
     chosen = dict(b.get("cranks") or {})
     names = [x["name"] for x in bridgecheck.shutters(blocks)]
-    if not names:
+    need_b = needs_bought(d)                                          # issue #142: made before the bought-in items were listed
+    if not names and not need_b:
         raise HTTPException(400, "This bridge drawing has no shutter, so it needs no hinges")
     if name:
         if name not in names:
@@ -623,12 +779,21 @@ def add_hinges(ref: str, no: int, name: str = Form(""), crank: str = Form(""), u
         chosen[name] = crank
     plan = hinge_plan(blocks, b.get("crank_hint", ""), chosen)
     new = put_hinges(blocks, plan)
+    jid = int(b["ai"])
+    with db.Session() as s:
+        jj = s.get(db.BridgeJob, jid)
+        request = jj.request if jj else ""
+    assumed_hw, lines = [], []
+    if need_b:                                                        # the engine's own parts are not known any more: every
+        per, lines, assumed_hw, _ = bought_in(new, (), dict(said=b.get("said", "")), request)   # non-board part is listed
+        new = put_bought(new, per)
     if new == blocks:
         raise HTTPException(400, "The hinges are already on the hardware list")
     sp = copy.deepcopy(d.spec)
     sp["model"]["blocks"] = new
-    sp["hardware"] = _fix_hardware(sp.get("hardware"), plan)
-    jid = int(b["ai"])
+    sp["hardware"] = _fix_hardware(sp.get("hardware"), plan) if names else [dict(h) for h in sp.get("hardware") or []]
+    if need_b:
+        sp["hardware"] = _fix_bought(sp["hardware"], lines)
     edir, _ = engines.dir_for(l.engine_for)
     try:
         files = engines.draw(sp, "%d/line%d/aibridge/%d-hinges-%d" % (o.id, no, jid, int(datetime.datetime.now().timestamp() * 1000)), edir)
@@ -642,16 +807,18 @@ def add_hinges(ref: str, no: int, name: str = Form(""), crank: str = Form(""), u
         log.warning("AI bridge %s Product %d request %d (hinges): the bill of material could not be made: %s", ref, no, jid, e)
     with db.Session() as s:
         jj = s.get(db.BridgeJob, jid)
-        auto = _recheck(jj.auto if jj else [], new, sp, files["pdf"], bom_n, bom_why)
-        sp["bridge"] = dict(b, auto_ok=bridgecheck.passed(auto), bom_error=bom_why, cranks=chosen, checked_by="", checked_at="")
+        auto = _recheck(jj.auto if jj else [], new, sp, files["pdf"], bom_n, bom_why, bought=need_b)
+        sp["bridge"] = dict(b, auto_ok=bridgecheck.passed(auto), bom_error=bom_why, cranks=chosen, checked_by="", checked_at="", bought=True,
+                            assumed=list(b.get("assumed") or []) + [a for a in assumed_hw if a not in (b.get("assumed") or [])])
         if bom_n is not None:
             _bom_file(files, o, no, jid)
         dd = s.get(db.OrderLine, l.id).drawing
         dd.spec, dd.files, dd.made_by, dd.made_at = sp, files, user.name, db.now()
         if jj:
             jj.auto, jj.spec, jj.files = auto, sp, files
-        s.add(db.Message(order_id=o.id, who="desk", text="Product %d: hinges listed on the AI bridge drawing by %s: %s. %s" % (
-            no, user.name, "; ".join(hinge_lines(plan)),
+        s.add(db.Message(order_id=o.id, who="desk", text="Product %d: %s listed on the AI bridge drawing by %s: %s. %s" % (
+            no, "hinges and bought-in items" if names and need_b else "hinges" if names else "bought-in items", user.name,
+            "; ".join((hinge_lines(plan) if names else []) + lines),
             "Bill of material made." if bom_n is not None else "Bill of material not made: " + bom_why)))
         s.commit()
     return RedirectResponse(_view_url(ref, no) + "#bridgebox", status_code=303)
