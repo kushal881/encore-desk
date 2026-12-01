@@ -162,6 +162,10 @@ document.getElementById('askno').addEventListener('click',function(){d.close();p
 document.getElementById('askyes').addEventListener('click',function(){d.close();if(!pending)return;pending.dataset.ok='1';if(pending.requestSubmit){pending.requestSubmit(by||undefined);}else{pending.submit();}});
 document.addEventListener('submit',function(e){var b=e.submitter;if(b&&!e.defaultPrevented){setTimeout(function(){b.disabled=true;b.textContent='Working...';},0);}});})();
 </script>
+<script>/* issue #132: a "?" near the right edge opens its note to the left */
+document.addEventListener('toggle',function(e){var d=e.target;if(!d.classList||!d.classList.contains('qhelp')||!d.open)return;var p=d.querySelector('.qhelp-pop');if(!p||getComputedStyle(p).position==='fixed')return;
+p.style.left='';p.style.right='';if(p.getBoundingClientRect().right>document.documentElement.clientWidth-8){p.style.left='auto';p.style.right='0';}},true);
+</script>
 {% if tour_tags %}{{ tour_tags }}{% endif %}
 <script>/* issue #69: search boxes filter as you type and show everything again when cleared (the Search button stays for keyboard users) */
 (function(){var K='desk-live-search';document.querySelectorAll('input[data-live]').forEach(function(i){var t,last=i.value;
