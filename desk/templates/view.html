@@ -150,7 +150,7 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
       {% if mode == 'client' %}<a href="{{ src }}/pdf" target="_blank" rel="noopener">Open PDF</a> <a href="{{ src }}/pdf?download=1">PDF</a>{% if sh.r and sh.r.files.dxf or (not sh.r and l.drawing.files.dxf) %} <a href="{{ src }}/dxf">DXF</a>{% endif %}
       {% elif prod and prod.pdf %}<a href="{{ prod.pdf }}" target="_blank" rel="noopener">Open PDF</a>{% endif %}
     </div>
-    {% if references_for(o.id, l.no, role) %}<div style="padding:0 12px 12px">{{ refs_box(o, l.no, "/orders/%s/view/%d"|format(o.source_ref, l.no), True) }}</div>{% endif %}   {# issue #72 #}
+    {% if references_for(o.id, l.no, role) %}<div style="padding:0 12px 12px">{{ refs_box(o, l.no, "/orders/%s/view/%d"|format(o.source_ref, l.no), True, sketch=(mode == 'client' and not panel)) }}</div>{% endif %}   {# issue #72 #}
   </section>
 
   {# ---------------- right: the chat ---------------- #}
@@ -166,6 +166,7 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
     </div>
     {% endif %}
     {% include "_bridgebox.html" %}   {# issue #95 #}
+    {% include "_sketchbox.html" %}   {# issue #95 / #103 part 6 #}
     <div id="msgs" aria-live="polite">
       {% set recent = 3 %}
       {% set older = turns[:-recent] if turns|length > recent else [] %}

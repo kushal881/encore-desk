@@ -11,6 +11,7 @@ from . import finishcheck
 from . import db, spec, engines, finishes, auth, viewer, parts, assistant, specify, issuing, storage, portal, changes as chg
 import datetime, secrets, io, re
 from .reading import read_line, fmt
+from . import reading
 from .nodrawing import classify
 from .sources.sample import SampleSource
 from .sources.odoo import OdooSource, OdooError
@@ -534,6 +535,10 @@ def _why_not_ready(l):
             c["note"] for c in (_bridge_auto(l) or []) if not c["ok"]) or "see the Bridge box"
     if bridge.is_bridge(l) and not bridge.checked(l.drawing):
         return "the bridge drawing needs the hand check: %s" % bridge.CHECK
+    from . import sketch as _sketch                                     # issue #95 / #103: every sketch size ticked off first
+    why = _sketch.blocking(l)
+    if why:
+        return why
     gap = _finish_gap(l)
     if gap:
         keys = finishcheck.missing(l.drawing.spec)
@@ -1130,8 +1135,10 @@ def view(request: Request, ref: str, no: int, rev: int = 0, s: int = 1, mode: st
     cmp_ = next((tr for tr in turns if tr.id == compare and tr.files.get("pdf")), None)
     box = _changed_box(sh, cmp_) if cmp_ else None
     bx = _bridge_box(o, l, sh, turns, user)                            # issue #95: the Bridge box
+    from . import sketch as _sketch
+    sk = _sketch.box(l) if mode == "client" else None                  # #103 part 6: Read this sketch
     return T.TemplateResponse(request, "view.html", ctx(user, o=o, l=l, tab="p%d" % l.no, sh=sh, src=sh["src"], title=sh["title"], shown=sh["r"], key=skey, base_key=sh["key"],
-                              bx=bx, bridge_check=bridge.CHECK,
+                              bx=bx, bridge_check=bridge.CHECK, sk=sk,
                               panel=_panel_state(o, l, sh, mode), turns=turns, cmp=cmp_, box=box, ai_on=assistant.configured(),
                               rev_q=rev_q, mode=mode, prod=prod, img=img, big=big, sheet=sheet, pages=pages, url=url, step=step, steps=viewer.STEPS,
                               prev_no=drawn[i - 1] if i > 0 else None, next_no_=drawn[i + 1] if i + 1 < len(drawn) else None, count=len(drawn), pos=i + 1,
@@ -1806,7 +1813,13 @@ def specify_page(request: Request, ref: str, no: int, area_error: str = "", user
         cannot = l.drawing.error
     i = [x.no for x in o.lines].index(no)
     nxt = next((x.no for x in o.lines[i + 1:] + o.lines[:i] if specify.status(x) == "todo"), None)
-    return T.TemplateResponse(request, "specify.html", ctx(user, o=o, l=l, tab="specify", template=template, built=built, cannot=cannot,
+    fr = l.read.get("frame") or {}                                      # issue #122: what the Frame line was read as
+    frame_read = reading.frame_text(fr)
+    if fr.get("pipe") and fr.get("leg"):
+        frame_read += (" (the approved %s design; the whole frame, beams too, in the quotation's pipe)" if spec.whole_frame(engines.dir_for(l.engine_for)[0])
+                       else " (the approved %s design; legs in the quotation's pipe, beams 50 x 25 until the engine update for 40 x 40 beams is approved)") \
+                      % reading.LEG_NAMES[fr["leg"]]
+    return T.TemplateResponse(request, "specify.html", ctx(user, o=o, l=l, tab="specify", template=template, built=built, cannot=cannot, frame_read=frame_read,
                               summary=specify.summary(built) if built else [], statuses={x.no: specify.status(x) for x in o.lines},
                               done=sum(1 for x in o.lines if specify.status(x) == "done"), pos=i + 1, next_todo=nxt, area_error=area_error,
                               areas=[(a.area, int(a.qty)) for a in l.areas] or ([(l.read["area"], int(l.qty))] if l.read["area"] else [])))
@@ -2669,6 +2682,8 @@ def dict2rev(r, sp):
 
 from . import aibridge                                                # issue #95: AI bridge drawings
 app.include_router(aibridge.router)
+from . import sketch as _sketch_mod                                   # issue #95 / #103 part 6: Read this sketch
+app.include_router(_sketch_mod.router)
 
 
 from .layout import router as _layout                                # issues #102 / #103: the layout tool (step 1: the floor plan)

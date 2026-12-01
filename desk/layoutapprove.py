@@ -4,7 +4,7 @@ voids it, and both approve again. Sending to the client on the portal and produc
 Routes are kept here, apart from app.py; app.py includes this router at its end."""
 import hashlib, json, os
 from fastapi import APIRouter, Form, HTTPException
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from sqlalchemy import select
 from . import db, engines, layoutfurn as LF, layoutout, layoutrooms as LR, plan as planmod
 from .app import User, load
@@ -111,6 +111,26 @@ def download(ref: str, kind: str, user=User):
     path = _out(o, lay, kind)
     media = {"pdf": "application/pdf", "dxf": "image/vnd.dxf", "dwg": "image/vnd.dwg"}[kind]
     return FileResponse(path, media_type=media, filename=os.path.basename(path))
+
+
+@router.get("/orders/{ref}/layout/odoo.csv")
+def odoo_csv(ref: str, user=User):
+    """The furniture of the layout as lines for the Odoo quotation (#102 option A): sales adds them in Odoo; the desk then
+    sees them as quotation changes, as for any other line."""
+    import csv, io
+    if not _may(user):
+        raise HTTPException(403)
+    o = load(ref)
+    lay = current(o.id)
+    if lay is None or LR.reached(lay) < 4:
+        raise HTTPException(404, "The layout has no confirmed furniture yet")
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Product", "Size (L x D x H mm)", "Quantity", "Standard / custom", "Rooms"])
+    for x in layoutout.odoo_list(lay, LR.rooms(lay)):
+        w.writerow([x["item"], x["size"], x["qty"], x["std"], "; ".join(x["rooms"])])
+    name = "Layout-%s-Rev%s-for-Odoo.csv" % (o.source_ref.replace("/", "-"), lay.rev)
+    return Response("\ufeff" + buf.getvalue(), media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="%s"' % name})
 
 
 def needs(user):

@@ -16,6 +16,11 @@ TYPE_OPTIONS = (("Workstation", "workstation"), ("Storage", "storage"), ("Pedest
                 ("Centre table", "centre_table"), ("Side table", "side_table"), ("Conference table", "conference"),
                 ("Modular kitchen (straight wall)", "kitchen"))
 UNIT_DEFAULT = "L900 D400 H750"
+# the frame of a table (issue #122): read from the Frame / under structure / legs lines and the name, never guessed
+FRAME_KEYS = ("frame", "under structure", "understructure", "legs", "leg", "base", "metal frame", "ms frame")
+METAL = re.compile(r"\bm\.?s\b|metal|steel|powder[\s-]*coat|\bpipe\b|[cu][\s-]*leg|loop[\s-]*leg|tilted", re.I)
+LEGS = (("tilted", r"tilted"), ("loop", r"loop[\s-]*leg"), ("c", r"\bc[\s-]*legs?\b"))
+LEG_NAMES = {"c": "C leg", "loop": "loop leg", "tilted": "tilted leg"}
 
 
 def size_of(text):
@@ -30,6 +35,31 @@ def fmt(size):
 def kitchen_run(fields, run):
     """The run of modules a kitchen line gives ("base units: 600 sink, 800, 800, 800"), as written; "" when not given."""
     return next((v for k, v in fields.items() if re.fullmatch(r"%s(\s+(units?|run|cabinets?))?" % run, k)), "")
+
+
+def frame(name, fields):
+    """-> dict(text, metal, leg, pipe, coat) for the table's frame, or {} when the line says nothing about a frame (panel legs
+    as before). leg: "c" | "loop" | "tilted" | "" (a metal frame whose leg type is not one the engines know); pipe: (a, b) mm."""
+    text = "; ".join(fields[k] for k in FRAME_KEYS if fields.get(k))
+    coat = fields.get("powder coating") or fields.get("powder coat") or fields.get("frame colour") or fields.get("frame color") or ""
+    both = "%s %s" % (name or "", text)
+    if re.search(r"panel[\s-]*legs?", both, re.I) or not (METAL.search(both) or coat):
+        return {}
+    leg = next((k for k, rx in LEGS if re.search(rx, both, re.I)), "")
+    p = re.search(r"(\d{2,3})\s*(?:mm)?\s*[xX*×]\s*(\d{2,3})\s*(?:mm)?", text)
+    return dict(text=text or name, metal=True, leg=leg, pipe=tuple(sorted(int(v) for v in p.groups())) if p else None, coat=coat)
+
+
+def frame_text(fr):
+    """What the Specify page shows as read, e.g. "C leg, MS pipe 40 x 40, powder coated White 9010 Satin"."""
+    if not fr:
+        return ""
+    out = [LEG_NAMES.get(fr["leg"], "metal frame, leg type not known")]
+    if fr.get("pipe"):
+        out.append("MS pipe %d x %d" % tuple(fr["pipe"]))
+    if fr.get("coat"):
+        out.append("powder coated %s" % fr["coat"])
+    return ", ".join(out)
 
 
 def read_line(name, description):
@@ -74,4 +104,5 @@ def read_line(name, description):
             qs.append(dict(key="handles", text="Handles on which units?", options=["Base and wall", "Base only", "Wall only", "None"]))
     if family == "other":
         qs.append(dict(key="family", text="I could not tell the product type from the name. Which product is this?", options=[t for t, _ in TYPE_OPTIONS] + ["None of these"]))
-    return dict(family=family, size=size, fields=fields, area=loose[0] if loose else "", notes=[note] if note else [], questions=qs)
+    fr = frame(name, fields) if family == "desk" else {}
+    return dict(family=family, size=size, fields=fields, area=loose[0] if loose else "", notes=[note] if note else [], questions=qs, frame=fr)

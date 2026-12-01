@@ -1,0 +1,65 @@
+{# Read this sketch (issue #95 sketch to drawing, #103 part 6): read -> ask -> confirm -> draw -> compare, in the right-hand panel.
+   sk = dict(sr, ref, open, unclear, sized, left) #}
+{% if sk and mode == 'client' %}
+{% set sr = sk.sr %}
+<div id="sketchbox" style="margin:10px 12px 0;border:1px solid #9EC9BF;background:#F3FAF8;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;flex:0 0 auto;max-height:70%;overflow-y:auto">
+  <div style="display:flex;align-items:center;gap:8px"><b style="flex-grow:1">Sketch to drawing</b>
+    <span class="tag info">{{ {'asking':'2 Ask','confirm':'3 Confirm','confirmed':'4 Draw','drawn':'5 Compare','failed':'Could not draw'}[sr.status] }}</span></div>
+  {% if sk.ref %}<a href="/references/{{ sk.ref.id }}" target="_blank" rel="noopener" class="small">{{ sk.ref.name }}</a>{% endif %}
+  {% if sr.summary %}<div class="small sub">{{ sr.summary }}</div>{% endif %}
+  {% if sr.status in ('asking', 'confirm') %}
+    <div class="small"><b>What the AI read</b> (correct any line before confirming)</div>
+    {% for x in sr.lines %}
+    <details class="small" {{ 'open' if x.unclear }} style="border-top:1px solid #DCEFEA;padding-top:4px">
+      <summary style="cursor:pointer">{% if x.unclear %}<span class="tag bad">Could not read</span> {% elif x.fixed_by %}<span class="tag ok">corrected</span> {% endif %}{{ x.text }}</summary>
+      <form method="post" action="/orders/{{ o.source_ref }}/sketch/{{ l.no }}/job/{{ sr.id }}/line/{{ loop.index0 }}" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">
+        <label class="sr" for="skt{{ loop.index }}">Line</label><input id="skt{{ loop.index }}" name="text" value="{{ x.text }}" style="flex:1 1 160px;min-height:28px;font:inherit;padding:0 8px;border:1px solid #D6D3CA;border-radius:8px">
+        <label class="sr" for="skv{{ loop.index }}">Size in mm</label><input id="skv{{ loop.index }}" name="value" value="{{ '%g'|format(x.value) if x.value else '' }}" placeholder="mm" inputmode="numeric" style="width:80px;min-height:28px;font:inherit;padding:0 8px;border:1px solid #D6D3CA;border-radius:8px">
+        <button class="vbtn" style="min-height:28px">Save</button>
+      </form>
+    </details>
+    {% endfor %}
+    {% for q in sr.questions %}
+    <div style="border-top:1px solid #DCEFEA;padding-top:6px">
+      <div class="small"><b>?</b> {{ q.text }}{% if q.answer %} <span class="tag ok">{{ q.answer }}</span>{% endif %}</div>
+      {% if not q.answer %}
+      <form method="post" action="/orders/{{ o.source_ref }}/sketch/{{ l.no }}/job/{{ sr.id }}/answer" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">
+        <input type="hidden" name="k" value="{{ loop.index0 }}">
+        {% for opt in q.options %}<button class="vbtn" name="value" value="{{ opt }}" style="min-height:28px;padding:0 10px">{{ opt }}</button>{% endfor %}
+        <label class="sr" for="skq{{ loop.index }}">Your answer</label>
+        <input id="skq{{ loop.index }}" name="typed" placeholder="or type it" style="flex:1 1 120px;min-height:28px;font:inherit;padding:0 8px;border:1px solid #D6D3CA;border-radius:8px">
+        <button class="vbtn" style="min-height:28px">Answer</button>
+      </form>{% endif %}
+    </div>
+    {% endfor %}
+    {% if sr.assumptions %}<div class="small"><b>Assumed</b> (from Encore's standards, the sketch doesn't say)<ul style="margin:2px 0 0;padding-left:18px">{% for a in sr.assumptions %}<li>{{ a }}</li>{% endfor %}</ul></div>{% endif %}
+    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+      {% if sk.open or sk.unclear %}<span class="small sub" style="flex-grow:1">{{ sk.open|length }} question{{ 's' if sk.open|length != 1 }} open{% if sk.unclear %}, {{ sk.unclear|length }} line{{ 's' if sk.unclear|length != 1 }} not read{% endif %}: nothing is drawn before the list is confirmed.</span>
+      {% else %}<form method="post" action="/orders/{{ o.source_ref }}/sketch/{{ l.no }}/job/{{ sr.id }}/confirm"><button class="vbtn pri">The list is right</button></form>{% endif %}
+      <form method="post" action="/orders/{{ o.source_ref }}/sketch/{{ l.no }}/job/{{ sr.id }}/cancel"><button class="vbtn">Cancel</button></form>
+    </div>
+  {% elif sr.status == 'confirmed' %}
+    <div class="small"><b>Confirmed list</b><ul style="margin:2px 0 0;padding-left:18px">{% for x in sr.lines %}<li>{{ x.text }}</li>{% endfor %}</ul></div>
+    <div class="small sub">{{ 'The engine knows this product: the AI changes its product file and the engine draws it (Accept or Undo as usual).' if sr.engine else 'The engine cannot draw all of it: it becomes an AI bridge drawing (checked before issue).' }}</div>
+    <div style="display:flex;gap:6px"><form method="post" action="/orders/{{ o.source_ref }}/sketch/{{ l.no }}/job/{{ sr.id }}/draw"><button class="vbtn pri">Draw it</button></form>
+      <form method="post" action="/orders/{{ o.source_ref }}/sketch/{{ l.no }}/job/{{ sr.id }}/cancel"><button class="vbtn">Cancel</button></form></div>
+  {% elif sr.status == 'failed' %}
+    <div class="small" style="color:#B91C1C">{{ sr.error }}</div>
+  {% elif sr.status == 'drawn' %}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+      {% if sk.ref %}<img src="/references/{{ sk.ref.id }}/thumb" alt="The client's sketch" style="width:100%;aspect-ratio:1.3;object-fit:contain;background:#fff;border-radius:6px">{% endif %}
+      <img src="{{ src }}/sheet?page=0" alt="The drawing" style="width:100%;aspect-ratio:1.3;object-fit:contain;background:#fff;border-radius:6px">
+    </div>
+    <div class="small"><b>Every size from the sketch</b> ({{ 'the AI change waiting for Accept' if sr.route == 'engine' else 'the bridge drawing' }})</div>
+    {% for k in sk.sized %}{% set t = sr.ticks.get(k|string) %}
+    <div class="small" style="display:flex;gap:6px;align-items:center">
+      <span class="tag {{ 'ok' if t else 'bad' }}">{{ '✓' if t else 'Not found' }}</span>
+      <span style="flex-grow:1">{{ sr.lines[k].text }}{% if t and t != 'drawing' %} <span class="sub">(checked by {{ t }})</span>{% elif t %} <span class="sub">(on the drawing)</span>{% endif %}</span>
+      {% if not t %}<form method="post" action="/orders/{{ o.source_ref }}/sketch/{{ l.no }}/job/{{ sr.id }}/tick/{{ k }}"><button class="vbtn" style="min-height:26px">I checked it</button></form>{% endif %}
+    </div>
+    {% endfor %}
+    {% if sk.left %}<div class="small" style="color:#B91C1C">{{ sk.left|length }} size{{ 's' if sk.left|length != 1 }} from the sketch not on the drawing yet: it can't be issued until each one is ticked.</div>
+    {% else %}<div class="small" style="color:#0E6B5C">Every size from the sketch is on the drawing.</div>{% endif %}
+  {% endif %}
+</div>
+{% endif %}

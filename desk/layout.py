@@ -161,6 +161,7 @@ def page(request: Request, ref: str, room: int = 0, step: str = "", item: int = 
                                                            LR=LR, logs=logs, names=names, locked=bool(lay and lay.status in LR.LOCKED),
                                                            rooms=rooms, sel=sel, error=error[:300],
                                                            fv=fv, sitem=sitem, ap=LA.state(lay, rows) if step == "approval" else None,
+                                                           odoo=__import__("desk.layoutout", fromlist=["odoo_list"]).odoo_list(lay, rows) if step == "approval" and LR.reached(lay) >= 4 else [],
                                                            svg=planmod.svg(lay.plan, room, items=LF.svg_items(lay, rows, item, fv["clash"]) if fv else None,
                                                                            outlines=[F.room_box(p, r) for r in rows for p in rooms if p["id"] == r.room and LR.differs(r)])
                                                                if lay and (lay.plan or {}).get("walls") else "",
