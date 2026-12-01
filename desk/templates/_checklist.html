@@ -4,7 +4,7 @@
     <b>Order checklist</b>
     {% if cur %}<span class="tag {{ 'bad' if cur.state == 'blocked' else 'ask' }}">Step {{ cur.no }} of {{ checklist|length }} · {{ cur.action }}</span>
     {% else %}<span class="tag ok">All {{ checklist|length }} steps done</span>{% endif %}
-    <span class="sub small" style="margin-left:auto">Show all steps</span>
+    <span class="sub small" style="margin-left:auto">All steps</span>
   </summary>
   <ol style="list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px">
     {% for x in checklist %}

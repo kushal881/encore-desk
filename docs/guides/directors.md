@@ -29,7 +29,7 @@ Open **portal.encoreprimefurniture.com** each morning and read the dashboard top
 5. **Engines box:** the version in use. When a newer approved version exists, update it (section 4).
 6. **Red bars on projects:** a quotation changed in Odoo. Production after a change gets a stop alert by email; make sure someone acts on it.
 
-Once a week: **Projects** → filter by salesperson to see who has stuck work, and **Completed** to check finished projects were closed with **Mark project completed**.
+Once a week: **Projects** → filter by salesperson to see who has stuck work, and **Completed** to check finished projects were closed with **Complete**.
 
 ## 3. Approvals
 
