@@ -74,6 +74,9 @@ SET_ASIDE = ((r"deliver|dispatch", "delivery"), (r"install", "installation"), (r
 NUMS = {"no": 0, "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8}
 _N = r"(?<![\w.])(\d{1,2}|no|zero|one|two|three|four|five|six|seven|eight)"        # a count on the same line, never a size (H750)
 DRAWERS_N = re.compile(_N + r"[ \t]*(?:nos?\.?[ \t]*)?(?:equal[ \t]+|deep[ \t]+|shallow[ \t]+)?drawers?\b", re.I)
+SHUTTERS_N = re.compile(_N + r"[ \t]*(?:nos?\.?[ \t]*)?(?:equal[ \t]+)?(?:shutters?|doors?)\b", re.I)
+# drawers above / below the shutters in one bay: storage_combo puts bays side by side only (issue #144)
+STACKED = re.compile(r"(drawers?|shutters?|doors?)\s+(over|above|below|under|beneath|on\s+top\s+of)\b", re.I)
 SHELVES_N = re.compile(_N + r"[ \t]*(?:nos?\.?[ \t]*)?(?:adjustable[ \t]+|fixed[ \t]+)?shel(?:f|ves)\b", re.I)
 # words that make a line part of the product, so it is never taken as the area
 PRODUCT_WORDS = re.compile(r"\b(drawers?|shel(?:f|ves)|shutters?|doors?|hinges?|handles?|locks?|legs?|frame|top|glass|colou?r|finish|laminate|"
@@ -95,7 +98,8 @@ def set_aside_reason(text):
 
 def storage_parts(name, description, fields=None):
     """What a storage is made of, from its name and every line of its description:
-    dict(drawers: n | None (drawers, count not given) | 0 (no drawers), shutters: bool, open: bool, shelves: n | None)."""
+    dict(drawers: n | None (drawers, count not given) | 0 (no drawers), shutters: bool, open: bool, shelves: n | None,
+    shutter_n: n | None (count not given), first: "drawers" | "shutters" (named first), stacked: bool (one above the other))."""
     fields = fields or {}
     text = "%s\n%s" % (name or "", description or "")
     dn = [_num(m.group(1)) for m in DRAWERS_N.finditer(text)]
@@ -110,7 +114,13 @@ def storage_parts(name, description, fields=None):
     drawers = (dn[0] if dn else None) if has_dr else 0
     if re.search(r"drawers?\s+only|all\s+drawers?|only\s+drawers?", text, re.I) and drawers == 0:
         drawers = None
-    return dict(drawers=drawers, shutters=bool(SHUTTERS.search(text)), open=bool(OPEN.search(text)), shelves=shelves)
+    shn = [_num(m.group(1)) for m in SHUTTERS_N.finditer(text)]
+    d_at, s_at = re.search(r"drawer", text, re.I), re.search(r"shutter|\bdoors?\b", text, re.I)
+    first = "shutters" if s_at and (not d_at or s_at.start() < d_at.start()) else "drawers"
+    # issue #144: a hinge in the hardware list alone does not add shutters to a storage whose fronts are named as drawers
+    shutters = bool(re.search(r"shutter|\bdoors?\b", text, re.I)) or (bool(SHUTTERS.search(text)) and drawers == 0)
+    return dict(drawers=drawers, shutters=shutters, open=bool(OPEN.search(text)), shelves=shelves,
+                shutter_n=shn[0] if shn else None, first=first, stacked=bool(STACKED.search(text)))
 
 
 def all_drawers(parts):
@@ -123,12 +133,32 @@ def line_key(text):
     return "line:" + hashlib.sha1(" ".join(text.lower().split()).encode()).hexdigest()[:10]
 
 
+HW_ITEMS = (("channels", r"channel|slide|runner"), ("hinges", r"hinge"), ("handles", r"handle"), ("lock", r"\block"),
+            ("buffers", r"buffer"))
+
+
+def hardware_items(v):
+    """"Telescopic channel Normal, Hinges (Soft close), Handle (Aluminium), Lock" -> [("channels", "telescopic, normal"),
+    ("hinges", "soft close"), ("handles", "aluminium"), ("lock", "")]: each item keeps its own words (issue #144)."""
+    out = []
+    for item in re.split(r"[,;\n]|\s+and\s+|\s+&\s+", v or ""):
+        item = item.strip(" .")
+        w = next(((w, rx) for w, rx in HW_ITEMS if re.search(rx, item, re.I)), None)
+        if not w:
+            continue
+        rest = re.sub(r"\b(%s)\w*" % w[1], " ", item, flags=re.I)
+        rest = ", ".join(x.lower() for x in re.split(r"[()\s]*\s[()\s]*|[()]", rest.strip(" ()")) if x.strip(" ()"))
+        rest = re.sub(r"\bsoft, (clos\w*)", r"soft \1", rest)
+        out.append((w[0], rest))
+    return out
+
+
 def _hardware_said(v, name, description):
+    items = hardware_items(v)
+    words = ["%s (%s)" % (w, a) if a else w for w, a in items]
+    out = "hardware" + (": %s" % "; ".join(words) if words else "") + ". The approved hardware list of this product is drawn"
     from .spec import soft_close_channels
-    words = [w for w, rx in (("handles", r"handle"), ("lock", r"\block"), ("hinges", r"hinge"), ("channels", r"channel|slide|runner"),
-                             ("buffers", r"buffer")) if re.search(rx, v, re.I)]
-    out = "hardware" + (" (%s)" % ", ".join(words) if words else "") + ": the approved hardware list of this product is drawn"
-    if soft_close_channels(name, description):
+    if soft_close_channels(name, description) and not any(w == "channels" for w, _ in items):
         out += "; soft-close channels"
     return out
 
@@ -281,8 +311,11 @@ def read_line(name, description):
         if all_drawers(sp):
             if not sp["drawers"]:
                 qs.append(dict(key="drawers", text="This storage is all drawers. How many drawers?", options=["2", "3", "4"]))
-        elif sp["shelves"] is None:
-            qs.append(dict(key="shelves", text="How many shelves inside?", options=["0", "1", "2"]))
+        else:
+            if sp["drawers"] is None and sp["shutters"]:                 # issue #144: drawers and shutters, drawer count not given
+                qs.append(dict(key="drawers", text="This storage has drawers and shutters. How many drawers?", options=["1", "2", "3", "4"]))
+            if sp["shelves"] is None:
+                qs.append(dict(key="shelves", text="How many shelves inside?", options=["0", "1", "2"]))
     if family == "pedestal" and "shutter" in low and not _hinge_side(fields, description):
         qs.append(dict(key="hinge", text="Which side is the shutter hinged?", options=["Left", "Right"]))
     if family == "manager_table" and not size_of(fields.get("side unit", "")):
