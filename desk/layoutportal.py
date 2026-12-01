@@ -42,7 +42,7 @@ def send(request: Request, ref: str, user=User):
         raise HTTPException(400, "The designer and Kushal approve the layout before it is sent")
     to = recipients(o.id)
     if not to:
-        raise HTTPException(400, "No one is on this order's portal list yet: add the client's email on the Issue and approval tab first")
+        raise HTTPException(400, "No one is on this order's portal list yet: add the client's email on the Issue drawings tab first")
     path = LA._out(o, lay, "pdf")
     keep = os.path.join(os.path.dirname(path), "sent-Layout-Rev%s.pdf" % lay.rev)
     shutil.copy(path, keep)

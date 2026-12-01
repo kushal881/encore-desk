@@ -41,7 +41,7 @@ def test_drawings_menu_twelve_products():
         s.query(db.OrderLine).filter_by(order_id=o.id, no=12).one().drawing.status = "failed"
         s.commit()
     n = nav(c.get(A).text)
-    assert "Products · 12" in n and not re.search(r">Drawing \d+<", n) and "Product 12" not in n
+    assert ">Products and drawings</a>" in n and not re.search(r">Drawing \d+<", n) and "Product 12" not in n
     p = c.get(A + "/products").text
     assert "Product 1 · " in p and "Product 12 · Pedestal 12" in p and "Could not draw" in p
     v = c.get(A + "/view/2").text
@@ -119,7 +119,7 @@ def test_old_order_unchanged():
                 s.delete(l.drawing)
         s.commit()
     n = nav(c.get("/orders/SAMPLE-REPEAT-1").text)
-    assert "drawmenu" not in n and "Overview" in n and "Issue and approval" in n and "Products · " in n
+    assert "drawmenu" not in n and "Order summary" in n and "Issue drawings" in n and "Products and drawings" in n
 
 
 if __name__ == "__main__":

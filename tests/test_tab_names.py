@@ -1,0 +1,88 @@
+"""Order page tab names (issue #126): wording only, same addresses. Checked on an old order, with an AI change still
+waiting, on an approved order, and with empty counts."""
+import os, sys, tempfile
+os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(tempfile.mkdtemp(), "t.sqlite3")
+os.environ["FILES_DIR"] = tempfile.mkdtemp()
+os.environ["DESK_DEV_LOGIN"] = "1"
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import pytest
+from fastapi.testclient import TestClient
+from desk.app import app, GUIDE_STEPS
+from desk import db
+
+REF = "Q-2026-10-444"
+A = "/orders/" + REF
+c = TestClient(app)
+c.post("/login/dev/1")
+
+NEW = [("", "Order summary"), ("/products", "Products and drawings"), ("/specify", "Fill in product details"),
+       ("/work", "Client conversation"), ("/issue", "Issue drawings"), ("/changes", "Odoo quotation changes")]
+OLD = [">Overview<", "Products · ", ">Specify<", "Questions and changes", "Issue and approval", ">Quotation changes"]
+
+
+def nav(html):
+    return html.split('aria-label="This order"', 1)[1].split("</nav>", 1)[0]
+
+
+def check_tabs(ref=REF):
+    n = nav(c.get("/orders/" + ref).text)
+    for path, name in NEW:
+        assert 'href="/orders/%s%s"' % (ref, path) in n and name in n, name   # same address, new name
+    for old in OLD:
+        assert old not in n, old
+    return n
+
+
+def _order(s):
+    return s.query(db.Order).filter_by(source_ref=REF).one()
+
+
+def test_old_order_and_empty_counts():
+    """An order made by an earlier desk, nothing drawn, no counts: new names, no count badges, no leftover old words."""
+    c.get(A)
+    n = check_tabs()
+    assert 'class="count"' not in n
+    assert GUIDE_STEPS[0] == "Client conversation" and "Questions" not in GUIDE_STEPS
+    assert "Client conversation" in c.get(A).text                                 # the progress bar on the summary page
+
+
+def test_page_titles():
+    for path, name in NEW[1:]:
+        if path == "/specify":
+            continue
+        assert "<title>%s · %s" % (name, REF) in c.get(A + path).text, name
+    v = c.get(A + "/specify/1").text
+    assert "<title>Fill in product details: Product 1 · %s" % REF in v and "Step 2 of 8 · Fill in product details" in v
+    assert '<h1 style="margin:0;font-size:22px">Odoo quotation changes</h1>' in c.get(A + "/changes").text
+
+
+def test_ai_change_waiting_keeps_names():
+    """A change proposed by the AI, Accept / Undo not pressed: the tabs read the same."""
+    with db.Session() as s:
+        l = s.query(db.OrderLine).filter_by(order_id=_order(s).id).order_by(db.OrderLine.no).first()
+        s.add(db.AiTurn(line_id=l.id, typed="two shelves", kind="change", said="Two shelves", values={"model.shelves": 2}, status="trial"))
+        s.commit()
+    check_tabs()
+
+
+def test_count_badges_kept():
+    """The client-request and quotation-change counts still show next to the new names."""
+    import desk.app as appmod
+    o = appmod.load(REF)
+    o.client_open, o.quote_open = 2, 3
+    h = appmod.T.get_template("_ordernav.html").render(o=o, tab="work", has_layout=lambda o: False)
+    assert 'Client conversation <span class="count" title="The client asked for changes">2</span>' in h
+    assert 'Odoo quotation changes <span class="count">3</span>' in h and "Open Odoo quotation changes" in h
+
+
+def test_approved_order_keeps_names():
+    """An approved, released order: same tab names, nothing else changes."""
+    with db.Session() as s:
+        o = _order(s)
+        s.add(db.Step(order_id=o.id, kind="approved", note="test", by="test"))
+        s.add(db.Step(order_id=o.id, kind="released", note="test", by="test")); s.commit()
+    check_tabs()
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

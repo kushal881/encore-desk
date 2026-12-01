@@ -20,7 +20,7 @@ def test_flow():
     assert c.get("/drawings/1/pdf", follow_redirects=False).headers["location"] == "/login"
     c.post("/login/dev/2")                                                              # Sushil Singhal
     h = c.get(U + "/work").text
-    assert "Draw previews" not in h and "Issue drawings" not in h
+    assert "Draw previews" not in h and ">Issue drawings</button>" not in h
     with db.Session() as s:
         qs = {(q.key): q.id for q in s.query(db.Question)}
     for key, val in (("note", "Black bracket"), ("size", "L1200 D450 H750"), ("shelves", "1"), ("hinge", "Right")):
@@ -37,7 +37,7 @@ def test_flow():
     h = c.post(U + "/change", data={"text": "line 1 add a glass top"}).text
     assert "needs an engine addition" in h
     h = c.post(U + "/change", data={"text": "Product 2: make it 1500 long with 2 shelves"}).text
-    assert "length 1500 mm; 2 shelves in each compartment" in h and "Issue drawings" not in h
+    assert "length 1500 mm; 2 shelves in each compartment" in h and ">Issue drawings</button>" not in h
     with db.Session() as s:
         cid = s.query(db.Change).filter_by(status="asked").one().id
     h = c.post("%s/change/%d/yes" % (U, cid)).text

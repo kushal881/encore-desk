@@ -68,7 +68,7 @@ def test_issue_screen(monkeypatch):
         c.post("%s/answer/%d" % (A, qs[key]), data={"value": val})
     c.post(A + "/draw")
     v = c.get(A + "/issue").text
-    assert "Ready to issue (3)" in v and "Folder number for" in v and "Issue and approval</a>" in v
+    assert "Ready to issue (3)" in v and "Folder number for" in v and "Issue drawings</a>" in v
 
     # only the drawings picked; none picked issues nothing
     assert c.post(A + "/issue", data={"folder_no": "6", "nos": "none", "back": "issue"}).status_code == 400
