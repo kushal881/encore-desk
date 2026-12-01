@@ -52,9 +52,9 @@ def test_specify_page():
     r = c.get(A + "/specify", follow_redirects=False)
     assert r.headers["location"] == A + "/specify/1"                                      # the first product that needs something
     v = c.get(A + "/specify/2").text
-    assert "Step 2 of 8 · Fill in product details" in v and "Product 2 of 3" in v and "0 of 3 specified" in v
-    assert "Engine template: <b>cabinet_shutters_partition_shelves</b>" in v and "approved" in v
-    assert "How many shelves inside?" in v and 'name="back" value="specify"' in v and "Summary to build" not in v
+    assert "Step 2 of 8" in v and "Product 2 of 3" in v and "0 of 3 done" in v
+    assert "Template: <b>cabinet_shutters_partition_shelves</b>" in v and " to answer</span>" in v
+    assert "How many shelves inside?" in v and 'name="back" value="specify"' in v and '>Summary</div>' not in v
     assert 'href="/orders/Q-2026-10-444/specify">Fill in product details</a>' in v                     # the tab
 
     # answering on Specify comes back to Specify; then the summary appears and the product counts as done
@@ -62,8 +62,8 @@ def test_specify_page():
     assert r.headers["location"] == A + "/specify/2#product-2"              # issue #130: back to the same product
     c.post("%s/answer/%d" % (A, _qid("shelves")), data={"value": "2", "back": "specify"})
     v = c.get(A + "/specify/2").text
-    assert "Nothing is missing." in v and "Summary to build" in v and "<div>Shelves</div><div>2</div>" in v and "Draw the preview" in v
-    assert "1 of 3 specified" in v
+    assert "All answered" in v and ">Summary</div>" in v and "<div>Shelves</div><div>2</div>" in v and "Draw the preview" in v and ">Draw</button>" in v
+    assert "1 of 3 done" in v
 
     # areas: must add up to the quantity; they go on the sheet
     with db.Session() as s:
@@ -82,7 +82,7 @@ def test_specify_page():
     with db.Session() as s:
         d = s.query(db.OrderLine).filter_by(no=2).one().drawing
         assert d.status == "preview" and d.spec["item"]["area"].startswith("Office Block")
-    assert "Open drawing in viewer" in c.get(A + "/specify/2").text
+    assert 'aria-label="Open the drawing">Open</a>' in c.get(A + "/specify/2").text
     c.post(A + "/specify/2/areas", data={"area": [""], "qty": [""]})                     # cleared: blank again
     with db.Session() as s:
         assert s.query(db.LineArea).count() == 0
@@ -98,7 +98,7 @@ def test_engine_cannot_build():
             q.answer = q.answer or (q.options[0] if q.options else "L2400 D1200 H750")
         s.commit()
     v = c.get("%s/specify/%d" % (B, no)).text
-    assert "The engine can't build this yet" in v and "Conference tables are not ready to draw yet" in v and "Request engine change" in v
+    assert "The engine can't build this yet" in v and "Conference tables are not ready to draw yet" in v and 'aria-label="Request engine change">Request</button>' in v
     r = c.post("/engine-requests", data={"text": "Conference table template", "order_ref": "SAMPLE-REPEAT-1", "product": "Product %d" % no})
     with db.Session() as s:
         assert s.query(db.EngineRequest).one().product == "Product %d" % no
