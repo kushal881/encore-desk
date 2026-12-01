@@ -37,7 +37,7 @@ def test_versions():
     assert c.post(U + "/sets/production").status_code == 400                         # not released yet
     use("v3")                                                                        # a new approved version arrives
     h = c.post(U + "/draw").text                                                     # redrawing does not move issued drawings
-    assert h.count("Issued Rev A") == 3 and h.count("kept on it. Latest is v3") == 3
+    assert h.count("Issued Rev A") == 3 and h.count("· latest v3</span>") == 3
     with db.Session() as s:
         assert {d.engine_version for d in s.query(db.Drawing)} == {"v2"}
     h = c.post(U + "/engine/1").text                                                 # move one product on purpose
