@@ -64,14 +64,14 @@ def test_project():
     c.post(A + "/issue", data={"folder_no": "6"})
     assert "Drawings pending (0)" in c.get("/?focus=pending").text
     d = c.get("/?focus=with_client").text
-    assert "Drawings waiting for client approval (3)" in d and f"Encore-{MON}-06-02 Rev A" in d
+    assert "Drawings with client (3)" in d and f"Encore-{MON}-06-02 Rev A" in d
     # a step taken on the project page comes back to the project page
     r = c.post(A + "/step/sent", data={"note": "Email"}, headers={"referer": "http://testserver" + A}, follow_redirects=False)
     assert r.headers["location"] == A
     h = c.get(A).text
     assert "Waiting for the client&#39;s approval" in h and "Record client approval" in h and "Nothing else is waiting on the drawings" in h
     d = c.get("/").text
-    assert "What to do next" in d and "Waiting for the client&#39;s approval &rsaquo;" in d
+    assert "<th>Next</th>" in d and "Waiting for the client&#39;s approval &rsaquo;" in d
 
 
 def test_remove():

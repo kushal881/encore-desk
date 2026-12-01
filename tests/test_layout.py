@@ -24,7 +24,7 @@ def test_staff_layout():
     for url in ("/", A, A + "/work"):
         h = c.get(url).text
         assert 'class="sidenav"' in h and LOGO in h and "Sign out" in h and "Sushil Singhal" in h, url
-        assert MENU_ENGINE not in h and "Engine requests waiting" not in h, url    # engine requests are for the administrator only
+        assert MENU_ENGINE not in h and "<div class=\"sub\">Engine requests</div>" not in h, url    # engine requests are for the administrator only
     assert "Back to the previous page" not in c.get("/").text                    # no Back on the dashboard itself
     assert "Back to the previous page" in c.get(A).text
 
@@ -32,7 +32,7 @@ def test_staff_layout():
 def test_admin_layout():
     c.post("/logout"); c.post("/login/dev/1")                                    # Kushal, the administrator
     h = c.get("/").text
-    assert MENU_ENGINE in h and "Engine requests waiting" in h
+    assert MENU_ENGINE in h and "<div class=\"sub\">Engine requests</div>" in h
     assert 'class="item on"' in h                                                # Dashboard marked as the current page
     h = c.get("/engine-requests").text
     assert 'class="sidenav"' in h and "Back to the previous page" in h

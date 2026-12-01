@@ -90,6 +90,12 @@ th{font-size:12px;font-weight:600;color:#5B5F66;text-align:left;padding:8px 12px
 td{padding:10px 12px;border-bottom:1px solid #F1EFE9;vertical-align:top}
 .scroll{overflow-x:auto}
 .thumb{width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid #E3E1DA;flex:none}
+details.qhelp{display:inline-block;position:relative;vertical-align:middle;font-weight:400}
+details.qhelp>summary{list-style:none;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:13px;border:1px solid #D6D3CA;background:#fff;color:#5B5F66;font-size:13px;font-weight:700;cursor:pointer}
+details.qhelp>summary::-webkit-details-marker{display:none}
+details.qhelp[open]>summary{border-color:#0E6B5C;color:#0E6B5C}
+.qhelp-pop{position:absolute;z-index:30;left:0;top:32px;width:300px;max-width:80vw;background:#fff;border:1px solid #E3E1DA;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.14);padding:10px 12px;font-size:13px;line-height:1.45;color:#17191C;white-space:normal;text-align:left}
+@media (max-width:600px){.qhelp-pop{position:fixed;left:16px;right:16px;top:auto;bottom:16px;width:auto;max-width:none}}
 .nophoto{width:64px;height:64px;border-radius:6px;border:1px dashed #D6D3CA;flex:none;display:flex;align-items:center;justify-content:center;font-size:11px;color:#5B5F66;text-align:center;line-height:1.2}
 </style>
 </head>
@@ -155,6 +161,10 @@ document.getElementById('askyes').textContent=(b&&b.getAttribute('data-yes'))||f
 document.getElementById('askno').addEventListener('click',function(){d.close();pending=null;});
 document.getElementById('askyes').addEventListener('click',function(){d.close();if(!pending)return;pending.dataset.ok='1';if(pending.requestSubmit){pending.requestSubmit(by||undefined);}else{pending.submit();}});
 document.addEventListener('submit',function(e){var b=e.submitter;if(b&&!e.defaultPrevented){setTimeout(function(){b.disabled=true;b.textContent='Working...';},0);}});})();
+</script>
+<script>/* issue #132: a "?" near the right edge opens its note to the left */
+document.addEventListener('toggle',function(e){var d=e.target;if(!d.classList||!d.classList.contains('qhelp')||!d.open)return;var p=d.querySelector('.qhelp-pop');if(!p||getComputedStyle(p).position==='fixed')return;
+p.style.left='';p.style.right='';if(p.getBoundingClientRect().right>document.documentElement.clientWidth-8){p.style.left='auto';p.style.right='0';}},true);
 </script>
 {% if tour_tags %}{{ tour_tags }}{% endif %}
 <script>/* issue #69: search boxes filter as you type and show everything again when cleared (the Search button stays for keyboard users) */

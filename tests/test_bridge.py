@@ -148,7 +148,7 @@ def test_bridge_flow():
 
     # BRIDGE marked on Projects and on the engine requests page / dashboard for directors
     assert "BRIDGE" in c.get("/projects").text
-    assert "Bridge products waiting for the engine" in c.get("/").text and "Q-2026-10-444" in c.get("/engine-requests").text
+    assert "<div class=\"sub\">Bridge drawings</div>" in c.get("/").text and "Q-2026-10-444" in c.get("/engine-requests").text
 
     # approved by the client: locked, a new upload is refused
     with db.Session() as s:

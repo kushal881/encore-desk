@@ -79,7 +79,7 @@ def test_more():
         assert os.path.exists(r.files["pdf"])
     c.post(A + "/step/completed")
     d = c.get("/").text
-    assert "SAMPLE-REPEAT-1" in d and ">Q-2026-10-444<" not in d.split("Open an order")[0] and "Completed projects (1)" in d
+    assert "SAMPLE-REPEAT-1" in d and ">Q-2026-10-444<" not in d.split("Start a new project")[0] and "Completed projects (1)" in d
     assert "Q-2026-10-444" in c.get("/?show=completed").text
     c.post("/logout"); c.post("/login/dev/1")                                               # Kushal Singhal, administrator
     h = c.get("/engine-requests").text

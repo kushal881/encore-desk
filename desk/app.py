@@ -420,7 +420,7 @@ def home(request: Request, show: str = "active", focus: str = "", tour: int = 0,
         return RedirectResponse("/production", status_code=303)
     mysteps = []
     rows, items, count = [], [], dict(active=0, pending=0, with_client=0, approved=0, production=0, completed=0)
-    titles = dict(active="All drawings of active projects", pending="Drawings pending", with_client="Drawings waiting for client approval", approved="Drawings approved, not yet released", production="Drawings in production")
+    titles = dict(active="All drawings of active projects", pending="Drawings pending", with_client="Drawings with client", approved="Drawings approved", production="Drawings in production")
     focus = focus if focus in titles else ""
     with db.Session() as s:
         for o in s.scalars(select(db.Order).order_by(db.Order.id.desc())):
