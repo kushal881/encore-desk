@@ -1,33 +1,33 @@
     {% if o.stage != 'drawing' %}
     <div class="card" id="next" style="border-color:#0E6B5C">
-      <div class="label">After issue: client approval and release</div>
+      {% from "_help.html" import help %}<div class="label">Client approval</div>
       {% if o.stage == 'issued' %}
-      <div><b>Send the issued drawings to the client for approval.</b></div>
+      <div><b>Send to client</b></div>
       <form class="row" method="post" action="/orders/{{ o.source_ref }}/step/sent">
         <label class="sr" for="sn">How it was sent</label>
-        <input class="sm" type="text" id="sn" name="note" placeholder="How and to whom (for example: email to Mr Singh)">
-        <button class="sm primary">Mark as sent to client</button>
+        <input class="sm" type="text" id="sn" name="note" placeholder="How and to whom">
+        <button class="sm primary">Mark sent</button>
       </form>
       {% endif %}
       {% if o.stage in ('issued', 'sent') or (o.stage == 'production' and o.approval_pending) %}
-      <div>{% if o.stage == 'sent' %}<b>Waiting for the client's approval.</b>{% elif o.stage == 'production' %}<b>In production. Client approval is still pending.</b>{% else %}Or, if the client has already approved:{% endif %}</div>
+      <div>{% if o.stage == 'sent' %}<b>Waiting for the client's approval.</b>{% elif o.stage == 'production' %}<b>In production. Client approval is still pending.</b>{% else %}Already approved?{% endif %}</div>
       <form class="row" method="post" action="/orders/{{ o.source_ref }}/step/approved">
         <label class="sr" for="an">Who approved and how</label>
-        <input class="sm" type="text" id="an" name="note" required placeholder="Who approved and how (for example: Mr Singh, by email)">
-        <button class="sm primary">Record client approval</button>
+        <input class="sm" type="text" id="an" name="note" required placeholder="Who approved and how">
+        <button class="sm primary">Record approval</button>
+        {{ help("If the client asks for a change, type it as a change request and issue again. A new issue needs a new approval.", "About client approval") }}
       </form>
-      <div class="sub small">If the client asks for a change, type it as a change request and issue again. A new issue needs a new approval.</div>
       {% endif %}
       {% if o.stage == 'approved' %}
-      <div><b>Approved by the client. Release to production.</b></div>
+      <div><b>Client approved</b></div>
       <form class="row" method="post" action="/orders/{{ o.source_ref }}/step/released">
         <label class="sr" for="rn">Note</label>
         <input class="sm" type="text" id="rn" name="note" placeholder="Note (optional)">
-        <button class="sm primary" data-confirm="Release this order to production?\nProduction drawings can be made after this." data-yes="Yes, release">Release to production</button>
+        <button class="sm primary" data-confirm="Release this order to production?\nProduction drawings can be made after this." data-yes="Yes, release">Release</button>
       </form>
       {% elif o.stage in ('issued', 'sent') %}
       <details>
-        <summary>Urgent order: release to production before approval</summary>
+        <summary>Urgent: release before approval</summary>
         <form class="row" method="post" action="/orders/{{ o.source_ref }}/step/released" style="margin-top:8px">
           <label class="sr" for="un">Reason</label>
           <input class="sm" type="text" id="un" name="note" required placeholder="Reason (recorded with your name)">
@@ -36,8 +36,7 @@
       </details>
       {% endif %}
       {% if o.stage in ('approved', 'production') %}
-      <form method="post" action="/orders/{{ o.source_ref }}/step/completed" data-confirm="Mark this project completed?\nIt leaves the active list. Its drawings are kept, and it can be reopened." data-yes="Yes, completed"><button class="sm" style="width:100%">Mark project completed</button></form>
-      <div class="sub small">A completed project leaves the active list on the dashboard. Its drawings are kept.</div>
+      <form method="post" action="/orders/{{ o.source_ref }}/step/completed" data-confirm="Mark this project completed?\nIt leaves the active list. Its drawings are kept, and it can be reopened." data-yes="Yes, completed" style="display:flex;gap:8px;align-items:center"><button class="sm" style="flex:1">Complete</button>{{ help("A completed project leaves the active list on the dashboard. Its drawings are kept.", "About complete") }}</form>
       {% endif %}
       {% if o.stage == 'completed' %}
       <div><b>This project is completed.</b></div>

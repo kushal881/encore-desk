@@ -42,7 +42,7 @@ def oid():
 def test_old_project_has_no_layout_tab():
     as_(1)
     page = c.get(A).text
-    assert ">Layout</a>" not in page and "Start a layout" in page
+    assert ">Layout</a>" not in page and "Furniture layout" in page
     assert c.get(A + "/layout").status_code == 404
 
 

@@ -1,12 +1,13 @@
 {% extends "base.html" %}
 {% from "_references.html" import refs_box %}
+{% from "_help.html" import help %}
 {% block title %}{{ o.source_ref }} · {{ o.client.name }}{% endblock %}
 {% block crumb %}{% endblock %}
 {% block body %}
 {% include "_ordernav.html" %}
 {% if o.archived_at %}<div role="alert" style="background:#F1EFE9;padding:12px 24px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-bottom:1px solid #E3E1DA">
-  <b>Archived</b> <span>by {{ o.archived_by }}, {{ o.archived_at|when }}: {{ o.archived_reason }}. It is not on the active lists; its drawings and records are kept.</span>
-  {% if can_archive %}<form method="post" action="/orders/{{ o.source_ref }}/reopen" style="margin-left:auto"><button class="sm primary">Reopen project</button></form>{% endif %}
+  <b>Archived</b> <span>{{ o.archived_by }}, {{ o.archived_at|when }}: {{ o.archived_reason }}</span>{{ help("Off the active lists. Its drawings and records are kept.", "About archived") }}
+  {% if can_archive %}<form method="post" action="/orders/{{ o.source_ref }}/reopen" style="margin-left:auto"><button class="sm primary">Reopen</button></form>{% endif %}
 </div>{% endif %}
 {% include "_guide.html" %}
 {% include "_checklist.html" %}
@@ -20,8 +21,7 @@
         {% if is_admin %}<details class="small" style="flex-basis:100%"><summary style="cursor:pointer;color:#B91C1C">Delete this test project permanently</summary>
           <form method="post" action="/orders/{{ o.source_ref }}/delete-permanently" class="row" style="margin-top:8px;align-items:center" data-confirm="Delete {{ o.source_ref }} permanently?\nEvery drawing, revision, approval, email record and stored file of this project is deleted and cannot be brought back from the desk. Nothing changes in Odoo." data-yes="Yes, delete permanently">
             <label class="small" for="delc">Type {{ o.source_ref }} to confirm</label><input type="text" id="delc" name="confirm" autocomplete="off" style="flex:0 1 220px">
-            <button class="sm danger">Delete permanently</button></form>
-          <div class="sub small">For test projects only. Real projects: use Mark completed or Archive.</div></details>{% endif %}
+            <button class="sm danger">Delete</button>{{ help("For test projects only. Real projects: Complete or Archive.", "About delete") }}</form></details>{% endif %}
       </div>
       <div class="sub small">{{ issued }} of {{ o.lines|length }} drawings issued · engines in use: {{ latest }}</div>
       {% if can_archive and not o.archived_at %}
@@ -30,27 +30,25 @@
               data-confirm="Archive {{ o.source_ref }}?\nIt leaves the active lists and counts. Drawings, revisions, approvals and history are kept, and it can be reopened. The client no longer sees it in the portal.{% if archive_losing %}\nPortal access ends for: {{ archive_losing|join(', ') }}{% endif %}" data-yes="Yes, archive">
           <label class="small" for="arr">Reason</label>
           <input type="text" id="arr" name="reason" required placeholder="for example: test project, client dropped the order">
-          <div><button class="sm danger">Archive project</button></div>
-          <div class="sub small">For a test or abandoned project at any stage. Nothing is deleted; Odoo is not touched. The client no longer sees it in the portal; no email is sent.</div>
+          <div><button class="sm danger">Archive</button> {{ help("For a test or abandoned project. Nothing is deleted; Odoo is not touched. The client no longer sees it in the portal; no email is sent.", "About archive") }}</div>
           {% if archive_losing %}<div class="small" style="color:#9A4508">These client emails will lose portal access (no other active order): {{ archive_losing|join(', ') }}</div>{% endif %}
         </form></details>
       {% endif %}
     </div>
-    <div class="card">
-      <div style="font-weight:600">Everything that is waiting</div>
+    {% if todo %}<div class="card">
+      <div style="font-weight:600">Waiting</div>
       {% for text, act, url in todo %}
       <div style="display:flex;gap:10px;align-items:center;{% if not loop.first %}border-top:1px solid #F1EFE9;padding-top:8px{% endif %}"><div style="flex-grow:1">{{ text }}</div>{% if url.startswith('/tasks/') %}<form method="post" action="{{ url }}"><button class="sm">{{ act }}</button></form>{% else %}<a href="{{ url }}">{{ act }}</a>{% endif %}</div>
-      {% else %}<div class="sub">Nothing else is waiting on the drawings.</div>{% endfor %}
-    </div>
+      {% endfor %}
+    </div>{% endif %}
     <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
       <div class="label" style="flex:1">Products and drawings</div>
-      <details style="flex-basis:100%;order:2"><summary>+ Add a product that is not in the quotation</summary>
+      <details style="flex-basis:100%;order:2"><summary>+ Add product</summary>
         <form method="post" action="/orders/{{ o.source_ref }}/lines/add" class="card" style="margin-top:8px;gap:8px">
           <label class="label" for="an">Product</label><input id="an" type="text" name="name" required placeholder="e.g. Pedestal 3 drawer">
           <label class="label" for="aq">Qty</label><input id="aq" type="text" name="qty" value="1" inputmode="decimal" style="max-width:120px">
-          <label class="label" for="ad">Details (size, finish), one per line</label><textarea id="ad" name="details" rows="3" style="font:inherit;border:1px solid #D6D3CA;border-radius:10px;padding:8px 12px" placeholder="Size : L400 D450 H650mm"></textarea>
-          <div class="sub small">It gets the next product number. The salesperson is told to add it to the quotation.</div>
-          <div><button class="primary">Add to drawings</button></div>
+          <label class="label" for="ad">Details, one per line</label><textarea id="ad" name="details" rows="3" style="font:inherit;border:1px solid #D6D3CA;border-radius:10px;padding:8px 12px" placeholder="Size : L400 D450 H650mm"></textarea>
+          <div><button class="primary">Add</button> {{ help("For a product not in the quotation. It gets the next product number; the salesperson is told to add it to the quotation.", "About adding a product") }}</div>
         </form>
       </details>
     </div>
@@ -72,12 +70,12 @@
           {% if l.marks %}<span class="tag dim">{{ l.marks|length }} marker{{ '' if l.marks|length == 1 else 's' }}</span>{% endif %}</div>
         {% if l.drawing and l.drawing.status == 'preview' %}
         <a href="/orders/{{ o.source_ref }}/view/{{ l.no }}"><img src="{% if l.issued_current %}/revisions/{{ l.last_rev.id }}/png{% else %}/drawings/{{ l.drawing.id }}/png?v={{ l.drawing.made_at.timestamp()|int }}{% endif %}" alt="Drawing for product {{ l.no }}. Opens full size." style="width:100%;display:block;border:1px solid #D6D3CA;border-radius:4px"></a>
-        <div class="small"><a href="/orders/{{ o.source_ref }}/view/{{ l.no }}"><b>View, mark and ask for a change</b></a>{% if l.last_rev %} · {{ l.last_rev.number }} Rev {{ l.last_rev.rev }} · <a href="/revisions/{{ l.last_rev.id }}/pdf?download=1">PDF</a>{% endif %}</div>
+        <div class="small"><a href="/orders/{{ o.source_ref }}/view/{{ l.no }}"><b>Open</b></a>{% if l.last_rev %} · {{ l.last_rev.number }} Rev {{ l.last_rev.rev }} · <a href="/revisions/{{ l.last_rev.id }}/pdf?download=1">PDF</a>{% endif %}</div>
         {% elif l.drawing %}<div class="sub small">{{ l.drawing.error }}</div>
         {% else %}<div class="nophoto" style="width:100%;height:110px">No drawing yet</div>{% endif %}
-        <div class="small"><a href="/orders/{{ o.source_ref }}/specify/{{ l.no }}">Specify product {{ l.no }}</a>{% if l.open_count %} · {{ l.open_count }} thing{{ '' if l.open_count == 1 else 's' }} to answer{% endif %}</div>
+        <div class="small"><a href="/orders/{{ o.source_ref }}/specify/{{ l.no }}" aria-label="Fill in product {{ l.no }} details">Fill in</a>{% if l.open_count %} · {{ l.open_count }} thing{{ '' if l.open_count == 1 else 's' }} to answer{% endif %}</div>
         {% if not l.revisions %}
-        <details><summary>Remove from drawings</summary>
+        <details><summary>Remove</summary>
           <form method="post" action="/orders/{{ o.source_ref }}/lines/{{ l.no }}/remove" class="row" style="margin-top:6px" data-confirm="Remove product {{ l.no }} from the drawings? It moves to &quot;No drawing needed&quot; and can be added back." data-yes="Remove">
             <label class="sr" for="rr{{ l.no }}">Reason</label>
             <select id="rr{{ l.no }}" name="reason">{% for x in remove_reasons %}<option>{{ x }}</option>{% endfor %}</select>
@@ -94,21 +92,20 @@
       {% for x in o.not_drawn %}
       <div style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;{% if not loop.first %}border-top:1px solid #F1EFE9;padding-top:6px{% endif %}">
         <div style="flex:1 1 240px">{% if x.no %}<span class="sub small">was Product {{ x.no }} · </span>{% endif %}{{ x.name }} <span class="sub small">· qty {{ '%g' % x.qty }}{% if x.by %} · by {{ x.by }}{% endif %}</span></div><span class="tag dim">{{ x.reason }}</span>
-        {% if x.reason != 'Installation, delivery or transport' and x.reason != 'Service' %}<form method="post" action="/orders/{{ o.source_ref }}/not-drawn/{{ x.id }}/add"><button class="sm">Add to drawings</button></form>{% endif %}
+        {% if x.reason != 'Installation, delivery or transport' and x.reason != 'Service' %}<form method="post" action="/orders/{{ o.source_ref }}/not-drawn/{{ x.id }}/add"><button class="sm">Add</button></form>{% endif %}
       </div>
       {% endfor %}
     </div>
     {% endif %}
     <form method="post" action="/orders/{{ o.source_ref }}/recheck" class="sub small" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-      <span>Bought-out items, chairs, services, installation and delivery are set aside each time this page opens.</span>
-      <button class="sm">Check Odoo again</button>
+      <button class="sm">Check Odoo again</button>{{ help("Bought-out items, chairs, services, installation and delivery are set aside each time this page opens.", "About Check Odoo again") }}
     </form>
   </div>
   <div class="right" id="sets">
     {% include "_next.html" %}
     {{ refs_box(o, 0, "/orders/%s#references"|format(o.source_ref)) }}
     {% if not has_layout(o) and not o.archived_at %}<form method="post" action="/orders/{{ o.source_ref }}/layout/start" class="small" style="display:flex;gap:8px;align-items:center">
-      <span class="sub" style="flex-grow:1">Furniture layout for the client's floor plan?</span><button class="sm">Start a layout</button></form>{% endif %}
+      <span class="sub" style="flex-grow:1">Furniture layout</span><button class="sm">Start</button></form>{% endif %}
     {% include "_sets.html" %}
   </div>
 </div>

@@ -579,28 +579,28 @@ def guide(o):
     if o.stage == "completed":
         return dict(g, step=5, title="This project is completed", text="Its drawings are kept. Reopen it only if work has to continue.", label="", url="")
     if q:
-        return dict(g, step=0, title="Answer %d question%s" % (q, "" if q == 1 else "s"), text="The desk needs these answers before it can draw. Pick an option or type the answer.", label="Answer the questions", url=work + "#todo")
+        return dict(g, step=0, title="Answer %d question%s" % (q, "" if q == 1 else "s"), text="The desk needs these answers before it can draw. Pick an option or type the answer.", label="Answer", url=work + "#todo")
     if asked:
-        return dict(g, step=1, title="Confirm %d change request%s" % (asked, "" if asked == 1 else "s"), text="The desk has said how it understood each change. Say yes to redraw, or no to drop it.", label="Go to the change", url=work + "#todo")
+        return dict(g, step=1, title="Confirm %d change request%s" % (asked, "" if asked == 1 else "s"), text="The desk has said how it understood each change. Say yes to redraw, or no to drop it.", label="Open", url=work + "#todo")
     if nodraw:
-        return dict(g, step=1, title="Draw the previews", text="Every question is answered for %s. Drawing a preview sends nothing to the client." % names(nodraw), label="Draw previews", post="/orders/%s/draw" % ref)
+        return dict(g, step=1, title="Draw the previews", text="Every question is answered for %s. Drawing a preview sends nothing to the client." % names(nodraw), label="Draw", post="/orders/%s/draw" % ref)
     if unissued:
-        return dict(g, step=2, title="Check the previews, then issue", text="Open each preview of %s and check it. Issue gives the drawing its number and revision, and cannot be undone." % names(unissued), label="Check and issue", url=work + "#issue")
+        return dict(g, step=2, title="Check the previews, then issue", text="Open each preview of %s and check it. Issue gives the drawing its number and revision, and cannot be undone." % names(unissued), label="Review", url=work + "#issue")
     if o.stage == "drawing":
-        return dict(g, step=1, title="Nothing can be drawn yet", text="See the note below.", label="Open the client conversation", url=work)
+        return dict(g, step=1, title="Nothing can be drawn yet", text="See the note below.", label="Open", url=work)
     if o.stage == "issued":
-        return dict(g, step=3, title="Send the drawings to the client", text="Send the issued drawings for approval, then record here how they were sent.", label="Record that they were sent", url="#next")
+        return dict(g, step=3, title="Send the drawings to the client", text="Send the issued drawings for approval, then record here how they were sent.", label="Record", url="#next")
     if o.stage == "sent":
-        return dict(g, step=3, title="Waiting for the client's approval", text="When the client approves, record who approved and how. If they ask for a change, type it as a change request and issue again.", label="Record the approval", url="#next")
+        return dict(g, step=3, title="Waiting for the client's approval", text="When the client approves, record who approved and how. If they ask for a change, type it as a change request and issue again.", label="Record", url="#next")
     if o.stage == "approved":
-        return dict(g, step=4, title="Release to production", text="The client has approved. Releasing opens the production drawings.", label="Release to production", url="#next")
+        return dict(g, step=4, title="Release to production", text="The client has approved. Releasing opens the production drawings.", label="Release", url="#next")
     sets = [x for l in o.lines for x in l.sets if x.kind == "PRODUCTION"]
     stale = any(l.last_rev and x.revision_id != l.last_rev.id for l in o.lines for x in l.sets)
     if not sets or stale:
-        return dict(g, step=4, title="Make the production drawings" if not sets else "Make the production drawings again", text="Enter the job order number and deadline. The sheets carry no client details." if not sets else "A newer revision was issued after the production drawings were made.", label="Go to production drawings", url="#sets")
+        return dict(g, step=4, title="Make the production drawings" if not sets else "Make the production drawings again", text="Enter the job order number and deadline. The sheets carry no client details." if not sets else "A newer revision was issued after the production drawings were made.", label="Open", url="#sets")
     if o.approval_pending:
-        return dict(g, step=4, title="Record the client's approval", text="This order was released before the client approved. Record the approval when it comes.", label="Record the approval", url="#next")
-    return dict(g, step=4, title="In production", text="Print the production drawings for the shop floor. Mark the project completed when the order is delivered.", label="Mark completed", url="#next")
+        return dict(g, step=4, title="Record the client's approval", text="This order was released before the client approved. Record the approval when it comes.", label="Record", url="#next")
+    return dict(g, step=4, title="In production", text="Print the production drawings for the shop floor. Mark the project completed when the order is delivered.", label="Complete", url="#next")
 
 
 def _after(request, ref):

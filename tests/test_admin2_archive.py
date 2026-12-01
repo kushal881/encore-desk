@@ -42,7 +42,7 @@ def test_secondary_admin_archives_and_reopens():
     row = p.split("Q-2026-10-444")[0].rsplit("<tr", 1)[1]
     assert "Archived</span>" in row                                                       # the Projects page shows the tag
     assert "Q-2026-10-444" not in c.get("/projects").text                                  # off the active list
-    assert "Reopen project" in c.get(A).text
+    assert ">Reopen</button>" in c.get(A).text
     assert c.post(A + "/reopen", follow_redirects=False).status_code == 303 and not archived("Q-2026-10-444")
 
 

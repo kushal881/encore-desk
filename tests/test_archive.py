@@ -59,7 +59,7 @@ def test_archive():
     with db.Session() as s:
         assert sum(pj.rows(s)[i]["archived"] for i in range(2)) == 1
     v = c.get(A).text
-    assert "Archived</b>" in v and "test project" in v and "Reopen project" in v and c.get(A + "/view/2").status_code == 200   # drawings still open
+    assert "Archived</b>" in v and "test project" in v and ">Reopen</button>" in v and c.get(A + "/view/2").status_code == 200   # drawings still open
     # reopen: back as it was
     as_(3)
     assert c.post(A + "/reopen").status_code == 403

@@ -39,14 +39,14 @@ def test_more():
     # steps after issue
     assert c.post(A + "/step/sent").status_code == 400                                       # nothing issued yet
     h = c.post(A + "/issue", data={"folder_no": "6"}).text
-    assert "Next step" in h and "Mark as sent to client" in h
+    assert "Next step" in h and "Mark sent" in h
     assert "Waiting for the client" in c.post(A + "/step/sent", data={"note": "Email to Mr Singh"}).text
     assert c.post(A + "/step/approved", data={"note": ""}).status_code in (400, 422)
     assert c.post(A + "/step/released", data={"note": "Client wants it this week"}).status_code == 403    # a coordinator cannot release before approval
     h = c.post(A + "/step/approved", data={"note": "Mr Singh, by email"}).text
     assert "Release to production" in h and "Client approval recorded" in h
     h = c.post(A + "/step/released").text
-    assert "Mark project completed" in h
+    assert ">Complete</button>" in h
     d = c.get("/").text
     assert "In production" in d and f"Encore-{MON}-06-02 Rev A" in d and "3 of 3 issued" in d
     # photograph, kept by product name

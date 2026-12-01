@@ -4,9 +4,8 @@
   </ol>
   <div class="nextbar">
     <div style="flex:1 1 320px;min-width:0">
-      <div class="small" style="font-weight:600;color:#1D4ED8;letter-spacing:.02em">WHAT TO DO NEXT</div>
-      <div style="font-size:18px;font-weight:600">{{ g.title }}</div>
-      <div class="sub">{{ g.text }}</div>
+      <div class="small" style="font-weight:600;color:#1D4ED8;letter-spacing:.02em">NEXT</div>
+      <div style="font-size:18px;font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap">{{ g.title }}{% if g.text %}{% from "_help.html" import help %}{{ help(g.text, "About this step") }}{% endif %}</div>
     </div>
     {% if g.post %}<form method="post" action="{{ g.post }}"><button class="primary big">{{ g.label }}</button></form>
     {% elif g.label %}<a class="btn primary big" href="{{ g.url }}">{{ g.label }}</a>{% endif %}
