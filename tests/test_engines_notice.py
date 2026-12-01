@@ -13,7 +13,7 @@ from desk.app import app
 from desk import db, engines
 
 c = TestClient(app)
-BANNER, POPUP = "is approved and ready.", 'aria-label="New engines version"'
+BANNER, POPUP = " is ready.", 'aria-label="New engines version"'
 
 
 @pytest.fixture
@@ -55,7 +55,7 @@ def test_notice_for_administrators_only(repo, monkeypatch):
 
     repo["tag"] = "v17"; engines.check_newer()
     h = c.get("/").text
-    assert "Engines v17 is approved and ready." in h and POPUP in h and 'action="/engines/refresh"' in h
+    assert "Engines v17 is ready." in h and POPUP in h and 'action="/engines/refresh"' in h
     assert POPUP in c.get("/orders/Q-2026-10-444").text                         # the popup shows on any page
 
     c.post("/logout"); c.post("/login/dev/2")                                  # a drawing user: nothing
@@ -72,7 +72,7 @@ def test_notice_for_administrators_only(repo, monkeypatch):
     assert r.headers["location"] == "/orders/Q-2026-10-444"
     assert c.post("/engines/dismiss", headers={"referer": "https://evil.example//x"}, follow_redirects=False).headers["location"] == "/"
     h = c.get("/").text
-    assert POPUP not in h and "Engines v17 is approved and ready." in h
+    assert POPUP not in h and "Engines v17 is ready." in h
     repo["tag"] = "v18"; engines.check_newer()
     assert POPUP in c.get("/").text and "Engines v18" in c.get("/").text
 

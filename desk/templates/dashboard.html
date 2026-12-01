@@ -1,17 +1,18 @@
 {% extends "base.html" %}{% set nav = 'dash' %}
+{% from "_help.html" import help %}
 {% block title %}Dashboard · Encore drawing desk{% endblock %}
 {% block body %}
 <div class="page">
   {% if guide_card %}<div class="card" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px;border-color:#0E6B5C;background:#F4FAF8">
-    <span style="flex:1 1 260px">{% if is_approver %}<b>Directors guide</b> · who can do what, approvals, engines and where everything lives.{% else %}<b>New here?</b> The Staff Guide walks through a project from quotation to production.{% endif %}</span>
-    <a class="btn primary" style="padding:6px 14px" href="{{ '/guide/directors' if is_approver else '/guide' }}">{{ 'Directors guide' if is_approver else 'Read the guide' }} &rsaquo;</a>
+    <span style="flex:1 1 160px"><b>{{ 'Directors guide' if is_approver else 'New here?' }}</b></span>
+    <a class="btn primary" style="padding:6px 14px" href="{{ '/guide/directors' if is_approver else '/guide' }}">Open</a>
     <form method="post" action="/guide/dismiss"><button class="sm" aria-label="Hide this card">Hide</button></form></div>{% endif %}
   <div class="tiles">
-    {% for k, n, t in (('active', count.active, 'Active projects'), ('pending', count.pending, 'Drawings pending'), ('with_client', count.with_client, 'Waiting for client approval'), ('approved', count.approved, 'Approved, not yet released'), ('production', count.production, 'In production')) %}
+    {% for k, n, t in (('active', count.active, 'Active projects'), ('pending', count.pending, 'Drawings pending'), ('with_client', count.with_client, 'With client'), ('approved', count.approved, 'Approved'), ('production', count.production, 'In production')) %}
     <a class="tile {{ 'on' if focus == k }}" href="/?focus={{ k }}#drawings" aria-label="{{ n }} {{ t }}. Show the drawings."><div class="n">{{ n }}</div><div class="sub">{{ t }}</div></a>
     {% endfor %}
-    {% if is_admin %}<a class="tile" href="/engine-requests"><div class="n">{{ requests_waiting }}</div><div class="sub">Engine requests waiting</div></a>{% endif %}
-    {% if bridges %}<a class="tile" href="/engine-requests#bridges"><div class="n">{{ bridges }}</div><div class="sub">Bridge products waiting for the engine</div></a>{% endif %}
+    {% if is_admin %}<a class="tile" href="/engine-requests"><div class="n">{{ requests_waiting }}</div><div class="sub">Engine requests</div></a>{% endif %}
+    {% if bridges %}<a class="tile" href="/engine-requests#bridges"><div class="n">{{ bridges }}</div><div class="sub">Bridge drawings</div></a>{% endif %}
   </div>
   {% if layouts %}
   <div class="card" id="layouts">
@@ -34,7 +35,7 @@
   <div class="card" id="drawings">
     <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
       <div style="font-weight:600;flex-grow:1">{{ focus_title }} ({{ items|length }})</div>
-      <a href="/">Close this list</a>
+      <a href="/">Close</a>
     </div>
     {% if items %}
     <div class="grid">
@@ -50,7 +51,7 @@
       </a>
       {% endfor %}
     </div>
-    {% else %}<div class="sub">Nothing here right now.</div>{% endif %}
+    {% else %}<div class="sub">Nothing here.</div>{% endif %}
   </div>
   {% endif %}
   <div class="card">
@@ -60,56 +61,54 @@
     </div>
     {% if rows %}
     <div class="scroll"><table>
-      <tr><th>Order</th><th>Client</th><th>What to do next</th><th>Drawings</th><th>Stage</th><th>Issued drawings</th><th>Last activity</th></tr>
+      <tr><th>Order</th><th>Client</th><th>Next</th><th>Drawings</th><th>Stage</th><th>Issued</th><th>Last activity</th></tr>
       {% for r in rows %}
       <tr>
-        <td><a href="/orders/{{ r.ref }}"><b>{{ r.ref }}</b></a><div class="sub small">{{ r.salesperson }}</div></td>
+        <td style="white-space:nowrap"><a href="/orders/{{ r.ref }}"><b>{{ r.ref }}</b></a><div class="sub small">{{ r.salesperson }}</div></td>
         <td>{{ r.client }}</td>
         <td>{% if r.next and show != 'completed' %}<a class="btn" href="/orders/{{ r.ref }}" style="padding:6px 12px;font-weight:600">{{ r.next }} &rsaquo;</a>{% endif %}</td>
         <td>{{ r.issued }} of {{ r.n }} issued{% if r.client_open %}<div><a class="tag ask" href="/orders/{{ r.ref }}/work#client">Client asked for changes ({{ r.client_open }})</a></div>{% endif %}{% if r.failed %}<div><span class="tag bad">{{ r.failed }} could not be drawn</span></div>{% endif %}</td>
         <td><span class="tag {{ 'ask' if r.stage in ('drawing','issued','sent') else 'ok' if r.stage in ('approved','production') else 'dim' }}">{{ r.stage_text }}</span>{% if r.pending %}<div class="sub small">Client approval pending</div>{% endif %}</td>
-        <td class="small">{% for d in r.drawings %}<a href="/orders/{{ r.ref }}/view/{{ d.no }}">{{ d.number }} Rev {{ d.rev }}</a><br>{% else %}<span class="sub">None yet</span>{% endfor %}</td>
+        <td class="small">{% for d in r.drawings %}<a href="/orders/{{ r.ref }}/view/{{ d.no }}">{{ d.number }} Rev {{ d.rev }}</a><br>{% else %}<span class="sub">—</span>{% endfor %}</td>
         <td class="sub small" style="white-space:nowrap">{{ r.last|when }}</td>
       </tr>
       {% endfor %}
     </table></div>
-    {% else %}<div class="sub">{{ 'No completed projects yet.' if show == 'completed' else 'No active projects. Open an order below to start.' }}</div>{% endif %}
+    {% else %}<div class="sub">{{ 'No completed projects.' if show == 'completed' else 'No active projects.' }}</div>{% endif %}
   </div>
   <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
     <div class="card" style="flex:2 1 420px">
-      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><div style="font-weight:600;flex-grow:1">Start a new project</div>
-        <a class="btn primary" href="/new" style="padding:8px 16px;font-weight:600">New project or remake &rsaquo;</a></div>
-      {% if odoo_on %}
-      <div class="sub small">Quotations in Odoo whose opportunity is still open (not won, not lost) and that are not on the desk yet. Newest first.</div>
-      {% if quotes %}
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><div style="font-weight:600">Start a new project</div>
+        {% call help(label='About new projects') %}{% if odoo_on %}The list shows Odoo quotations whose opportunity is still open (not won, not lost) and that are not on the desk yet, newest first.{% if stage_note %} {{ stage_note }}{% endif %}{% else %}Odoo is not connected yet, so only sample orders can be opened.{% endif %} Remake copies approved drawings of a past order.{% endcall %}
+        <span style="flex-grow:1"></span>
+        <a class="btn" href="/new" style="padding:8px 16px;font-weight:600">Start</a></div>
+      {% if odoo_on and quotes %}
       <div class="scroll" style="max-height:340px;overflow-y:auto"><table>
         <tr><th>Quotation</th><th>Client</th><th>Opportunity stage</th><th></th></tr>
         {% for q in quotes %}<tr><td><b>{{ q.ref }}</b></td><td>{{ q.client }}</td><td><span class="tag dim">{{ q.stage }}</span></td><td style="text-align:right"><a class="btn" href="/orders/{{ q.ref }}" style="padding:4px 12px">Start</a></td></tr>{% endfor %}
       </table></div>
-      {% else %}<div class="sub">No open quotations are waiting.</div>{% endif %}
-      {% if stage_note %}<div class="sub small">{{ stage_note }}</div>{% endif %}
       {% endif %}
       <form class="row" method="post" action="/open">
         <label class="sr" for="ref">Quotation or order number</label>
-        <input type="search" id="ref" name="ref" required placeholder="{{ 'Type a quotation number or client, for example sudeva' if odoo_on else 'Order number or client' }}" data-qsearch data-results="dqres">
+        <input type="search" id="ref" name="ref" required placeholder="Quotation no. or client" data-qsearch data-results="dqres">
         <button class="primary">Open</button>
       </form>
       <style>.qres{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;cursor:pointer}.qres.on,.qres:hover{background:#F3FAF8;outline:1px solid #BFE0D6}.qres mark{background:#FDF1E2;color:inherit;padding:0}#ref{font:inherit;min-height:44px;border-radius:10px;padding:0 12px;border:1px solid #D6D3CA;background:#fff;flex:1 1 180px;min-width:0;box-sizing:border-box}</style>
       <div id="dqres" style="display:flex;flex-direction:column;gap:2px;max-height:320px;overflow-y:auto"></div>
       <script src="/static/qsearch.js"></script>
-      <div class="sub small">{% if not odoo_on %}Odoo is not connected yet, so only sample orders can be opened. {% endif %}{% if samples %}Sample orders for practice: {% for r in samples %}<a href="/orders/{{ r }}">{{ r }}</a>{{ ', ' if not loop.last }}{% endfor %}.{% endif %}</div>
+      {% if samples %}<div class="sub small">Samples: {% for r in samples %}<a href="/orders/{{ r }}">{{ r }}</a>{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
       {% if odoo %}<div class="sub small"><b>Odoo:</b> {{ odoo }}</div>{% endif %}
     </div>
     <div class="card" style="flex:1 1 320px">
-      <div style="font-weight:600">Engines</div>
-      <div>In use: <b>{{ engine_version }}</b>, approved.</div>
+      <div style="display:flex;gap:8px;align-items:center"><div style="font-weight:600">Engines</div>
+        {% if is_admin %}{% call help(label='About engines') %}The desk checks for a newer approved version every hour. Drawings already issued stay on the version they were issued on; only new previews use a newer one.{% endcall %}{% endif %}</div>
+      <div>In use: <b>{{ engine_version }}</b></div>
       {% if is_admin %}
       {% if engines_newer %}
-      <div class="tag ask" style="font-size:14px;padding:10px 12px;align-self:stretch" role="status">Engines {{ engines_newer }} is approved and ready.
-        <form method="post" action="/engines/refresh" style="display:inline;margin-left:8px"><button class="primary sm">Update now</button></form></div>
-      <div class="sub small">Drawings already issued stay on the version they were issued on. Only new previews use {{ engines_newer }}.</div>
-      {% else %}<div class="sub small">The desk checks for a newer approved version every hour and tells you here when there is one.</div>{% endif %}
-      <div class="sub small">Engine changes that have been built wait for your approval on GitHub: <a href="https://github.com/kushal881/encore-approved/pulls" target="_blank" rel="noopener">open proposals</a>.</div>
+      <div class="tag ask" style="font-size:14px;padding:10px 12px;align-self:stretch" role="status">Engines {{ engines_newer }} is ready.
+        <form method="post" action="/engines/refresh" style="display:inline;margin-left:8px"><button class="primary sm">Update</button></form></div>
+      {% endif %}
+      <a class="small" href="https://github.com/kushal881/encore-approved/pulls" target="_blank" rel="noopener">Engine proposals &rsaquo;</a>
       {% endif %}
     </div>
   </div>

@@ -1,0 +1,2 @@
+{# Issue #132: a small "?" that opens a short help note on click. Use {{ help("text") }} or {% call help() %}rich text{% endcall %}. #}
+{% macro help(text='', label='Help') %}<details class="qhelp"><summary aria-label="{{ label }}" title="{{ label }}">?</summary><div class="qhelp-pop" role="note">{% if caller %}{{ caller() }}{% else %}{{ text }}{% endif %}</div></details>{% endmacro %}
