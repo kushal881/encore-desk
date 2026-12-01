@@ -29,6 +29,7 @@ class SourceOrder:
     date: str = ""
     delivery_date: str = ""     # the sales order's Delivery Date: the production deadline ("" = not entered yet)
     lines: list = field(default_factory=list)
+    client_emails: list = field(default_factory=list)   # issue #131: [dict(email, name)] of the quotation's contact, company and invoice contact
 
 
 class OrderSource(Protocol):

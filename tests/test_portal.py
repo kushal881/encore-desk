@@ -91,13 +91,19 @@ def test_portal(monkeypatch):
     assert "not right" in c.post("/portal/signin", data={"email": "stranger@gmail.com", "code": "123456"}).text
     assert "Enter your work email" in c.post("/portal/code", data={"email": ""}).text                     # empty value
 
-    # the desk's drawings email: each listed recipient alone with their own link; CC gets a copy that signs nobody in
+    # the desk's drawings email: each To recipient alone with their own link (issue #131: a To address not yet on the list,
+    # buyer@, is put on it first, so it can sign in); CC gets a copy that signs nobody in and is never put on the list
     MAIL.clear()
     staff.post(A + "/email", data={"kind": "first", "to": "%s, buyer@achievers.in" % SINGH, "cc": "kushal@encoreprimefurniture.com",
                                    "subject": "Drawings for approval", "body": "Dear Mr Singh", "attach": "1"})
-    assert [(m["to"], m["cc"]) for m in MAIL] == [([SINGH], []), (["buyer@achievers.in"], ["kushal@encoreprimefurniture.com"])]
+    assert [(m["to"], m["cc"]) for m in MAIL] == [([SINGH], []), (["buyer@achievers.in"], []), (["kushal@encoreprimefurniture.com"], [])]
     link = re.search(r"(http\S+/portal/link/\S+)", MAIL[0]["body"]).group(1)
-    assert "/portal/link/" not in MAIL[1]["body"] and "/portal" in MAIL[1]["body"] and all(m["att"] for m in MAIL)
+    assert re.search(r"(http\S+/portal/link/\S+)", MAIL[1]["body"]).group(1) != link                     # buyer@ has a link of its own
+    assert "/portal/link/" not in MAIL[2]["body"] and "/portal" in MAIL[2]["body"] and all(m["att"] for m in MAIL)
+    with db.Session() as s:
+        got = {a.email: (a.can_approve, a.name) for a in s.query(db.PortalAccess)}
+    assert got.get("buyer@achievers.in") == (True, "") and "kushal@encoreprimefurniture.com" not in got   # To added (can approve); CC never
+    assert got[SINGH] == (True, "Mr Singh") and got[ACCOUNTS] == (False, "")                             # people already listed: unchanged
     with db.Session() as s:
         assert s.query(db.Step).filter_by(kind="sent").one().note == "Emailed to %s, buyer@achievers.in" % SINGH
 

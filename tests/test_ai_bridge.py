@@ -6,7 +6,7 @@ hand check before issue. The AI is faked here (assistant._call); the drawings ar
 Covers: old data (#73 uploads, test_bridge), an AI change still waiting, an approved / locked drawing, empty answers, a request
 the engine can do (no bridge), a mismatch reported and sent to the bridge, automatic checks that block, the designer / admin
 hand-check rule, issue and the compare before Redraw on the engine."""
-import os, sys, tempfile, json
+import os, sys, tempfile, json, re
 os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(tempfile.mkdtemp(), "t.sqlite3")
 os.environ["FILES_DIR"] = tempfile.mkdtemp()
 os.environ["DESK_DEV_LOGIN"] = "1"
@@ -69,11 +69,17 @@ def skip():
         pytest.skip("ENGINES_DIR not set")
 
 
+# The engine's reason when it stops the BOM of a blocks file with a shutter: up to v38 "the hinge crank could not be found";
+# from v39 / v40 (encore-approved #56) it counts hinges from the file's own hardware list and stops when none is listed there.
+# The desk does not write the hinges there yet (issue #135), so an AI bridge drawing with a shutter still stops.
+BOM_STOP = r"hinge crank could not be found|no hinge is listed in its hardware list"
+
+
 def bom_stops_on_bridge_shutters(_seen={}):
-    """The approved engines from v30 stop the BOM of a blocks file with a shutter: they count hinges (with their crank) only on
-    their own product types (encore-approved v30, "Hinge crank test"). Until the engine counts them on a bridge drawing, an AI
-    bridge drawing with a shutter can't pass its BOM check; the desk shows the engine's reason (listed for Kushal).
-    Found out by asking the engine for the BOM of a small blocks file with one shutter."""
+    """The approved engines from v30 stop the BOM of a blocks file with a shutter and no hinge it can count (encore-approved
+    v30, "Hinge crank test"; v39+ #56: no hinge in the file's hardware list). Until it can, an AI bridge drawing with a shutter
+    can't pass its BOM check; the desk shows the engine's reason (listed for Kushal).
+    Found out by asking the engine for the BOM of a small blocks file with one shutter and nothing in its hardware list."""
     if "stops" not in _seen:
         sp = dict(drawing=dict(number="Encore-Nov-2026-00-09", rev="A"), item=dict(product_name="T", product_code="400 x 450 x 650", qty=1),
                   swatches=[dict(code="T 1", use="carcass")], hardware=[], client=dict(company="T"),
@@ -84,7 +90,7 @@ def bom_stops_on_bridge_shutters(_seen={}):
             engines.bom({"Encore-Nov-2026-00-09": sp}, "test/probe-bom.xlsx", client="T")
             _seen["stops"] = False
         except RuntimeError as e:
-            _seen["stops"] = "hinge crank" in str(e)
+            _seen["stops"] = bool(re.search(BOM_STOP, str(e)))
     return _seen["stops"]
 
 
@@ -144,9 +150,14 @@ def test_asks_first_then_draws_the_bridge():
     assert not any(b["name"] == shelf for b in l.drawing.spec["model"]["blocks"])
     if bom_stops_on_bridge_shutters():                              # engine v30+: the engine's reason is shown, issue stays blocked
         bomck = next(ch for ch in j.auto if ch["title"] == "Bill of material matches the drawing")
-        assert not bomck["ok"] and "hinge crank could not be found" in bomck["note"] and "engine change" in bomck["note"], bomck
+        why = re.search(BOM_STOP, bomck["note"])
+        assert not bomck["ok"] and bomck["note"].startswith("The bill of material could not be made: Product 02") and why, bomck
+        if why.group(0).startswith("hinge crank"):                  # up to v38 the desk adds that it needs an engine change
+            assert "engine change" in bomck["note"], bomck
         assert all(ch["ok"] for ch in j.auto if ch is not bomck), j.auto
-        assert "hinge crank could not be found" in c.get(A + "/view/2").text
+        assert why.group(0) in c.get(A + "/view/2").text            # the engine's own reason, in the Bridge box
+        with db.Session() as s:
+            assert "Bill of material not made" in s.get(db.EngineRequest, j.request_id).text
         assert c.post(A + "/bridge/2/check").status_code == 400
         return
     assert all(ch["ok"] for ch in j.auto), j.auto
@@ -455,7 +466,8 @@ def test_overall_depth_kept_bom_and_dimension_lines(caplog):
 
 def test_bom_failure_reason_logged_and_shown(caplog):
     """2. When the engine can't make the BOM, its own reason is logged and shown in the Bridge box (not just "could not be
-    made"). Engine v30: a bridge drawing that keeps a shutter stops on the hinge crank (an engine change, listed for Kushal)."""
+    made"). Engine v30: a bridge drawing that keeps a shutter stops on the hinge crank (an engine change, listed for Kushal);
+    v39+: it stops because no hinge is listed in the file's hardware list (the desk writes none there yet, issue #135)."""
     skip()
     import logging
     caplog.set_level(logging.WARNING, logger="desk.aibridge")
@@ -467,9 +479,10 @@ def test_bom_failure_reason_logged_and_shown(caplog):
     assert j.status == "drawn", j.error
     ck = next(ch for ch in j.auto if ch["title"] == "Bill of material matches the drawing")
     if bom_stops_on_bridge_shutters():
-        assert not ck["ok"] and ck["note"].startswith("The bill of material could not be made: Product 03") and "hinge crank" in ck["note"]
-        assert any("bill of material could not be made" in r.getMessage() for r in caplog.records)
-        assert "hinge crank could not be found" in c.get(A + "/view/3").text        # in the Bridge box
+        why = re.search(BOM_STOP, ck["note"])
+        assert not ck["ok"] and ck["note"].startswith("The bill of material could not be made: Product 03") and why, ck
+        assert any("bill of material could not be made" in r.getMessage() and why.group(0) in r.getMessage() for r in caplog.records)
+        assert why.group(0) in c.get(A + "/view/3").text                             # in the Bridge box
         assert line(3).drawing.spec["bridge"]["bom_error"]
         with db.Session() as s:
             assert "Bill of material not made" in s.get(db.EngineRequest, j.request_id).text
