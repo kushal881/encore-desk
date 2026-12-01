@@ -106,6 +106,69 @@ def test_whole_frame_drawn_by_the_next_engine(size):
     assert all(c["ok"] for c in files["checks"]), files["checks"]
 
 
+LARGE = [("L2400 D900", [1200], None, None), ("L3000 D1200", [1500], [1500], True),
+         ("L4800 D1200", [1205, 2400, 3595], [2400], True), ("L6000 D1200", [1005, 2000, 3000, 4000, 4995], [2000, 4000], True)]
+
+
+@pytest.mark.parametrize("size, cross, legs, joints", LARGE)
+def test_large_tables_no_size_limit(size, cross, legs, joints):
+    """Kushal 1-Dec-2026: no size limit. Above L2100 x D1200: two beams (Encore rule), a cross beam under every top joint and more so
+    the top spans at most 1800 (Standards), the fewest middle leg pairs so a beam runs at most 2400 between legs (Standards)."""
+    if not engines.ENGINES_DIR:
+        pytest.skip("ENGINES_DIR not set")
+    m = _build(description=DESC.replace("L1500 D750", size))["model"]
+    assert (m.get("cross_beams"), m.get("support_legs"), m.get("joints")) == (cross, legs, joints)
+    assert m["beam_section"] == ([40, 40] if spec.whole_frame(engines.ENGINES_DIR) else [50, 50]) and "two_beams" not in m
+    sp = _build(description=DESC.replace("L1500 D750", size))
+    files = engines.draw(sp, "metal/large%s" % size[1:5])
+    assert all(c["ok"] for c in files["checks"]), files["checks"]
+
+
+def test_large_frame_follows_the_standards(monkeypatch):
+    if not engines.ENGINES_DIR:
+        pytest.skip("ENGINES_DIR not set")
+    monkeypatch.setattr(spec, "_limit", lambda k: dict(top_span_25=1000, beam_span_ms=1500, board_length=2400)[k])
+    m = _build(description=DESC.replace("L1500 D750", "L3000 D900"))["model"]
+    assert m["cross_beams"] == [755, 1500, 2245] and m["support_legs"] == [1500]          # top joint at 1500, on a cross beam
+
+
+def test_deep_tables_wait_for_the_engine_or_refuse_plainly(monkeypatch):
+    if not engines.ENGINES_DIR:
+        pytest.skip("ENGINES_DIR not set")
+    monkeypatch.setattr(spec, "knows", lambda d, o: False)
+    with pytest.raises(spec.CannotDraw) as e:
+        _build(description=DESC.replace("L1500 D750", "L1800 D1500"))
+    assert "deeper than 1200" in str(e.value) and "bridge drawing" in str(e.value)
+    monkeypatch.setattr(spec, "knows", lambda d, o: True)
+    m = _build(description=DESC.replace("L1500 D750", "L3600 D1500"))["model"]
+    assert (m["beams"], m["joint_y"], m["cross_beams_split"], m["cross_beams"], m["support_legs"]) == (3, [750], True, [1800], [1800])
+    with pytest.raises(spec.CannotDraw) as e:
+        _build(description=DESC.replace("L1500 D750", "L3000 D2500"))
+    assert "deeper than 2400" in str(e.value)
+
+
+def test_standards_row_added_to_an_old_table():
+    """Old data: a Standards table made before this change gets the new beam-span row; rows already there are not changed."""
+    from desk import standards
+    with db.Session() as s:
+        standards.seed(s); s.commit()
+        x = s.query(db.Standard).filter_by(key="beam_span_ms").one()
+        s.delete(x); s.query(db.Standard).filter_by(key="top_span_25").one().value = 1700; s.commit()
+    assert standards.value("beam_span_ms") == 2400 and standards.value("top_span_25") == 1700
+    with db.Session() as s:
+        s.query(db.Standard).filter_by(key="top_span_25").one().value = 1800; s.commit()
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_ENGINES_NEXT"), reason="TEST_ENGINES_NEXT not set")
+@pytest.mark.parametrize("size", ["L1800 D1500", "L3600 D1500", "L4800 D1800"])
+def test_deep_tables_drawn_by_the_next_engine(size):
+    edir = os.environ["TEST_ENGINES_NEXT"]
+    l = NS(name=NAME, description=DESC.replace("L1500 D750", size), qty=1)
+    sp = spec.build(edir, ORDER, l, read_line(l.name, l.description), {}, 1, finish=WHITE)
+    files = engines.draw(sp, "metal/deep%s" % size[1:5], edir)
+    assert all(c["ok"] for c in files["checks"]), files["checks"]
+
+
 @pytest.mark.parametrize("leg", ["C leg", "loop leg", "tilted leg"])
 def test_drawn_by_the_engine(leg):
     if not engines.ENGINES_DIR:
