@@ -346,7 +346,18 @@ def bom_reason(msg):
     if re.search(r"hinge crank could not be found", msg):
         msg += (" (The approved engine counts hinges only on its own product types, not yet on a bridge drawing with a shutter: "
                 "this needs an engine change, listed for Kushal in the engine request.)")
+    elif re.search(r"no hinge is listed|names no crank|names more than one crank", msg):   # engines #56 (encore-approved, 1-Dec-2026)
+        msg += (" (The hinge crank of this bridge drawing is not confirmed yet: say 0 crank (full overlay), 8 crank (half overlay) "
+                "or 16 crank (inset) in the request, then draw again.)")
     return msg
+
+
+crank_of, bom_hinges = engines.crank_of, engines.bom_hinges    # engines #56: kept in engines.py, used by every BOM
+
+
+def _product_sheet(wb):
+    """The product's sheet of a BOM workbook: "Product 9 ..." (engines #58, bom-purchase-list-v2) or "09 ..." (earlier)."""
+    return next((w for w in wb.worksheets if w.title[:2].isdigit() or re.match(r"Product \d+", w.title)), None)
 
 
 def _bom_panels(sp, o, no, jid, edir):
@@ -363,7 +374,7 @@ def _bom_panels(sp, o, no, jid, edir):
         wb = openpyxl.load_workbook(path)
     except Exception as e:                                            # a workbook that can't be read is a failed BOM, with the reason
         raise RuntimeError("the bill of material could not be read (%s: %s)" % (type(e).__name__, e))
-    ws = next((w for w in wb.worksheets if w.title[:2].isdigit()), None)
+    ws = _product_sheet(wb)
     if ws is None:
         return 0
     return int(sum(r[4] for r in ws.iter_rows(values_only=True) if r and isinstance(r[1], str) and r[1].startswith("PLPB") and isinstance(r[4], (int, float))))

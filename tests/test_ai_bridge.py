@@ -85,7 +85,15 @@ def bom_stops_on_bridge_shutters(_seen={}):
             _seen["stops"] = False
         except RuntimeError as e:
             _seen["stops"] = "hinge crank" in str(e)
+            _seen["listed"] = "no hinge is listed" in str(e)
     return _seen["stops"]
+
+
+def bom_counts_listed_hinges():
+    """Engines #56 (encore-approved, 1-Dec-2026): a blocks file with a shutter makes its BOM when its hinges are listed in the
+    model's hardware list with their crank; the desk lists them from its own hinge line. Found out with the same probe."""
+    bom_stops_on_bridge_shutters()
+    return bom_stops_on_bridge_shutters.__defaults__[0].get("listed", False)
 
 
 def test_engine_can_do_it_no_bridge():
@@ -135,7 +143,7 @@ def test_asks_first_then_draws_the_bridge():
     # draw: the AI edits the engine's own parts (base); the approved engine draws the blocks file
     base = engines.model_parts(line(2).drawing.spec["model"])
     shelf = next(b["name"] for b in base if b["name"].startswith("shelf"))
-    STATE["draw"] = dict(said="Shelf taken out for the open niche", remove=[shelf], set=[], add=[], hardware=[dict(item="Shelf pin", qty=0)], sizes=[450])
+    STATE["draw"] = dict(said="Shelf taken out for the open niche", remove=[shelf], set=[], add=[], hardware=[dict(item="Shelf pin", qty=0), dict(item="Soft-close hinge, crank 8", qty=6)], sizes=[450])
     c.post("%s/bridge/2/ai/%d/draw" % (A, j.id))
     j = job()
     assert j.status == "drawn", j.error
@@ -473,6 +481,16 @@ def test_bom_failure_reason_logged_and_shown(caplog):
         assert line(3).drawing.spec["bridge"]["bom_error"]
         with db.Session() as s:
             assert "Bill of material not made" in s.get(db.EngineRequest, j.request_id).text
+    elif bom_counts_listed_hinges():                                  # engines #56: the crank is not confirmed, so no hinge is listed
+        assert "crank TO BE CONFIRMED" in " ".join(h["desc"] for h in line(3).drawing.spec["hardware"])
+        assert not ck["ok"] and ck["note"].startswith("The bill of material could not be made: Product 03") and "no hinge is listed" in ck["note"]
+        assert "crank of this bridge drawing is not confirmed yet" in ck["note"]
+        assert any("bill of material could not be made" in r.getMessage() for r in caplog.records)
+        assert "is not confirmed yet" in c.get(A + "/view/3").text                  # in the Bridge box
+        assert line(3).drawing.spec["bridge"]["bom_error"]
+        with db.Session() as s:
+            assert "Bill of material not made" in s.get(db.EngineRequest, j.request_id).text
+        assert c.post(A + "/bridge/3/check").status_code == 400                     # issue stays blocked
     else:
         assert ck["ok"], ck
     # no laminate: a plain reason, before the engine is asked
@@ -481,6 +499,98 @@ def test_bom_failure_reason_logged_and_shown(caplog):
     with pytest.raises(RuntimeError, match="no laminate"):
         aibridge._bom_panels(dict(line(3).drawing.spec, swatches=[]), o, 3, j.id, engines.ENGINES_DIR)
     assert "engine change" in aibridge.bom_reason("Product 03 X: 1 shutter(s), but the hinge crank could not be found from the 3D model.")
+    for msg in ("Product 03 X: blocks product with shutter(s), but no hinge is listed in its hardware list. List every hinge ...",
+                'Product 03 X: the hinge "Soft-close hinge" listed on the drawing names no crank. Write 0 crank ...'):
+        assert "not confirmed yet" in aibridge.bom_reason(msg) and "engine change" not in aibridge.bom_reason(msg)
+    assert aibridge.bom_reason("") == "the engine gave no reason"
+
+
+def test_crank_given_bom_made_with_an_ai_change_waiting():
+    """Engines #56: a bridge drawing that keeps its shutter, with the crank named, gets its bill of material and passes the
+    check. An AI change still waiting on the drawing (Accept / Undo not pressed) is set aside by the bridge drawing."""
+    skip()
+    if not bom_counts_listed_hinges():
+        pytest.skip("the approved engines are older than #56")
+    j = _pedestal_request("glass shelf behind the shutter, half overlay hinges")
+    STATE["change"] = dict(kind="change", said="Height 650 -> 700", answer="", changes=[dict(path="model.H", value="700")])
+    STATE["compare"] = dict(lines=[dict(marker=0, matches=True, asked="700 high", drew="700 high")])
+    c.post(A + "/view/3/ai", data={"text": "make it 700 high"})
+    with db.Session() as s:
+        t = s.query(db.AiTurn).order_by(db.AiTurn.id.desc()).first()
+        tid, waiting = t.id, t.status == "trial"
+    STATE["draw"] = dict(said="Glass shelf", remove=[], set=[], hardware=[dict(item="Soft-close hinge, half overlay", qty=2)], sizes=[364],
+                         add=[dict(name="glass_shelf", box=[18, 40, 250, 382, 400, 258], mat="acc")])
+    c.post("%s/bridge/3/ai/%d/draw" % (A, j.id))
+    j = job()
+    assert j.status == "drawn", j.error
+    ck = next(ch for ch in j.auto if ch["title"] == "Bill of material matches the drawing")
+    assert ck["ok"], ck
+    d = line(3).drawing
+    assert not d.spec["bridge"]["bom_error"] and d.files.get("bom") and os.path.exists(d.files["bom"])
+    assert any(h["desc"].startswith("Soft-close hinge x") and "half overlay" in h["desc"] for h in d.spec["hardware"])
+    assert "hardware" not in d.spec["model"]                          # the hinge goes to the BOM engine only, not the product file
+    if waiting:
+        with db.Session() as s:
+            assert s.get(db.AiTurn, tid).status == "undone"
+
+
+def test_hinge_crank_words_for_the_bom_engine():
+    """Engines #56: every crank wording the AI or the engine uses is given to the BOM engine in its own words; an unconfirmed,
+    missing or double crank gives nothing (the engine then says why)."""
+    from desk import aibridge
+    for text, want in (("Soft-close hinge, crank 8", "8 crank (half overlay)"), ("hinge 8 mm crank", "8 crank (half overlay)"),
+                       ("Soft-close hinge, crank 0 (full overlay)", "0 crank (full overlay)"), ("hinge full overlay", "0 crank (full overlay)"),
+                       ("hinge 16 crank", "16 crank (inset)"), ("Inset hinge", "16 crank (inset)"), ("Half-overlay hinge", "8 crank (half overlay)"),
+                       ("hinge crank TO BE CONFIRMED in the hand check", ""), ("hinge 0 crank or 8 crank", ""), ("", ""), (None, "")):
+        assert aibridge.crank_of(text) == want, text
+    hw = lambda *d: dict(hardware=[dict(id="HW-%02d" % k, desc=x) for k, x in enumerate(d, 1)])
+    assert aibridge.bom_hinges(hw("Shelf pins 4 nos", "Soft-close hinge x6, crank 8 (2 shutters; 2 up to 900 high) (bridge drawing, counted by the desk)")) == \
+        [dict(item="Soft-close hinge, 8 crank (half overlay)", qty=6, unit="pcs")]
+    assert aibridge.bom_hinges(hw("Soft-close hinge x6, crank TO BE CONFIRMED in the hand check (3 shutters)")) == []
+    assert aibridge.bom_hinges(hw("Soft-close hinge x0, crank 8")) == []
+    assert aibridge.bom_hinges(hw("Soft-close hinge, 8 crank (pair)")) == []       # an engine line, not the desk's count: not taken
+    assert aibridge.bom_hinges({}) == [] and aibridge.bom_hinges(dict(hardware=None)) == [] and aibridge.bom_hinges(dict(hardware=[{}])) == []
+
+
+def test_bom_product_sheet_old_and_new_names(monkeypatch, tmp_path):
+    """Old data: a BOM made by an engine before #58 names the product sheet "09 ..."; from #58 (bom-purchase-list-v2) it is
+    "Product 9 ...". Both are counted; a workbook with neither counts 0."""
+    import openpyxl
+    from desk import aibridge
+    for title in ("09 T", "Product 9 T", "Start Here"):
+        wb = openpyxl.Workbook()
+        wb.active.title = "Summary"
+        ws = wb.create_sheet(title)
+        ws.append(["Part", "Made from", "Length (mm)", "Width (mm)", "Nos per piece"])
+        ws.append(["Side panel (left)", "PLPB 18 mm - T 1", 650, 432, 2])
+        ws.append(["Top", "PLPB 18 mm - T 1", 432, 364, 1])
+        ws.append(["PLPB 18 mm - T 1", "2440 x 1830 sheet", "=C9", "m2", 1])     # the "what to buy" line is not a panel
+        sheet = aibridge._product_sheet(wb)
+        if title == "Start Here":
+            assert sheet is None
+        else:
+            assert sheet.title == title
+        path = str(tmp_path / ("%s.xlsx" % title.replace(" ", "_")))
+        wb.save(path)
+        seen = {}
+        def fake_bom(specs, key, edir=None, client="Client"):
+            seen["specs"] = specs; return path
+        monkeypatch.setattr(engines, "bom", fake_bom)
+        sp = dict(swatches=[dict(code="T 1")], drawing={}, model=dict(type="blocks", blocks=[]),
+                  hardware=[dict(id="HW-01", desc="Soft-close hinge x4, crank 16 (2 shutters) (bridge drawing, counted by the desk)")])
+        o = load("Q-2026-10-444")
+        assert aibridge._bom_panels(sp, o, 3, 1, None) == (0 if title == "Start Here" else 3), title
+    # every BOM of the desk (engines.bom) gives a blocks file its hinges; the product file itself is not changed
+    sent = engines._with_hinges(sp)
+    assert sent["model"]["hardware"] == [dict(item="Soft-close hinge, 16 crank (inset)", qty=4, unit="pcs")]
+    assert "hardware" not in sp["model"]
+    old = dict(sp, model=dict(type="blocks", blocks=[], hardware=[dict(item="Soft-close hinge, crank 8", qty=99), dict(item="LED driver", qty=1)]))
+    assert engines._with_hinges(old)["model"]["hardware"] == [dict(item="LED driver", qty=1), dict(item="Soft-close hinge, 16 crank (inset)", qty=4, unit="pcs")]
+    engine_file = dict(sp, model=dict(type="pedestal"))                             # an engine product: sent as it is
+    assert engines._with_hinges(engine_file) is engine_file
+    unconfirmed = dict(sp, hardware=[dict(desc="Soft-close hinge x4, crank TO BE CONFIRMED in the hand check")])
+    assert engines._with_hinges(unconfirmed) is unconfirmed
+    assert engines._with_hinges({}) == {} and engines._with_hinges(dict(model=None)) == dict(model=None)
 
 
 def test_dimension_lines_for_sizes_and_empty_sizes():

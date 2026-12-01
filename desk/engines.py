@@ -286,6 +286,42 @@ def draw(spec, key, edir=None):
         shutil.rmtree(work, ignore_errors=True)
 
 
+CRANKS = (("16", r"\b16\s*(mm\s*)?crank\b|\bcrank\s*16\b|\binset\b"),
+          ("8", r"\b8\s*(mm\s*)?crank\b|\bcrank\s*8\b|\bhalf[\s-]*overlay\b"),
+          ("0", r"\b0\s*(mm\s*)?crank\b|\bcrank\s*0\b|\bfull[\s-]*overlay\b"))
+CRANK_WORDS = {"0": "0 crank (full overlay)", "8": "8 crank (half overlay)", "16": "16 crank (inset)"}
+
+
+def crank_of(text):
+    """The hinge crank named in a hardware line, in the engine's words ("8 crank (half overlay)"), or "" when it names none
+    or more than one (e.g. "crank TO BE CONFIRMED")."""
+    found = {c for c, rx in CRANKS if re.search(rx, text or "", re.I)}
+    return CRANK_WORDS[found.pop()] if len(found) == 1 else ""
+
+
+def bom_hinges(sp):
+    """The hinges of a bridge drawing for the BOM engine (engines #56: a blocks file with shutters lists its hinges in the
+    model's hardware list, each with its crank). Taken from the desk's own hinge line on the hardware list ("Soft-close hinge
+    x6, crank 8 ..."). Nothing when there is no shutter or the crank is not confirmed: the engine then says why."""
+    for h in sp.get("hardware") or []:
+        m = re.match(r"\s*Soft-close hinge x(\d+),", h.get("desc") or "")
+        cr = crank_of(h.get("desc")) if m else ""
+        if m and cr and int(m.group(1)) > 0:
+            return [dict(item="Soft-close hinge, " + cr, qty=int(m.group(1)), unit="pcs")]
+    return []
+
+
+def _with_hinges(sp):
+    """A copy of a product file for the BOM engine: a blocks file (AI bridge drawing) gets its hinges in its model's hardware
+    list (engines #56). Any other file, or one with no confirmed hinge, is sent as it is."""
+    hinges = bom_hinges(sp) if ((sp or {}).get("model") or {}).get("type") == "blocks" else []
+    if not hinges:
+        return sp
+    sp = json.loads(json.dumps(sp))
+    sp["model"]["hardware"] = [h for h in sp["model"].get("hardware") or [] if "hinge" not in str(h.get("item", "")).lower()] + hinges
+    return sp
+
+
 def bom(specs, key, edir=None, panel_saw=False, client="Client"):
     """The approved BOM engine (tool/bom.py) for a whole order: specs = {drawing number: issued specification}.
     panel_saw: the panel-saw cutting rules (--panel-saw: 4 mm saw cut, cut sizes, grain, optimised boards).
@@ -300,7 +336,7 @@ def bom(specs, key, edir=None, panel_saw=False, client="Client"):
         safe = re.sub(r'[<>:"/\\|?*]', "", client).strip() or "Client"
         serials = []
         for number, sp in specs.items():
-            json.dump(sp, open(os.path.join(work, "Other", "%s-%s.json" % (number, safe)), "w", encoding="utf-8"), indent=1)
+            json.dump(_with_hinges(sp), open(os.path.join(work, "Other", "%s-%s.json" % (number, safe)), "w", encoding="utf-8"), indent=1)
             serials.append(str(int(number.rsplit("-", 1)[1])))
         out = os.path.join(FILES, key)
         os.makedirs(os.path.dirname(out), exist_ok=True)
