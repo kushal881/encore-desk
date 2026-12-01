@@ -1182,6 +1182,8 @@ def _bridge_box(o, l, sh, turns, user):
     j = aibridge.current_job(l.id)
     if j is not None and j.status == "cancelled":
         j = None
+    if j is not None and not bridge._locked(o, l):
+        j = aibridge.fill_known(j, l)                                   # issue #142: an answered point is not asked again
     d = sh["r"] if sh.get("r") is not None else l.drawing
     is_ai = d is not None and aibridge.is_ai(d)
     bridged = any(x["state"] == "bridge" for tr in turns for x in getattr(tr, "lines", []))
@@ -1305,7 +1307,8 @@ def ai_ask(ref: str, no: int, text: str = Form(""), marker: int = Form(0), use_r
         waiting = s.scalars(select(db.AiTurn).where(db.AiTurn.line_id == l.id, db.AiTurn.status == "trial", db.AiTurn.shown == sh["key"])
                             .order_by(db.AiTurn.id)).all()
     product = dict(product="Product %d" % l.no, name=l.name.split("(")[0].strip(), family=l.read["family"], qty=l.qty,
-                   issued=("Rev %s" % l.last_rev.rev) if l.last_rev else "not issued")
+                   issued=("Rev %s" % l.last_rev.rev) if l.last_rev else "not issued",
+                   answered=assistant.known(l.questions, l.confirmed))          # issue #142: never asked again
     parts_ = []
     for w in waiting:                                                   # a change still waiting rides along (old data: one line)
         for p_ in (w.parts or [dict(marker=0, typed=w.typed, kind="change", said=w.said, values=w.values, answer="", dropped=False)]):

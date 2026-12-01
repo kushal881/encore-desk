@@ -279,8 +279,9 @@ def test_hardware_follows_the_drawing_and_sizes_need_dimension_lines(monkeypatch
     assert 237 in bc.dimensions(line(3).drawing.files["dxf"])
     if "hinge" in old_hw.lower():
         assert not any(x in text for x in old_hw.split(";") if "hinge" in x.lower())
-    # the Bridge box: assumptions folded after 3
-    assert "2 more" in c.get(A + "/view/3").text
+    # the Bridge box: assumptions folded after 3 (issue #142: the glass shelf's supports, not drawn, are one more assumption)
+    assert "3 more" in c.get(A + "/view/3").text
+    assert any(h.startswith("Glass shelf support stud (glass grip) x4 (4 per glass shelf, ASSUMED)") for h in hw), hw
     # a bridge that keeps one shutter: hinges counted from it, crank as the AI said
     from desk import aibridge, bridgecheck
     one = [dict(name="shutter_left", box=[0, 0, 100, 400, 18, 800], mat="board"), dict(name="shutter_right", box=[400, 0, 100, 800, 18, 1500], mat="board")]
