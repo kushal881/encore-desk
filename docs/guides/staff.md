@@ -35,7 +35,7 @@ Every project starts from an Odoo quotation, or from a past order the client wan
 
 **From an Odoo quotation**
 
-1. Menu → **New project** (or the dashboard's **New project or remake ›**).
+1. Menu → **New project** (or the dashboard's **Start**).
 2. On the left, **From an Odoo quotation**, search by quotation number or client. Only quotations whose opportunity is still open are listed; won/lost ones and quotations already on the desk are hidden.
 3. Tick the quotation and type the **Server folder no.** (for example 05).
 4. Click **Create project & read products**. The desk reads every product line from Odoo.
