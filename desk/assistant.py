@@ -309,3 +309,33 @@ def compare(product, items, parts, engines_dir):
     r = _call(BRIDGE_INSTRUCTIONS + _rules(engines_dir), _bridge_user(product, req, [], extra="ENGINE PARTS (name LxDxH): " + sizes) + "\n" + COMPARE_TASK, COMPARE_SCHEMA)
     return [dict(marker=int(x.get("marker") or 0), matches=bool(x.get("matches")), asked=str(x.get("asked") or "")[:200], drew=str(x.get("drew") or "")[:200])
             for x in r.get("lines") or []]
+
+
+# ---- issue #95, "sketch to drawing": read a client's hand sketch -------------------------------------------------------------
+SKETCH_SCHEMA = {"type": "object", "properties": {
+    "lines": {"type": "array", "items": {"type": "object", "properties": {"text": STR, "value": NUM, "unclear": {"type": "boolean"}},
+                                         "required": ["text", "value", "unclear"], "additionalProperties": False}},
+    "questions": {"type": "array", "items": {"type": "object", "properties": {"text": STR, "options": {"type": "array", "items": STR}},
+                                             "required": ["text", "options"], "additionalProperties": False}},
+    "assumptions": {"type": "array", "items": STR}, "engine": {"type": "boolean"}, "summary": STR},
+    "required": ["lines", "questions", "assumptions", "engine", "summary"], "additionalProperties": False}
+
+SKETCH_TASK = """TASK: read the client's sketch attached above, for this product. List what you see in plain words, one line each,
+e.g. "Run A: 600 + 800 + 800 + 800 = 3000", "Sink in module 2" (value = the size in mm on that line, 0 when it has none). Mark
+unclear = true for anything you could not read, and NEVER guess it: ask. Ask about what is missing or unclear, and where the sizes
+do not add up, ask which one is right - one point per question, with options. Anything the sketch does not say comes from
+Encore's standards and product knowledge: list it as an assumption ("Base units 580 deep"). engine = true only when the engine's
+product file for this product (CURRENT MODEL below, when given) can show everything on the sketch by changing its values."""
+
+
+def sketch_read(image, product, model, engines_dir):
+    """image = (media type, base64). -> dict(lines, questions, assumptions, engine, summary). Needs the AI key."""
+    text = _bridge_user(product, "Read the client's sketch.", [], extra="CURRENT MODEL: %s" % (json.dumps(model, sort_keys=True) if model else "none (the engine cannot draw this product)"))
+    user = [{"type": "image", "source": {"type": "base64", "media_type": image[0], "data": image[1]}}, {"type": "text", "text": text + "\n" + SKETCH_TASK}]
+    r = _call(BRIDGE_INSTRUCTIONS + _rules(engines_dir), user, SKETCH_SCHEMA)
+    if r.get("kind") == "cannot" and "lines" not in r:
+        raise RuntimeError(r.get("answer") or "The assistant could not be reached")
+    lines = [dict(text=str(x.get("text", ""))[:300], value=float(x.get("value") or 0), unclear=bool(x.get("unclear"))) for x in r.get("lines") or [] if x.get("text")]
+    qs = [dict(text=str(q.get("text", ""))[:300], options=[str(o)[:80] for o in (q.get("options") or [])][:6]) for q in r.get("questions") or [] if q.get("text")]
+    return dict(lines=lines[:60], questions=qs[:8], assumptions=[str(a)[:300] for a in r.get("assumptions") or []][:10],
+                engine=bool(r.get("engine")) and bool(model), summary=str(r.get("summary") or "")[:300])

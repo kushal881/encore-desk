@@ -1,6 +1,6 @@
 {# Client references (issue #72). refs_box(o, line_no, back, compact): thumbnails, open / tick / remove, and the upload form.
    line_no 0 = the whole order and every product (project page); a number = that product and the whole order. #}
-{% macro refs_box(o, line_no, back, compact=False) %}
+{% macro refs_box(o, line_no, back, compact=False, sketch=False) %}
 {% set rs = references_for(o.id, line_no if line_no else none, role) %}
 {% set staff_up = role != 'Production' %}
 <div class="card" id="references">
@@ -15,6 +15,7 @@
       </a>
       <div class="small" style="overflow-wrap:anywhere"><b>{{ 'Product %d'|format(r.line_no) if r.line_no else 'Whole order' }}</b> · {{ r.name }}</div>
       {% if r.note %}<div class="sub small">{{ r.note }}</div>{% endif %}
+      {% if sketch and r.kind == 'image' and staff_up %}<form method="post" action="/orders/{{ o.source_ref }}/sketch/{{ line_no }}/{{ r.id }}/read"><button class="sm" title="The AI reads the sizes and asks about what it can't read">Read this sketch</button></form>{% endif %}
       <div class="sub small">{{ r.by }}, {{ r.at|when }}{% if r.show_client %} · <span class="tag info">client sees it</span>{% endif %}{% if r.for_production %} · <span class="tag ok">for production</span>{% endif %}</div>
       {% if staff_up and not compact %}
       <form method="post" action="/references/{{ r.id }}/flags" class="small" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
