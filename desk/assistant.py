@@ -248,7 +248,14 @@ needed for the request: "remove" = names of base blocks to take out, "set" = bas
 crank (0 full overlay, 8 half overlay, 16 inset), drawer channels, handles, LED profiles and drivers, glass shelves, locks,
 brackets. Count from the drawing, not from the engine's old list (e.g. 2 shutters up to 900 high = 4 hinges). Give every new
 non-board part a name that says what it is ("led_profile", "glass_shelf"). "sizes" = every size in mm the user gave (each is
-checked on the drawing for a part and for a dimension line).
+checked on the drawing for a part and gets a dimension line: draw each as a part's own size or as the distance between two
+parts' edges).
+OVERALL SIZE: keep the product's overall size L x D x H (OVERALL SIZE below) unless the request asks for a new one. It is
+counted the way the engine counts it: width from the outside of one side to the other; depth from the face of the fronts to
+the outside of the back; height from the floor (feet included) to the top. The fronts (shutters, drawer fronts, glass doors,
+flaps) and the back sit INSIDE the depth: y from 0 (the face of the fronts) to D (the outside of the back), as in the base
+blocks. Never put a front in front of y = 0 or a part behind y = D. Only handles, knobs and locks stand out in front of the
+fronts (y below 0); they are not counted in the overall size.
 said: one short line of what you drew."""
 
 COMPARE_TASK = """TASK: the engine has redrawn the product. For each numbered request line, compare what was asked with the parts
@@ -280,9 +287,12 @@ def bridge_plan(product, request, markers, engines_dir):
     return dict(questions=qs[:8], assumptions=[str(a)[:300] for a in r.get("assumptions") or []][:10], summary=str(r.get("summary") or "")[:300])
 
 
-def bridge_draw(product, request, markers, answers, assumptions, base, engines_dir):
-    """-> dict(said, remove, set, add, hardware, sizes) for the blocks product file. Needs the AI key."""
-    r = _call(BRIDGE_INSTRUCTIONS + _rules(engines_dir), _bridge_user(product, request, markers, answers, assumptions, base) + "\n" + DRAW_TASK, DRAW_SCHEMA)
+def bridge_draw(product, request, markers, answers, assumptions, base, engines_dir, size="", correction=""):
+    """-> dict(said, remove, set, add, hardware, sizes) for the blocks product file. Needs the AI key.
+    size = the overall size on the sheet ("400 x 450 x 650"); correction = what the desk found wrong with the last answer
+    (the AI is asked once to draw it again)."""
+    extra = "\n".join(x for x in ("OVERALL SIZE (L x D x H, as on the sheet): %s" % size if size else "", correction) if x)
+    r = _call(BRIDGE_INSTRUCTIONS + _rules(engines_dir), _bridge_user(product, request, markers, answers, assumptions, base, extra) + "\n" + DRAW_TASK, DRAW_SCHEMA)
     if r.get("kind") == "cannot" and "add" not in r:
         raise RuntimeError(r.get("answer") or "The assistant could not be reached")
     return dict(said=str(r.get("said") or "")[:300], remove=[str(x) for x in r.get("remove") or []], set=list(r.get("set") or []),
