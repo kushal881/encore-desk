@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% set help_page = 'issue' %}
 {% block title %}Issue drawings · {{ o.source_ref }}{% endblock %}
+{% from "_help.html" import help %}
 {% block crumb %}{% endblock %}
 {% block body %}
 {% include "_ordernav.html" %}
@@ -18,7 +19,7 @@
 .sbtn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid #D6D3CA;background:#fff;color:#17191C;font-weight:600;text-decoration:none}
 </style>
 <div class="cols" style="flex-direction:column;align-items:stretch;max-width:980px">
-  <div class="label">{{ o.client.name }} · Steps 5 – 7 · Issue, client approval and production</div>
+  <div class="label">Steps 5 – 7</div>
   {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;color:#B91C1C;background:#FDE8E8">{{ error }}</div>{% endif %}
 
   <div class="card step">
@@ -28,42 +29,40 @@
       <input type="hidden" name="back" value="issue">
       <div class="label">Ready to issue ({{ to_issue|length }})</div>
       {% for l in to_issue %}<label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked onchange="pick()" value="{{ l.no }}" class="pk" style="min-height:auto;width:20px;height:20px">
-        Product {{ l.no }} · {{ l.name.split('(')[0] }} · {% if l.last_rev %}new revision after Rev {{ l.last_rev.rev }}{% else %}Rev A{% endif %}{% if l.review %} <span class="tag ok">checked</span>{% else %} <span class="tag ask">not checked in the viewer</span>{% endif %}</label>{% endfor %}
+        Product {{ l.no }} · {{ l.name.split('(')[0] }} · {% if l.last_rev %}new revision after Rev {{ l.last_rev.rev }}{% else %}Rev A{% endif %}{% if l.review %} <span class="tag ok">checked</span>{% else %} <span class="tag ask">Your review</span>{% endif %}</label>{% endfor %}
       <input type="hidden" name="nos" id="nos" value="{{ to_issue|map(attribute='no')|join(',') }}">
       {% if not o.client.folder_no %}<label for="fno" class="small" style="font-weight:600">Folder number for {{ o.client.name }}</label>
-      <input id="fno" name="folder_no" required inputmode="numeric" pattern="[0-9]+" placeholder="for example 06">{% endif %}
-      <div><button class="primary">Issue the drawings picked</button></div>
-      {% if not_ready %}<div class="small">Not ready yet:{% for l, why in not_ready %} <span class="tag ask">Product {{ l.no }}: {{ why }}</span>{% endfor %}</div>{% endif %}
+      <input id="fno" name="folder_no" required inputmode="numeric" pattern="[0-9]+" placeholder="e.g. 06">{% endif %}
+      <div style="display:flex;align-items:center;gap:6px"><button class="primary" aria-label="Issue the drawings picked">Issue</button>{{ help("An issued drawing is never changed. A later change makes a new revision.", "About issuing") }}</div>
+      {% if not_ready %}<div class="small">Not ready:{% for l, why in not_ready %} <span class="tag ask">Product {{ l.no }}: {{ why }}</span>{% endfor %}</div>{% endif %}
     </form>
-    {% elif not cur %}<div class="sub">Nothing is ready to issue yet. Specify the products and draw the previews first.</div>{% endif %}
-    {% if not to_issue and not_ready %}<div class="small">Not ready yet:{% for l, why in not_ready %} <span class="tag ask">Product {{ l.no }}: {{ why }}</span>{% endfor %}</div>{% endif %}
+    {% elif not cur %}<div class="sub">Nothing ready yet</div>{% endif %}
+    {% if not to_issue and not_ready %}<div class="small">Not ready:{% for l, why in not_ready %} <span class="tag ask">Product {{ l.no }}: {{ why }}</span>{% endfor %}</div>{% endif %}
 
     {% if cur %}
     <div class="label">Issued drawings ({{ cur|length }})</div>
     {% for l, r in cur %}<div class="small">{{ r.number }} · Product {{ l.no }} · {{ l.name.split('(')[0] }} · Rev {{ r.rev }}{% if l.no in locked %} <span class="tag ok">issued and approved</span>{% elif not l.issued_current %} <span class="tag ask">changed since, not issued</span>{% endif %}</div>{% endfor %}
-    <div class="small">Combined PDF <a href="/orders/{{ o.source_ref }}/combined.pdf" target="_blank" rel="noopener">{{ combined }}</a> is made in serial order.</div>
+    <div class="small">Combined PDF <a href="/orders/{{ o.source_ref }}/combined.pdf" target="_blank" rel="noopener">{{ combined }}</a></div>
 
     <form method="post" action="/orders/{{ o.source_ref }}/email" class="card" style="background:#FAFAF8;gap:10px">
-      <div style="font-weight:600">Email to client</div>
+      <div style="display:flex;align-items:center;gap:6px"><span style="font-weight:600">Email to client</span>{{ help("Every To address is put on the portal access list when you send, so they can sign in, and gets the email on its own with a personal link to the client portal. CC addresses get a copy without it and cannot sign in. Sent from info@encoreprimefurniture.com through Google Workspace.", "About the email") }}</div>
       <div class="f"><span class="small">Template</span><div class="seg2">{% for k, v in kinds.items() %}<a class="{{ 'on' if k == kind }}" href="?t={{ k }}">{{ v[0] }}</a>{% endfor %}</div></div>
       <input type="hidden" name="kind" value="{{ kind }}">
       <div class="f"><label for="to" class="small">To</label><input id="to" name="to" value="{{ to }}" placeholder="client@company.com" required></div>
-      <div class="f"><label for="cc" class="small">CC</label><input id="cc" name="cc" placeholder="Optional, several separated by commas"></div>
+      <div class="f"><label for="cc" class="small">CC</label><input id="cc" name="cc" placeholder="Optional"></div>
       <div class="f"><label for="sub" class="small">Subject</label><input id="sub" name="subject" value="{{ subject }}" required></div>
       <div class="f"><label for="bd" class="small">Message</label><textarea id="bd" name="body" rows="9" required>{{ body }}</textarea></div>
       <label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="attach" value="1" checked style="min-height:auto;width:20px;height:20px"> Attach the combined PDF ({{ combined }})</label>
       <input type="hidden" name="can_set" value="1">
-      <label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="can_approve" value="1" checked style="min-height:auto;width:20px;height:20px"> These people can approve (otherwise view and comment)</label>
-      <div class="sub small">Every To address is put on the portal access list when you send, so they can sign in, and gets the email on its own with a personal link to the client portal. CC addresses get a copy without it and cannot sign in.</div>
-      <div><button class="primary">Send email</button></div>
-      <div class="sub small">Sent from {{ 'info@encoreprimefurniture.com' }} through Google Workspace. Until the client portal is ready, the client approves by replying.{% if not mail_on %} <b style="color:#9A4508">Email is not set up yet: add SMTP_PASSWORD in Railway.</b>{% endif %}</div>
+      <label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="can_approve" value="1" checked style="min-height:auto;width:20px;height:20px"> Can approve</label>
+      <div><button class="primary" aria-label="Send email">Send</button></div>
+      {% if not mail_on %}<div class="sub small"><b style="color:#9A4508">Email is not set up yet: add SMTP_PASSWORD in Railway.</b></div>{% endif %}
     </form>
     {% for m in mails[:5] %}<div class="sub small">{{ m.at|when }} · {{ m.by }} · to {{ m.to }} · {{ m.subject }}{% if m.attachment %} · PDF attached{% endif %} {% if m.error %}<span class="tag bad">not sent</span> {{ m.error }}{% else %}<span class="tag ok">sent</span>{% endif %}</div>{% endfor %}
     {% endif %}
 
     <div class="card" style="background:#FAFAF8;gap:8px" id="access">
-      <div style="font-weight:600">Portal access for this order</div>
-      <div class="sub small">Only these emails will be able to sign in to the client portal. The client's emails from the Odoo quotation are added by themselves. CC addresses and forwarded mails cannot sign in.</div>
+      <div style="display:flex;align-items:center;gap:6px"><span style="font-weight:600">Portal access</span>{{ help("Only these emails can sign in to the client portal. The client's emails from the Odoo quotation are added by themselves. CC addresses and forwarded mails cannot sign in. Every addition and removal is logged in the project history.", "About portal access") }}</div>
       {% if no_email %}<form method="post" action="/orders/{{ o.source_ref }}/access" id="no-email" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
         <div class="f" style="flex:2 1 220px"><label for="ne" class="small"><b style="color:#9A4508">No client email in Odoo</b></label><input id="ne" name="email" type="email" required placeholder="client@company.com"></div>
         <input type="hidden" name="can" value="approve"><button class="sm primary" style="min-height:44px">Add</button>
@@ -76,21 +75,19 @@
         <div class="signin" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <span>Can sign in: {% if st[0] %}<span class="tag ok">yes</span>{% else %}<span class="tag bad">no</span>{% endif %}{% if st[1] %} ({{ st[1] }}){% endif %}</span>
           {% if lc %}<span class="sub">· Last sign-in code {{ lc.at|when }}: {% if lc.ok %}sent{% else %}not sent, {{ lc.error }}{% endif %}</span>{% endif %}
-          {% if can_test %}<form method="post" action="/orders/{{ o.source_ref }}/access/{{ a.id }}/test-code" style="margin:0 0 0 auto"><button class="sm">Send a test sign-in code</button></form>{% endif %}
-        </div></div>{% else %}<div class="sub small">Nobody yet.</div>{% endfor %}
+          {% if can_test %}<form method="post" action="/orders/{{ o.source_ref }}/access/{{ a.id }}/test-code" style="margin:0 0 0 auto"><button class="sm" aria-label="Send a test sign-in code">Test</button></form>{% endif %}
+        </div></div>{% endfor %}
       <form method="post" action="/orders/{{ o.source_ref }}/access" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
-        <div class="f" style="flex:2 1 220px"><label for="ae" class="small">Give access to another email</label><input id="ae" name="email" required placeholder="name@client.com"></div>
+        <div class="f" style="flex:2 1 220px"><label for="ae" class="small">Add email</label><input id="ae" name="email" required placeholder="name@client.com"></div>
         <div class="f" style="flex:1 1 140px"><label for="an" class="small">Name</label><input id="an" name="name" placeholder="Optional"></div>
         <div class="f" style="flex:1 1 140px"><label for="ac" class="small">Can</label><select id="ac" name="can"><option value="approve">Approve</option><option value="view">View &amp; comment</option></select></div>
         <button class="sm primary" style="min-height:44px">Add</button>
       </form>
-      <div class="sub small">Every addition and removal is logged in the project history. Invitations are sent once the client portal is switched on.</div>
     </div>
   </div>
 
   <div class="card step">
-    <div class="stephead"><span class="stepno {{ 'now' if o.stage == 'sent' }}">6</span><div style="font-weight:600;font-size:17px">Client approval</div></div>
-    {% if not cur %}<div class="sub">After issue.</div>{% endif %}
+    <div class="stephead"><span class="stepno {{ 'now' if o.stage == 'sent' }}">6</span><div style="font-weight:600;font-size:17px">Client approval</div>{{ help("After approval the client drawing is locked. Only production drawings can change, and only with admin permission. When every issued drawing is approved, the order moves on to production.", "About client approval") }}</div>
     {% for l, r in cur %}{% set ap = answers[r.id] %}
     <details {% if not ap %}open{% endif %} style="border-top:1px solid #EEECE6;padding-top:8px">
       <summary><b>{{ r.number }} Rev {{ r.rev }}</b> · Product {{ l.no }} ·
@@ -103,19 +100,18 @@
         <div class="f" style="flex:1 1 140px"><label class="small" for="dg{{ r.id }}">Designation</label><input id="dg{{ r.id }}" name="designation"></div>
         <div class="f" style="flex:1 1 120px"><label class="small" for="hw{{ r.id }}">How</label><select id="hw{{ r.id }}" name="how"><option>email</option><option>phone</option><option>signed PDF</option></select></div>
         <div class="f" style="flex:1 1 140px"><label class="small" for="dt{{ r.id }}">Date</label><input id="dt{{ r.id }}" name="on" type="date" value="{{ today }}"></div>
-        <div class="f" style="flex:2 1 220px"><label class="small" for="pf{{ r.id }}">Attach approval (mail / signed PDF)</label><input id="pf{{ r.id }}" name="proof" type="file"></div>
-        <div class="f" style="flex:3 1 260px"><label class="small" for="nt{{ r.id }}">Note (the change asked, if any)</label><input id="nt{{ r.id }}" name="note"></div>
+        <div class="f" style="flex:2 1 220px"><label class="small" for="pf{{ r.id }}">Proof (mail / signed PDF)</label><input id="pf{{ r.id }}" name="proof" type="file"></div>
+        <div class="f" style="flex:3 1 260px"><label class="small" for="nt{{ r.id }}">Note</label><input id="nt{{ r.id }}" name="note"></div>
         <button class="sm primary" style="min-height:44px">Record</button>
       </form>{% endif %}
     </details>
     {% endfor %}
-    <div class="sub small">After approval the client drawing is locked. Only production drawings can change, and only with admin permission. When every issued drawing is approved, the order moves on to production.</div>
   </div>
 
   <div class="card step">
-    <div class="stephead"><span class="stepno {{ 'now' if o.stage in ('approved', 'production') }}">7</span><div style="font-weight:600;font-size:17px">Production set</div></div>
-    <div class="small">Made from the approved set, with the job order and deadline, and no client details.{% if sets %} {{ sets|length }} production set{{ '' if sets|length == 1 else 's' }} made.{% endif %}</div>
-    <div><a class="sbtn" href="/orders/{{ o.source_ref }}#next">Release and production drawings on the project page</a></div>
+    <div class="stephead"><span class="stepno {{ 'now' if o.stage in ('approved', 'production') }}">7</span><div style="font-weight:600;font-size:17px">Production set</div>{{ help("Made from the approved set, with the job order and deadline, and no client details. Release it from the Order summary.", "About the production set") }}</div>
+    {% if sets %}<div class="small">{{ sets|length }} production set{{ '' if sets|length == 1 else 's' }} made</div>{% endif %}
+    <div><a class="sbtn" href="/orders/{{ o.source_ref }}#next" aria-label="Release and production drawings on the Order summary">Open</a></div>
   </div>
 </div>
 <script>
