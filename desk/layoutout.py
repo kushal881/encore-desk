@@ -25,6 +25,20 @@ def schedule(lay, rows):
     return out
 
 
+def odoo_list(lay, rows):
+    """Products from the layout (Kushal 01-Dec-2026, #102 option A): the desk does NOT create products; it lists the placed
+    furniture for sales to add to the Odoo quotation, so Odoo stays the one source. Same item and size in several rooms is one
+    line. -> [dict(item, size, qty, std, rooms)] in schedule order."""
+    out = {}
+    for r in schedule(lay, rows):
+        k = (r["item"], r["size"], r["std"])
+        e = out.setdefault(k, dict(item=r["item"], size=r["size"], std=r["std"], qty=0, rooms=[]))
+        e["qty"] += r["qty"]
+        if r["room"] not in e["rooms"]:
+            e["rooms"].append(r["room"])
+    return list(out.values())
+
+
 def dxf(lay, rows, path):
     """Writes the layout as a .dxf (mm): walls, glass, doors, windows, columns, room names and sizes, furniture with labels."""
     plan = lay.plan or {}

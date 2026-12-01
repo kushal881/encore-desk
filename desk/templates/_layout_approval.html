@@ -19,6 +19,16 @@
     <a class="btn" style="padding:6px 12px" href="/orders/{{ o.source_ref }}/layout/out.dxf">DXF</a>
     {% if converter %}<a class="btn" style="padding:6px 12px" href="/orders/{{ o.source_ref }}/layout/out.dwg">.dwg</a>{% else %}<span class="sub">.dwg: converter not installed yet; send the DXF</span>{% endif %}
   </div>
+  {% if odoo %}
+  <div style="border-top:1px solid #F0EEE8;padding-top:8px;display:flex;flex-direction:column;gap:4px" class="small" id="odoo">
+    <div style="display:flex;gap:8px;align-items:center"><b style="flex-grow:1">For the Odoo quotation ({{ odoo|length }} line{{ 's' if odoo|length != 1 }})</b>
+      <a class="btn" style="padding:4px 10px" href="/orders/{{ o.source_ref }}/layout/odoo.csv">Download (Excel / CSV)</a></div>
+    <div class="sub">Sales adds these to the Odoo quotation; the desk doesn't create products. Once they are in Odoo they come in as quotation changes, like any other line.</div>
+    <div role="table" aria-label="Furniture for the Odoo quotation" style="display:flex;flex-direction:column;gap:2px">
+      {% for x in odoo %}<div role="row" style="display:grid;grid-template-columns:minmax(120px,2fr) minmax(90px,1fr) 40px 70px minmax(90px,1.4fr);gap:6px">
+        <span role="cell">{{ x.item }}</span><span role="cell">{{ x.size }}</span><span role="cell"><b>{{ x.qty }}</b></span><span role="cell"><span class="tag {{ 'ask' if x.std == 'custom' else 'dim' }}">{{ x.std }}</span></span><span role="cell" class="sub">{{ x.rooms|join(', ') }}</span></div>{% endfor %}
+    </div>
+  </div>{% endif %}
   {% if lay.sent_at %}
   <div style="border-top:1px solid #F0EEE8;padding-top:8px;display:flex;flex-direction:column;gap:4px" class="small">
     <div><b>Client:</b> sent {{ lay.sent_at|when }} by {{ lay.sent_by }} ·
