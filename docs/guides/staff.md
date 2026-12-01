@@ -58,8 +58,9 @@ The desk fills in everything it can from Odoo and Encore's standard rules. It on
 1. Open the project. The big button says **Answer N questions ›**.
 2. Each question names the product (for example "Product 6. Which side is the shutter hinged?"). Click one of the offered options, or type in **Your answer**, then click **Answer**.
 3. Not sure yet? Click **Skip for now** and come back later. The product cannot be drawn until its questions are answered.
-4. **Areas (optional):** on Specify, click **+ Add area** to split a product's quantity by area (for example 30 in Open office, 26 in Training room). The areas must add up to the product quantity. Click **Save areas**.
-5. When a product is ready, click **Draw the preview →**. The engine draws it (stage 3, Generate).
+4. **Description: what the desk understood** (on Specify) lists every line of the quotation description: **Read** (with what it was read as), **Set aside** (with the reason, for example delivery or installation), or **Not understood**. A line that is not understood is asked back in its own words: "What does this line mean?". Pick **Frame**, **Finish**, **Hardware** or **Size** and the line goes into the drawing notes. Pick **Ignore this line** to set it aside. Pick **Something else**, or type what it means, and it goes into the notes too, but someone must click **Checked by hand** on Specify before the drawing can be issued. Questions marked **New since the update** appeared after a desk update. Issued and client-approved products never get new questions.
+5. **Areas (optional):** on Specify, click **+ Add area** to split a product's quantity by area (for example 30 in Open office, 26 in Training room). The areas must add up to the product quantity. Click **Save areas**.
+6. When a product is ready, click **Draw the preview →**. The engine draws it (stage 3, Generate).
 
 **If a product looks like a past one,** the project page shows **Same as a past drawing**. Use **Remake exactly** to copy that approved specification instead of answering again.
 

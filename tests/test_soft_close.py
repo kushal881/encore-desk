@@ -42,7 +42,7 @@ def test_build_sets_the_key_only_when_quoted():
     ans = {"size": "L1200 D450 H750", "shelves": "1"}
     plain = spec.build(engines.ENGINES_DIR, order, l, read_line(l.name, l.description), ans, 2)
     assert "soft_close_channels" not in plain                                   # old behaviour: nothing asked
-    l2 = NS(name=l.name, description=(l.description or "") + "\nSoft close drawer channels", qty=l.qty)
+    l2 = NS(name=l.name, description=(l.description or "") + "\nSoft close channels", qty=l.qty)   # issue #129: not "drawer" (a shutter storage with drawers is a bridge drawing)
     soft = spec.build(engines.ENGINES_DIR, order, l2, read_line(l2.name, l2.description), ans, 2)
     assert soft["soft_close_channels"] is True
 

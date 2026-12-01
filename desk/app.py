@@ -224,9 +224,10 @@ def _fetch_photos(s, src):
             _save_photo(s, l.name, data, "Odoo")
 
 
-def _sync_questions(s, l):
+def _sync_questions(s, l, new_tag=()):
     """Unanswered questions follow the current reading rules (a line read by an earlier version may be asked something the
-    desk now knows, or be offered old choices). Answered questions are never changed. -> True when something changed."""
+    desk now knows, or be offered old choices). Answered questions are never changed. -> True when something changed.
+    Questions added here with a key in new_tag are marked "new since the update" (issue #129)."""
     if l.revisions:
         return False
     want = {q["key"]: q for q in l.read["questions"]}
@@ -242,7 +243,7 @@ def _sync_questions(s, l):
     have = {q.key for q in l.questions}
     for k, w in want.items():
         if k not in have:
-            l.questions.append(db.Question(key=k, text=w["text"], options=w["options"])); changed = True
+            l.questions.append(db.Question(key=k, text=w["text"], options=w["options"], since="update" if k in new_tag else "")); changed = True
     return changed
 
 
@@ -294,13 +295,15 @@ def load(ref):
             # finishes the preview still shows as placeholders (LAMINATE NAME + CODE): asked on Specify (issue #45)
             fq = finishcheck.questions(l.drawing.spec if l.drawing else None, l.read["fields"], {x["key"] for x in l.read["questions"]})
             l.read["questions"] += fq
-            changed |= _sync_questions(s, l)
+            changed |= _sync_questions(s, l, new_tag={x["key"] for x in l.read["questions"]} - {x["key"] for x in fq})
             if l.revisions:                                          # issued products: questions are not synced, so add these here
                 have = {q.key for q in l.questions}
                 for w in fq:
                     if w["key"] not in have:
                         l.questions.append(db.Question(key=w["key"], text=w["text"], options=w["options"])); changed = True
             l.size_text = fmt(l.read["size"]) if l.read["size"] else "size not found"
+            l.desc_lines = reading.account(l.read, l.questions)                 # issue #129: every line of the description
+            l.hand_check = reading.needs_hand_check(l.read, l.questions) if not l.revisions else []
             l.open_count = sum(1 for q in l.questions if not q.answer)
             _ = l.questions, l.drawing, l.changes, l.revisions
             l.confirmed = {}
@@ -326,6 +329,7 @@ def load(ref):
             _ = l.sets, l.marks, l.areas
             if l.remake:
                 l.open_count = 0                                     # an exact copy of a past drawing needs no answers
+                l.hand_check = []
             l.bridge = bridge.is_bridge(l)                            # issue #73: a drawing made outside the engine
             l.bridge_checked = l.bridge and bridge.checked(l.drawing)
             if l.bridge:
@@ -513,6 +517,7 @@ def _old_engine(l):
 
 def _ready(l):
     return bool(not l.cancelled_at and l.drawing and l.drawing.status == "preview" and not l.open_count and not any(c.status == "asked" for c in l.changes)
+                and not getattr(l, "hand_check", None)
                 and not getattr(l, "ai_waiting", False) and not _finish_gap(l) and (not bridge.is_bridge(l) or (bridge.checked(l.drawing) and bridge.auto_ok(l.drawing)))
                 and not _old_engine(l))
 
@@ -549,6 +554,8 @@ def _why_not_ready(l):
         return gap + ". Answer them on Specify before issuing"
     if l.open_count:
         return "questions to answer"
+    if getattr(l, "hand_check", None):                                    # issue #129
+        return "a description line answered \"Something else\" needs the hand check on Specify"
     if any(c.status == "asked" for c in l.changes):
         return "a change request is waiting for yes or no"
     if not l.drawing or l.drawing.status != "preview":
@@ -747,7 +754,20 @@ def _draw_lines(o, s, who, only=None):
         except (spec.CannotDraw, RuntimeError) as e:
             d.status, d.error = "failed", str(e)
             d.files = {"checks": e.checks} if isinstance(e, engines.EngineFailed) else {}
+            if getattr(e, "request", ""):                              # issue #129: the engine can't draw it as asked -> engine request
+                _file_request(s, o, l, e.request, who)
     s.commit()
+
+
+def _file_request(s, o, l, text, who):
+    """Files one engine request for a product the engine cannot draw as the quotation asks (not again while one is open)."""
+    product = l.name.split("(")[0].strip()
+    have = s.scalar(select(db.EngineRequest.id).where(db.EngineRequest.order_ref == o.source_ref[:80], db.EngineRequest.product == product,
+                                                       db.EngineRequest.text == text, db.EngineRequest.status.in_(("asked", "approved"))).limit(1))
+    if have is None:
+        s.add(db.EngineRequest(order_ref=o.source_ref[:80], product=product, asked_by=who, text=text))
+        s.add(db.Message(order_id=o.id, who="desk", text="Product %d (%s): the approved engines cannot draw it as the quotation asks. "
+                         "An engine request was filed; make it an AI bridge drawing meanwhile. %s" % (l.no, product, text)))
 
 
 @app.post("/orders/{ref}/draw")
@@ -1881,7 +1901,8 @@ def specify_page(request: Request, ref: str, no: int, area_error: str = "", user
     family = l.read["family"]
     if family == "other":
         family = spec.TYPE_BY_ANSWER.get(next((q.answer for q in l.questions if q.key == "family" and q.answer), "").strip().lower(), "other")
-    template = spec.TEMPLATES.get((family, spec.variant(family, l.name, l.read["fields"])), "")
+    key = (family, spec.variant(family, l.name, l.read["fields"], l.description or ""))
+    template = spec.template_label(key) if key in spec.TEMPLATES else ""
     if l.drawing is not None and l.drawing.status == "failed" and not cannot:
         cannot = l.drawing.error
     i = [x.no for x in o.lines].index(no)
@@ -1892,10 +1913,31 @@ def specify_page(request: Request, ref: str, no: int, area_error: str = "", user
         frame_read += (" (the approved %s design; the whole frame, beams too, in the quotation's pipe)" if spec.whole_frame(engines.dir_for(l.engine_for)[0])
                        else " (the approved %s design; legs in the quotation's pipe, beams 50 x 25 until the engine update for 40 x 40 beams is approved)") \
                       % reading.LEG_NAMES[fr["leg"]]
+    from . import bridge as _bridge
     return T.TemplateResponse(request, "specify.html", ctx(user, o=o, l=l, tab="specify", template=template, built=built, cannot=cannot, frame_read=frame_read,
+                              may_check=_bridge._may_upload(user),
                               summary=specify.summary(built) if built else [], statuses={x.no: specify.status(x) for x in o.lines},
                               done=sum(1 for x in o.lines if specify.status(x) == "done"), pos=i + 1, next_todo=nxt, area_error=area_error,
                               areas=[(a.area, int(a.qty)) for a in l.areas] or ([(l.read["area"], int(l.qty))] if l.read["area"] else [])))
+
+
+@app.post("/orders/{ref}/specify/{no}/linecheck/{qid}")
+def specify_linecheck(ref: str, no: int, qid: int, user=User):
+    """issue #129: the hand check of a description line answered "Something else": its note on the drawing was checked."""
+    from . import bridge
+    if not bridge._may_upload(user):
+        raise HTTPException(403, "Only designers, coordinators and administrators can tick the hand check")
+    o = load(ref)
+    l = next((x for x in o.lines if x.no == no), None)
+    if l is None or qid not in {q.id for q in l.hand_check}:
+        raise HTTPException(404)
+    with db.Session() as s:
+        q = s.get(db.Question, qid)
+        q.checked_by = user.name
+        s.add(db.Message(order_id=o.id, who="desk", text='Product %d: the description line "%s" was checked by hand by %s.'
+                         % (no, next((x["text"] for x in l.desc_lines if x["q"] is not None and x["q"].id == qid), ""), user.name)))
+        s.commit()
+    return RedirectResponse("/orders/%s/specify/%d#described" % (ref, no), status_code=303)
 
 
 @app.post("/orders/{ref}/specify/{no}/areas")
