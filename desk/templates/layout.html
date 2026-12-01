@@ -74,7 +74,7 @@
         <form method="post" action="/orders/{{ o.source_ref }}/layout/plan" enctype="multipart/form-data" style="display:flex;flex-direction:column;gap:6px;margin-top:6px">
           <label class="small" for="lplanfile">Client floor plan (.dwg or .dxf) or a sketch (photo or PDF)</label>
           <input type="file" id="lplanfile" name="file" accept=".dwg,.dxf,.jpg,.jpeg,.png,.pdf" required>
-          {% if not converter %}<div class="small" style="color:#9A4508">The .dwg converter is not installed on this server yet: upload a .dxf for now.</div>{% endif %}
+          {% if not converter %}<div class="small" style="color:#9A4508">DWG can't be read here, upload a DXF or PDF.</div>{% endif %}
           <div><button class="vbtn">Upload and read</button></div>
         </form>
       </details>

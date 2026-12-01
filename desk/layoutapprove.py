@@ -92,6 +92,8 @@ def _out(o, lay, kind):
         return layoutout.pdf(o, lay, rows, base + ".pdf", approved=state(lay, rows)["approved"])
     path = layoutout.dxf(lay, rows, base + ".dxf")
     if kind == "dwg":
+        if not planmod.dwg_out_ready():
+            raise HTTPException(400, "The .dwg can't be made here yet: send the DXF.")
         try:
             return planmod.dxf_to_dwg(path, folder)
         except RuntimeError as e:

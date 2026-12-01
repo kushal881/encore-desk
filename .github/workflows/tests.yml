@@ -43,6 +43,22 @@ jobs:
         with:
           python-version-file: .python-version
 
+      - name: Reuse the .dwg converter (LibreDWG) built earlier
+        id: libredwg
+        uses: actions/cache@v4
+        with:
+          path: ~/libredwg
+          key: libredwg-${{ runner.os }}-${{ hashFiles('scripts/install_libredwg.sh') }}
+
+      - name: Build the .dwg converter (LibreDWG, same script as the Railway image)
+        if: steps.libredwg.outputs.cache-hit != 'true'
+        run: sh scripts/install_libredwg.sh ~/libredwg
+
+      - name: Put the .dwg converter on the path
+        run: |
+          echo "$HOME/libredwg/bin" >> "$GITHUB_PATH"
+          ~/libredwg/bin/dwg2dxf --version
+
       - name: Install
         run: |
           pip install -r requirements.txt pytest
@@ -54,3 +70,34 @@ jobs:
           TEST_ENGINES_SRC: ${{ github.workspace }}/approved_engines
           TEST_POSTGRES_URL: postgresql://postgres:test@localhost:5432/desk_test
         run: python tests/run_all.py
+
+  image:
+    # The Railway image builds, and its .dwg converter turns a .dwg into a .dxf the desk reads.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the desk
+        uses: actions/checkout@v4
+
+      - name: Build the image (as Railway does)
+        run: docker build -t desk-image .
+
+      - name: The converter works inside the image
+        run: |
+          docker run --rm desk-image sh -c '
+            set -e
+            dwg2dxf --version
+            python - <<PY
+          import os, sys, subprocess, tempfile
+          sys.path.insert(0, ".")
+          from tests import planfixture
+          import ezdxf
+          from desk import plan
+          d = tempfile.mkdtemp()
+          src = planfixture.make(os.path.join(d, "p.dxf"))
+          doc = ezdxf.readfile(src); doc.dxfversion = "AC1015"; doc.saveas(src)
+          subprocess.run(["dxf2dwg", "-y", "-o", os.path.join(d, "p.dwg"), src], capture_output=True)
+          out = plan.dwg_to_dxf(os.path.join(d, "p.dwg"), d, name="back.dxf")
+          rooms = sorted(r["name"] for r in plan.read_dxf(out)[0]["rooms"])
+          print("rooms read from the .dwg:", rooms)
+          assert rooms == ["MD CABIN", "WORK HALL"], rooms
+          PY'

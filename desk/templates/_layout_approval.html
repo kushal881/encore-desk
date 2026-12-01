@@ -17,7 +17,7 @@
   <div style="border-top:1px solid #F0EEE8;padding-top:8px;display:flex;gap:6px;flex-wrap:wrap" class="small">
     <a class="btn" style="padding:6px 12px" href="/orders/{{ o.source_ref }}/layout/out.pdf" target="_blank">PDF{{ '' if ap.approved else ' (draft)' }}</a>
     <a class="btn" style="padding:6px 12px" href="/orders/{{ o.source_ref }}/layout/out.dxf">DXF</a>
-    {% if converter %}<a class="btn" style="padding:6px 12px" href="/orders/{{ o.source_ref }}/layout/out.dwg">.dwg</a>{% else %}<span class="sub">.dwg: converter not installed yet; send the DXF</span>{% endif %}
+    {% if dwg_out %}<a class="btn" style="padding:6px 12px" href="/orders/{{ o.source_ref }}/layout/out.dwg">.dwg</a>{% else %}<span class="sub">.dwg can't be made here: send the DXF</span>{% endif %}
   </div>
   {% if odoo %}
   <div style="border-top:1px solid #F0EEE8;padding-top:8px;display:flex;flex-direction:column;gap:4px" class="small" id="odoo">

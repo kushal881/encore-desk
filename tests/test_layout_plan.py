@@ -88,7 +88,7 @@ def test_reading_the_plan_and_questions():
 
 def test_dwg_conversion_failure_is_plain(monkeypatch):
     as_(1)
-    def no(src, folder):
+    def no(src, folder, **kw):
         raise RuntimeError("The .dwg could not be converted on the server. Upload a .dxf instead (in AutoCAD: Save As, DXF).")
     monkeypatch.setattr(planmod, "dwg_to_dxf", no)
     assert up("client.dwg", b"AC1032....").status_code == 303
