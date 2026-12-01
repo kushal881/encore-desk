@@ -695,8 +695,10 @@ def order(request: Request, ref: str, user=User):
 
 
 @app.post("/orders/{ref}/answer/{qid}")
-def answer(ref: str, qid: int, value: str = Form(""), back: str = Form(""), user=User):
-    value = value.strip()
+def answer(ref: str, qid: int, value: str = Form(""), typed: str = Form(""), back: str = Form(""), user=User):
+    # An option button sends "value"; the text box sends "typed" (Specify page). Before this, both were named "value" and the
+    # empty text box won, so every option button failed with the message below.
+    value = (value.strip() or typed.strip())
     if not value:
         raise HTTPException(400, "Pick one of the options or type your answer, then press Answer.")
     with db.Session() as s:
