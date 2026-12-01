@@ -108,6 +108,7 @@ td{padding:10px 12px;border-bottom:1px solid #F1EFE9;vertical-align:top}
   {% if is_approver %}<a href="/approvals" class="item {{ 'on' if nav == 'appr' }}">Approvals{% if approvals_waiting %}<span class="count" style="margin-left:auto">{{ approvals_waiting }}</span>{% endif %}</a>{% endif %}
   {% if is_admin %}<a href="/users" class="item {{ 'on' if nav == 'users' }}">Users</a>{% endif %}
   {% if is_admin or role == 'Secondary administrator' %}<a href="/standards" class="item {{ 'on' if nav == 'standards' }}">Standards</a>{% endif %}
+  {% if is_approver %}<a href="/settings" class="item {{ 'on' if nav == 'settings' }}">Settings</a>{% endif %}
   {% if is_admin %}<a href="/engine-requests" class="item {{ 'on' if nav == 'eng' }}">Engine requests{% if requests_waiting %}<span class="count" style="margin-left:auto">{{ requests_waiting }}</span>{% endif %}</a>{% endif %}
   {% endif %}
   <a href="/guide" class="item {{ 'on' if nav == 'guide' }}">Guide</a>
