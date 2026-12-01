@@ -52,7 +52,7 @@ def test_page_titles():
             continue
         assert "<title>%s · %s" % (name, REF) in c.get(A + path).text, name
     v = c.get(A + "/specify/1").text
-    assert "<title>Fill in product details: Product 1 · %s" % REF in v and "Step 2 of 8 · Fill in product details" in v
+    assert "<title>Fill in product details: Product 1 · %s" % REF in v and "Step 2 of 8</div>" in v
     assert '<h1 style="margin:0;font-size:22px">Odoo quotation changes</h1>' in c.get(A + "/changes").text
 
 
