@@ -1,0 +1,41 @@
+{# Issue #130: each question beside the product it is about. l.pic is set by desk/qbeside.py (drawing, sketch or Odoo photo). #}
+{% macro pic(o, l, h=220, link=True) %}
+{% set p = l.pic if l.pic is defined else none %}
+{% if p %}{% if link and p.kind == 'drawing' %}<a href="/orders/{{ o.source_ref }}/view/{{ l.no }}" class="qbpic">{% else %}<span class="qbpic">{% endif %}
+<img src="{{ p.src }}" alt="{{ p.text }} of Product {{ l.no }}" loading="lazy" style="max-height:{{ h }}px">
+{% if link and p.kind == 'drawing' %}</a>{% else %}</span>{% endif %}
+<div class="sub small">{{ p.text }}</div>
+{% else %}<div class="qbnopic" style="height:{{ (h * 0.6)|int }}px">No drawing yet</div>{% endif %}
+{% endmacro %}
+
+{# detached=True: the questions sit inside another form (the Products tab's issue form). A form inside a form is dropped by the
+   browser, so the answer forms are written after that form (detached_forms) and the buttons and box point at them with form="…". #}
+{% macro forms(o, l, qs, back, detached=False) %}
+{% for q in qs %}
+{% set fa = (' form="af%d"'|format(q.id))|safe if detached else '' %}
+{% if detached %}<div class="qbform" data-q="{{ q.id }}">{% else %}<form method="post" action="/orders/{{ o.source_ref }}/answer/{{ q.id }}" class="qbform" data-q="{{ q.id }}">
+  <input type="hidden" name="back" value="{{ back }}">{% endif %}
+  <button class="sr" name="via" value="typed" tabindex="-1" aria-hidden="true"{{ fa }}>Send the typed answer</button>{# Enter in the box: sends the box, not the first option #}
+  <label for="qa{{ q.id }}" style="font-weight:600">{{ q.text }}{% if q.since == 'update' %} <span class="tag info">New since the update</span>{% endif %}</label>
+  {% if q.options %}<div style="display:flex;flex-wrap:wrap;gap:6px">{% for op in q.options %}<button class="sm" name="value" value="{{ op }}"{{ fa }}>{{ op }}</button>{% endfor %}</div>{% endif %}
+  <div class="row" style="flex-wrap:nowrap"><input class="sm" id="qa{{ q.id }}" name="typed"{{ fa }} placeholder="{{ 'Or type the answer' if q.options else 'Type the answer' }}" style="flex:1 1 auto;min-width:0"><button class="sm primary" name="via" value="typed"{{ fa }}>Send</button></div>
+{% if detached %}</div>{% else %}</form>{% endif %}
+{% endfor %}
+{% endmacro %}
+
+{% macro detached_forms(o, qs, back) %}
+{% for q in qs %}<form method="post" action="/orders/{{ o.source_ref }}/answer/{{ q.id }}" id="af{{ q.id }}" hidden><input type="hidden" name="back" value="{{ back }}"></form>{% endfor %}
+{% endmacro %}
+
+{% macro style() %}
+<style>
+.qbeside{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
+.qbeside>.qbline{flex:1 1 260px;max-width:400px;min-width:0;display:flex;flex-direction:column;gap:6px}
+.qbeside>.qbq{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:8px}
+.qbpic{display:block;background:#fff;border:1px solid #E3E1DA;border-radius:8px;padding:4px;text-align:center}
+.qbpic img{max-width:100%;width:auto;display:inline-block;vertical-align:middle;object-fit:contain}
+.qbnopic{border:1px dashed #D6D3CA;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#5B5F66}
+.qbform{display:flex;flex-direction:column;gap:6px;border-top:1px solid #EEECE6;padding-top:8px}
+.qbline .ltext{font-size:13px;color:#3A3E45;white-space:pre-line;overflow-wrap:anywhere}
+</style>
+{% endmacro %}

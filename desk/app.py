@@ -684,6 +684,8 @@ def order(request: Request, ref: str, user=User):
             plan.append("Product %d: new drawing %s" % (l.no, "Encore-%s-%s-%02d Rev A" % (datetime.date.today().strftime("%b-%Y"), client_no, serial0) if client_no else "number given after you enter the folder number"))
     with db.Session() as s:
         bridge_requests = bridge.requests_for(s, o.source_ref, "")      # issue #73: engine requests a bridge drawing can be linked to
+    from .qbeside import attach                                     # issue #130: a small picture above each question
+    attach(o, user)
     return T.TemplateResponse(request, "order.html", ctx(user, o=o, bridge_requests=bridge_requests, bridge_check=bridge.CHECK, can_bridge=bridge._may_upload(user), g=guide(o), steps=GUIDE_STEPS, tab="work", plan=plan, events=timeline(o), open_total=sum(l.open_count for l in o.lines),
                               can_draw=any(l.open_count == 0 for l in o.lines), drawn=sum(1 for l in o.lines if l.drawing and l.drawing.status == "preview"),
                               can_issue=True, not_ready=[l.no for l in o.lines if not _ready(l)],
@@ -695,10 +697,11 @@ def order(request: Request, ref: str, user=User):
 
 
 @app.post("/orders/{ref}/answer/{qid}")
-def answer(ref: str, qid: int, value: str = Form(""), typed: str = Form(""), back: str = Form(""), user=User):
-    # An option button sends "value"; the text box sends "typed" (Specify page). Before this, both were named "value" and the
+def answer(ref: str, qid: int, value: str = Form(""), typed: str = Form(""), back: str = Form(""), via: str = Form(""), user=User):
+    # An option button sends "value"; the text box sends "typed". Before this, both were named "value" and the
     # empty text box won, so every option button failed with the message below.
-    value = (value.strip() or typed.strip())
+    # issue #130: Send (and Enter in the box) also send via=typed, so a typed answer is not lost to the first option button.
+    value = typed.strip() if via == "typed" and typed.strip() else (value.strip() or typed.strip())
     if not value:
         raise HTTPException(400, "Pick one of the options or type your answer, then press Answer.")
     with db.Session() as s:
@@ -712,9 +715,8 @@ def answer(ref: str, qid: int, value: str = Form(""), typed: str = Form(""), bac
         q.answer, q.answered_by, q.answered_at = value, user.name, db.now()
         s.commit()
         no = line.no
-    if back == "specify":
-        return RedirectResponse("/orders/%s/specify/%d" % (ref, no), status_code=303)
-    return RedirectResponse("/orders/%s/work" % ref, status_code=303)
+    from .qbeside import back_to                                     # issue #130: back to the same product, not the top of the page
+    return RedirectResponse(back_to(ref, back, no, qid), status_code=303)
 
 
 def make_spec(s, o, l, issue=None, edir=None, extra=None):
@@ -1916,6 +1918,8 @@ def specify_page(request: Request, ref: str, no: int, area_error: str = "", user
                        else " (the approved %s design; legs in the quotation's pipe, beams 50 x 25 until the engine update for 40 x 40 beams is approved)") \
                       % reading.LEG_NAMES[fr["leg"]]
     from . import bridge as _bridge
+    from .qbeside import attach                                     # issue #130: the questions beside the product's picture
+    attach(o, user)
     return T.TemplateResponse(request, "specify.html", ctx(user, o=o, l=l, tab="specify", template=template, built=built, cannot=cannot, frame_read=frame_read,
                               may_check=_bridge._may_upload(user),
                               summary=specify.summary(built) if built else [], statuses={x.no: specify.status(x) for x in o.lines},

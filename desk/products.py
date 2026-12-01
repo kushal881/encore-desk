@@ -80,5 +80,7 @@ def counts(rows):
 def products(request: Request, ref: str, user=User):
     o = load(ref)
     rows = rows_for(o)
-    return T.TemplateResponse(request, "products.html", ctx(user, o=o, tab="products", rows=rows, groups=groups_of(rows), counts=counts(rows), chips=CHIPS,
+    from .qbeside import attach                                     # issue #130: questions beside their product
+    attach(o, user)
+    return T.TemplateResponse(request, "products.html", ctx(user, o=o, tab="products", rows=rows, lines={l.no: l for l in o.lines}, groups=groups_of(rows), counts=counts(rows), chips=CHIPS,
                                                              folder_no=o.client.folder_no or ""))
