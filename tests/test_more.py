@@ -7,6 +7,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fastapi.testclient import TestClient
 from desk.app import app
 from desk import db
+import datetime as _dt
+MON = _dt.date.today().strftime("%b-%Y")   # drawing numbers take the month of the issue date: Encore-<Mon>-<YYYY>-...
 
 c = TestClient(app)
 A, B = "/orders/Q-2026-10-444", "/orders/SAMPLE-REPEAT-1"
@@ -46,7 +48,7 @@ def test_more():
     h = c.post(A + "/step/released").text
     assert "Mark project completed" in h
     d = c.get("/").text
-    assert "In production" in d and "Encore-Nov-2026-06-02 Rev A" in d and "3 of 3 issued" in d
+    assert "In production" in d and f"Encore-{MON}-06-02 Rev A" in d and "3 of 3 issued" in d
     # photograph, kept by product name
     from PIL import Image
     buf = io.BytesIO(); Image.new("RGB", (40, 30), (120, 90, 60)).save(buf, "PNG")
@@ -54,9 +56,9 @@ def test_more():
     assert c.post(A + "/photo/2", files={"file": ("p.txt", b"not a picture", "text/plain")}).status_code == 400
     # a later order of the same client: remake one product, ask for an engine addition for the other
     h = c.get(B + "/work").text
-    assert "/photos/1" in h and "Same as a past drawing" in h and "Encore-Nov-2026-06-02 Rev A" in h    # same product name -> same photograph
+    assert "/photos/1" in h and "Same as a past drawing" in h and f"Encore-{MON}-06-02 Rev A" in h    # same product name -> same photograph
     with db.Session() as s:
-        rid = s.query(db.Revision).filter_by(number="Encore-Nov-2026-06-02").one().id
+        rid = s.query(db.Revision).filter_by(number=f"Encore-{MON}-06-02").one().id
         q2 = [q.id for q in s.query(db.Question).join(db.OrderLine).join(db.Order).filter(db.Order.source_ref == "SAMPLE-REPEAT-1")]
     h = c.post(B + "/remake/1", data={"rid": rid}).text
     assert "Remake of a past drawing" in h and "Preview, not issued" in h
@@ -72,7 +74,7 @@ def test_more():
     with db.Session() as s:
         r = s.query(db.Revision).order_by(db.Revision.id.desc()).first()
         old = s.get(db.Revision, rid)
-        assert (r.number, r.rev, r.reason) == ("Encore-Nov-2026-06-04", "A", "Remake of Encore-Nov-2026-06-02 Rev A"), (r.number, r.rev, r.reason)
+        assert (r.number, r.rev, r.reason) == (f"Encore-{MON}-06-04", "A", f"Remake of Encore-{MON}-06-02 Rev A"), (r.number, r.rev, r.reason)
         assert r.spec["model"] == old.spec["model"] and r.spec["item"]["qty"] == 4 and r.spec["client"]["drawing_id"] == "SAMPLE-REPEAT-1"
         assert os.path.exists(r.files["pdf"])
     c.post(A + "/step/completed")

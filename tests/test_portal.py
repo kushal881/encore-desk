@@ -11,6 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 from desk.app import app
 from desk import db, engines, issuing, portal
+import datetime as _dt
+MON = _dt.date.today().strftime("%b-%Y")   # drawing numbers take the month of the issue date: Encore-<Mon>-<YYYY>-...
 
 A, P = "/orders/Q-2026-10-444", "/portal/orders/Q-2026-10-444"
 SINGH, ACCOUNTS = "singh@achievers.in", "accounts@achievers.in"
@@ -73,7 +75,7 @@ def test_portal(monkeypatch):
     staff.post(A + "/access", data={"email": ACCOUNTS, "can": "view"})
     with db.Session() as s:
         revs = {r.number: r for r in s.query(db.Revision)}
-    r1, r2 = revs["Encore-Nov-2026-06-01"], revs["Encore-Nov-2026-06-02"]
+    r1, r2 = revs[f"Encore-{MON}-06-01"], revs[f"Encore-{MON}-06-02"]
 
     # signed out: everything goes to the portal sign-in, never to the desk's
     c = TestClient(app)
@@ -104,7 +106,7 @@ def test_portal(monkeypatch):
     assert r.headers["location"] == P and portal.COOKIE in r.cookies
     assert c.get("/portal/link/not-a-real-token", follow_redirects=False).headers["location"] == "/portal/login?error=link"
     v = c.get(P).text
-    assert "Drawings for your approval" in v and "Waiting</b>" not in v and "Encore-Nov-2026-06-01 Rev A" in v and "Approve 2 drawings" in v
+    assert "Drawings for your approval" in v and "Waiting</b>" not in v and f"Encore-{MON}-06-01 Rev A" in v and "Approve 2 drawings" in v
     assert "Achiever Apparels Pvt Ltd" in v
     # only issued drawings can be opened: product 2 (a preview, not issued) shows as "Being drawn" (issue #85), no picture, no link;
     # an AI change waiting on product 1 changes nothing
@@ -168,7 +170,7 @@ def test_portal(monkeypatch):
         assert s.query(db.Step).filter_by(kind="approved").count() == 0                         # product 3 still has changes asked
         assert s.query(db.FileLog).filter_by(side="portal", action="approve").count() == 1
     conf = next(m for m in MAIL if m["subject"].startswith("Drawings approved"))
-    assert conf["to"] == [SINGH] and conf["att"] and os.path.exists(conf["att"]) and "Encore-Nov-2026-06-01 Rev A" in conf["body"]
+    assert conf["to"] == [SINGH] and conf["att"] and os.path.exists(conf["att"]) and f"Encore-{MON}-06-01 Rev A" in conf["body"]
     assert "Approved by Mr Singh" in staff.get(A + "/issue").text
 
     # the approved drawing is locked: no change can be asked on it, here or in the desk
@@ -189,7 +191,7 @@ def test_old_data_and_past_orders(monkeypatch):
     c = TestClient(app)
     with db.Session() as s:
         revs = {r.number: r for r in s.query(db.Revision)}
-        r1, r2 = revs["Encore-Nov-2026-06-01"], revs["Encore-Nov-2026-06-02"]
+        r1, r2 = revs[f"Encore-{MON}-06-01"], revs[f"Encore-{MON}-06-02"]
         o = s.query(db.Order).filter_by(source_ref="Q-2026-10-444").one()
         # old data: an approval recorded by staff before the portal existed (by email) counts as approved
         s.add(db.Approval(order_id=o.id, revision_id=r2.id, outcome="approved", name="Mr Singh", how="email", on="2026-11-20", by="Sushil Singhal"))
