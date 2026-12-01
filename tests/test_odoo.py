@@ -96,3 +96,21 @@ def test_in_the_desk():
     assert c.get("/orders/Q-2026-10-444").status_code == 200                      # sample orders still open
     d = c.get("/").text
     assert "Odoo:</b> Connected" in d and "Start a new project" in d and "Q-2026-11-904" in d and "Q-2026-11-901" not in d and "No opportunity" in d
+
+
+@pytest.mark.parametrize("json2", [True, False])
+def test_client_emails(json2, monkeypatch):
+    """Issue #131: the contact's email, the company's and the invoice contact's are read by themselves; empty ones give nothing."""
+    data = json.loads(json.dumps(DATA))
+    data["res.partner"][0]["email"] = "Rao@BlueSky.in"
+    data["res.partner"] += [dict(id=4, name="Blue Sky Ltd", email="accounts@bluesky.in; rao@bluesky.in"), dict(id=8, name="Billing Desk", email="Bills <bills@bluesky.in>")]
+    data["sale.order"][0]["partner_invoice_id"] = [8, "Blue Sky Ltd, Billing Desk"]
+    monkeypatch.setitem(globals(), "DATA", data)
+    o = OdooSource("https://odoo.test", "db", "u@x.com", "good", client=stand_in(json2))
+    r = o.get_order("Q-2026-11-900")
+    assert r.client_emails == [dict(email="rao@bluesky.in", name="Ms Rao"), dict(email="accounts@bluesky.in", name="Blue Sky Ltd"),
+                               dict(email="bills@bluesky.in", name="Billing Desk")]
+    data["res.partner"][0]["email"] = False
+    data["res.partner"][2]["email"] = False
+    data["res.partner"][3]["email"] = ""
+    assert o.get_order("Q-2026-11-900").client_emails == []                 # Odoo has no email: the Issue tab asks for one

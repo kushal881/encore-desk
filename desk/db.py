@@ -121,6 +121,8 @@ class Order(Base):
     needed_by: Mapped[str] = mapped_column(String(40), default="")
     designer: Mapped[str] = mapped_column(String(120), default="")
     needs_layout: Mapped[bool] = mapped_column(Boolean, default=False)     # issue #102 / #103: the project has a Layout tab
+    # issue #131: the client emails last read from Odoo, [dict(email, name)]; None = not read yet (an order from before #131)
+    client_emails: Mapped[list | None] = mapped_column(JSON, nullable=True, default=None)
     client: Mapped[Client] = relationship()
     lines: Mapped[list["OrderLine"]] = relationship(order_by="OrderLine.no", cascade="all, delete-orphan")
     messages: Mapped[list["Message"]] = relationship(order_by="Message.id", cascade="all, delete-orphan")

@@ -286,6 +286,7 @@ def load(ref):
             from .quotes import snapshot                                 # quotation version 1: what later changes are compared with
             s.add(db.QuoteVersion(order_id=o.id, n=1, lines=snapshot(src), why="first read")); s.commit()
             _fetch_photos(s, src)
+            issuing.from_source(o.id, getattr(src, "client_emails", []))     # issue #131: the client's emails can sign in at once
         s.refresh(o)
         _ = o.not_drawn, o.added
         changed = False
@@ -1187,7 +1188,9 @@ def _bridge_box(o, l, sh, turns, user):
     return dict(show=True, job=j, open=aibridge.open_questions(j) if j else [], assumed=b.get("assumed") or [], auto=_bridge_auto(l) if is_ai else [],
                 auto_ok=bridge.auto_ok(d) if d is not None else True, is_ai=is_ai, kind=b.get("kind", ""), failed=sh.get("failed"),
                 checked=b.get("checked_by", ""), may_tick=bridge.may_tick(user, d) if d is not None else False, ai_on=assistant.configured(),
-                locked=bool(bridge._locked(o, l)))
+                locked=bool(bridge._locked(o, l)),
+                hardware=sorted([h.get("desc") or "" for h in (d.spec or {}).get("hardware") or []], key=lambda x: "hinge" not in x.lower()) if is_ai else [],
+                hinges=aibridge.hinge_box(o, l, sh, user) if is_ai else None)   # issue #135: hinge lines first; the hinge fix
 
 
 def chat_lines(tr):
@@ -1622,6 +1625,12 @@ def _combined(o):
 def issue_page(request: Request, ref: str, t: str = "", error: str = "", test: str = "", user=User):
     """Steps 5 to 7: issue the drawings, email them to the client, the portal access list, the client's answers."""
     o = load(ref)
+    if o.client_emails is None and not o.archived_at:              # issue #131: an order read before the desk kept Odoo's emails
+        try:
+            issuing.from_source(o.id, getattr(SOURCE.get_order(ref), "client_emails", []))
+            o = load(ref)
+        except Exception:
+            pass                                                   # Odoo not reachable now: tried again next time
     locked = {l.no for l in o.lines if _locked(o, l)}
     to_issue = [l for l in o.lines if _ready(l) and not l.issued_current and l.no not in locked]
     not_ready = [(l, "approved by the client, locked" if l.no in locked else _why_not_ready(l)) for l in o.lines
@@ -1641,7 +1650,8 @@ def issue_page(request: Request, ref: str, t: str = "", error: str = "", test: s
                               access=access, mails=mails, kind=kind, test=test[:400], can_test=auth.level(user) in ("admin", "admin2"),
                               signin={a.id: portal.signin_status(a.email, o) for a in access}, last_code={a.email: portal.last_code(a.email) for a in access}, kinds=issuing.TEMPLATES, subject=subject, body=body, to=to, error=error,
                               combined=issuing.combined_name(o.client.name), mail_on=issuing.configured(), approved=approved, locked=locked,
-                              today=datetime.date.today().isoformat(), sets=[x for l in o.lines for x in l.sets if x.kind == "PRODUCTION"]))
+                              today=datetime.date.today().isoformat(), sets=[x for l in o.lines for x in l.sets if x.kind == "PRODUCTION"],
+                              no_email=not access and not o.client_emails))
 
 
 def _back(ref, error=""):
@@ -1751,7 +1761,7 @@ def settings_test_email(to: str = Form(""), user=User):
 
 @app.post("/orders/{ref}/email")
 def email_send(request: Request, ref: str, kind: str = Form("first"), to: str = Form(""), cc: str = Form(""), subject: str = Form(""), body: str = Form(""),
-               attach: str = Form(""), user=User):
+               attach: str = Form(""), can_set: str = Form(""), can_approve: str = Form(""), user=User):
     """Emails the issued drawings to the client from the company address. When it goes, the order is marked as sent."""
     o = load(ref)
     if not _current(o):
@@ -1762,6 +1772,10 @@ def email_send(request: Request, ref: str, kind: str = Form("first"), to: str = 
         return _back(ref, str(x))
     if not to_ or not subject.strip() or not body.strip():
         return _back(ref, "Fill in To, Subject and Message.")
+    # issue #131: every To address goes on the portal access list before the email is sent, so nobody it is sent to is left
+    # unable to sign in. "These people can approve" on the form decides what new people may do (no form tick given: approve).
+    # People already on the list keep what they had; CC addresses are never added.
+    issuing.ensure_access(o.id, to_, user.name, can_approve=bool(can_approve) or not can_set, why="drawings emailed to them by %s" % user.name)
     got = _combined(o) if attach else None
     log = db.EmailLog(order_id=o.id, kind=kind if kind in issuing.TEMPLATES else "first", to=", ".join(to_), cc=", ".join(cc_), subject=subject.strip(),
                       body=body.strip(), attachment=got[1] if got else "", by=user.name)

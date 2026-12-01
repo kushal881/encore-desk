@@ -11,6 +11,22 @@ class OdooError(RuntimeError):
     pass
 
 
+_EMAIL = re.compile(r"[^@\s,;<>]+@[^@\s,;<>]+\.[A-Za-z]{2,}")
+
+
+def contact_emails(people):
+    """[(name, Odoo email field), ...] -> [dict(email, name)]: every valid address, lower case, each once, in order (issue #131).
+    An Odoo email field can hold several addresses, or a name with the address in < >; an empty or False field gives nothing."""
+    out, seen = [], set()
+    for name, raw in people:
+        for e in _EMAIL.findall(str(raw or "")):
+            e = e.lower()
+            if e not in seen:
+                seen.add(e)
+                out.append(dict(email=e, name=(name or "")[:200]))
+    return out
+
+
 def _day(v):
     """Odoo's date-time '2026-12-10 05:30:00' -> '10 DEC 2026' (as the sheets write dates); False / empty -> ''."""
     if not v:
@@ -89,16 +105,24 @@ class OdooSource:
         extra = [f for f in (self.job_order_field, "commitment_date") if f]
         try:
             rows = self.call("sale.order", "search_read", domain=[["name", "=", ref.strip()]], limit=1,
-                             fields=["name", "partner_id", "partner_shipping_id", "user_id", "date_order", "order_line", "client_order_ref"] + extra)
+                             fields=["name", "partner_id", "partner_shipping_id", "user_id", "date_order", "order_line", "client_order_ref", "partner_invoice_id"] + extra)
         except OdooError:                                              # a job order field this Odoo does not have: read without it
             rows = self.call("sale.order", "search_read", domain=[["name", "=", ref.strip()]], limit=1,
-                             fields=["name", "partner_id", "partner_shipping_id", "user_id", "date_order", "order_line", "client_order_ref", "commitment_date"])
+                             fields=["name", "partner_id", "partner_shipping_id", "user_id", "date_order", "order_line", "client_order_ref", "partner_invoice_id", "commitment_date"])
         if not rows:
             raise KeyError(ref)
         o = rows[0]
-        partner = self.call("res.partner", "read", ids=[o["partner_id"][0]], fields=["name", "commercial_company_name", "parent_id"])[0]
+        partner = self.call("res.partner", "read", ids=[o["partner_id"][0]], fields=["name", "commercial_company_name", "parent_id", "email"])[0]
         company = partner.get("commercial_company_name") or (partner["parent_id"][1] if partner.get("parent_id") else partner["name"])
         contact = partner["name"] if partner["name"] != company else ""
+        people = [(partner["name"], partner.get("email"))]                 # issue #131: the contact on the quotation first
+        more = [x[0] for x in (partner.get("parent_id"), o.get("partner_invoice_id")) if x and x[0] != partner["id"]]
+        if more:
+            try:
+                got = {p["id"]: p for p in self.call("res.partner", "read", ids=sorted(set(more)), fields=["name", "email"])}
+                people += [(got[i]["name"], got[i].get("email")) for i in dict.fromkeys(more) if i in got]   # the company, then the invoice contact
+            except OdooError:
+                pass                                                       # the contact's own email is still used
         delivery = []
         if o.get("partner_shipping_id"):
             a = self.call("res.partner", "read", ids=[o["partner_shipping_id"][0]], fields=["street", "street2", "city", "zip", "state_id"])[0]
@@ -123,7 +147,8 @@ class OdooSource:
                                     line_ref=str(l["id"]), price=float(l.get("price_unit") or 0)))
         return SourceOrder(source="odoo", ref=o["name"], client_name=company, client_contact=contact, delivery=delivery,
                            salesperson=o["user_id"][1] if o.get("user_id") else "", job_order=str(o.get(self.job_order_field) or "") if self.job_order_field else "",
-                           date=str(o.get("date_order") or "")[:10], delivery_date=_day(o.get("commitment_date")), lines=lines)
+                           date=str(o.get("date_order") or "")[:10], delivery_date=_day(o.get("commitment_date")), lines=lines,
+                           client_emails=contact_emails(people))
 
     def _product_kinds(self, ids):
         """-> {product id: (product type, [route names])}. Routes need Odoo's Inventory; without them only the type is used."""

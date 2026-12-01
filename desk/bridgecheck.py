@@ -58,9 +58,18 @@ def _listed(stem, words):
     return bool(w) and w <= words
 
 
+HINGE_RULE = "2 up to 900 high, 3 up to 1600, 4 up to 2000, 5 above"
+
+
 def hinges_for(height):
-    """Hinges per shutter by its height (the engine's rule): 2 up to 900, 3 up to 1200, 4 up to 2400, 5 above."""
-    return next(k for hmax, k in ((900, 2), (1200, 3), (2400, 4), (99999, 5)) if height <= hmax)
+    """Hinges per shutter by its height (issue #135, as the engine's wardrobe costing counts them): 2 up to 900, 3 up to
+    1600, 4 up to 2000, 5 above."""
+    return next(k for hmax, k in ((900, 2), (1600, 3), (2000, 4), (float("inf"), 5)) if (height or 0) <= hmax)
+
+
+def shutters(blocks):
+    """The shutters (doors) of a bridge drawing: board parts named shutter / door."""
+    return [b for b in blocks if re.search(r"shutter|door", b["name"], re.I) and b.get("mat", "board") == "board"]
 
 
 def _words(s):
@@ -236,17 +245,21 @@ def hardware_listed(blocks, spec, base=()):
     """The hardware list follows the drawing (Kushal 30-Nov-2026): the hinge count is the count for the shutters drawn, and
     every non-board part the AI drew or changed (glass shelf, supports, LED profile and its driver, lock ...) is on the list."""
     hw = " ".join((h.get("desc") or "") for h in spec.get("hardware") or [])
-    why = []
-    shutters = [b for b in blocks if re.search(r"shutter|door", b["name"], re.I) and b.get("mat", "board") == "board"]
-    want = sum(hinges_for(b["box"][5] - b["box"][2]) for b in shutters)
-    got = sum(int(n) for n in re.findall(r"hinges?\s*x\s*(\d+)", hw, re.I))
-    if want != got:
-        why.append("%d shutter%s need %d hinges, the list says %d" % (len(shutters), "" if len(shutters) == 1 else "s", want, got))
+    why = [x for x in [hinge_reason(blocks, spec)] if x]
     words = _words(hw)
     for g in drawn_items(blocks, base):
         if not _listed(g["stem"], words):
             why.append("%s is drawn but not on the hardware list" % g["label"])
     return dict(title="Hardware list follows the drawing", ok=not why, note="; ".join(why))
+
+
+def hinge_reason(blocks, spec):
+    """'' when the hardware list has the hinges the shutters drawn need, else the reason ("1 shutter needs 2 hinges, ...")."""
+    hw = " ".join((h.get("desc") or "") for h in spec.get("hardware") or [])
+    sh = shutters(blocks)
+    want = sum(hinges_for(b["box"][5] - b["box"][2]) for b in sh)
+    got = sum(int(n) for n in re.findall(r"hinges?\s*x\s*(\d+)", hw, re.I))
+    return "" if want == got else "%d shutter%s need %d hinges, the list says %d" % (len(sh), "" if len(sh) == 1 else "s", want, got)
 
 
 def run(blocks, spec, pdf, bom_panels, sizes, dxf=None, base=(), bom_why=""):
