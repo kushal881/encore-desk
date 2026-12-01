@@ -719,6 +719,20 @@ class EmailLog(Base):
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class MailSend(Base):
+    """Every email the desk sends or tries to send, from any screen (issue #128): to whom, what kind, sent or the reason it
+    failed. Shown in Settings (Email check) and, for sign-in codes, on the Issue tab's portal access list. A sign-in code
+    itself is never stored: its subject is kept with the code masked."""
+    __tablename__ = "mail_send"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    to: Mapped[str] = mapped_column(Text, default="")
+    subject: Mapped[str] = mapped_column(Text, default="")
+    kind: Mapped[str] = mapped_column(String(40), default="")           # sign-in code | approval code | test | other
+    ok: Mapped[bool] = mapped_column(Boolean, default=False)
+    error: Mapped[str] = mapped_column(Text, default="")                 # "" = sent
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class Approval(Base):
     """The client's answer on one issued drawing (decision 11): approved, or changes asked. Recorded by staff when the
     client replied by email or phone (the portal records its own later, code-verified). Kept with the fingerprint of

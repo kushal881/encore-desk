@@ -62,9 +62,16 @@
     <div class="card" style="background:#FAFAF8;gap:8px" id="access">
       <div style="font-weight:600">Portal access for this order</div>
       <div class="sub small">Only these emails will be able to sign in to the client portal. CC addresses and forwarded mails cannot.</div>
-      {% for a in access %}<form method="post" action="/orders/{{ o.source_ref }}/access/{{ a.id }}/remove" class="small" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      {% if test %}<div class="card" role="status" id="test-result" style="border-color:{{ '#0E6B5C' if ' sent to ' in test else '#B91C1C' }};background:{{ '#F3FAF8' if ' sent to ' in test else '#FDE8E8' }};padding:8px 12px">{{ test }} <span class="sub small">(Only you see this.)</span></div>{% endif %}
+      {% for a in access %}{% set st = signin[a.id] %}{% set lc = last_code[a.email] %}<div class="small" style="display:flex;flex-direction:column;gap:2px;border-top:1px solid #EEECE6;padding-top:6px">
+        <form method="post" action="/orders/{{ o.source_ref }}/access/{{ a.id }}/remove" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0">
         <span style="flex:1 1 220px">{{ a.email }}{% if a.name %} · {{ a.name }}{% endif %}</span><span class="tag {{ 'ok' if a.can_approve else 'dim' }}">{{ 'Can approve' if a.can_approve else 'View & comment' }}</span>
-        <button class="sm">Remove</button></form>{% else %}<div class="sub small">Nobody yet.</div>{% endfor %}
+        <button class="sm">Remove</button></form>
+        <div class="signin" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span>Can sign in: {% if st[0] %}<span class="tag ok">yes</span>{% else %}<span class="tag bad">no</span>{% endif %}{% if st[1] %} ({{ st[1] }}){% endif %}</span>
+          {% if lc %}<span class="sub">· Last sign-in code {{ lc.at|when }}: {% if lc.ok %}sent{% else %}not sent, {{ lc.error }}{% endif %}</span>{% endif %}
+          {% if can_test %}<form method="post" action="/orders/{{ o.source_ref }}/access/{{ a.id }}/test-code" style="margin:0 0 0 auto"><button class="sm">Send a test sign-in code</button></form>{% endif %}
+        </div></div>{% else %}<div class="sub small">Nobody yet.</div>{% endfor %}
       <form method="post" action="/orders/{{ o.source_ref }}/access" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
         <div class="f" style="flex:2 1 220px"><label for="ae" class="small">Give access to another email</label><input id="ae" name="email" required placeholder="name@client.com"></div>
         <div class="f" style="flex:1 1 140px"><label for="an" class="small">Name</label><input id="an" name="name" placeholder="Optional"></div>

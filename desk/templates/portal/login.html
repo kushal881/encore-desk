@@ -25,6 +25,7 @@
     </form>
     {% else %}
     <div>We sent a 6-digit code to <b>{{ to }}</b>, if this email has access to an order. It is valid for 10 minutes.</div>
+    <div class="sub" id="spam-hint">No email after 2 minutes? Check spam, or ask your Encore contact to check you are on the list.</div>
     <form method="post" action="/portal/signin" class="f" style="gap:10px">
       <input type="hidden" name="email" value="{{ to }}">
       <label for="cd">Code</label>
