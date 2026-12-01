@@ -6,7 +6,8 @@ TEMPLATES = {("workstation", "loop"): "item_workstation_loop_leg.json", ("workst
              ("workstation", "tilted"): "item_workstation_tilted_leg.json", ("storage", ""): "item_cabinet_shutters_partition_shelves.json",
              ("pedestal", "1d1s"): "item_pedestal_1drawer_1shutter.json", ("pedestal", "2d"): "item_pedestal_2drawer.json",
              ("pedestal", "3d"): "item_pedestal_3drawer.json", ("manager_table", ""): "item_vertex_table_side_unit.json",
-             ("desk", ""): "item_desk_panel_legs.json", ("centre_table", ""): "item_centre_table_turned_legs.json",
+             ("desk", ""): "item_desk_panel_legs.json", ("desk", "c"): "item_workstation_c_leg.json",
+             ("desk", "loop"): "item_workstation_loop_leg.json", ("desk", "tilted"): "item_workstation_tilted_leg.json", ("centre_table", ""): "item_centre_table_turned_legs.json",
              ("side_table", ""): "item_side_table_round_pedestal.json", ("kitchen", ""): "item_kitchen_straight.json"}
 KITCHEN_WIDTHS = (300, 450, 600, 800, 900)                                # the Encore kitchen standard (Kushal 28-Nov-2026)
 
@@ -66,6 +67,10 @@ def variant(family, name, fields):
         if "shutter" in low:
             return "1d1s"
         return {"2": "2d", "3": "3d"}.get(d.group(1) if d else "", "")
+    if family == "desk":                                               # issue #122: a desk / office table on a metal frame
+        from .reading import frame
+        fr = frame(name, fields)
+        return (fr["leg"] or "metal") if fr else ""
     return ""
 
 
@@ -80,6 +85,10 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
     if family == "conference":
         raise CannotDraw("Conference tables are not ready to draw yet: the approved engines can build them (Vertex conference, Peak leg, stadium, "
                          "round) but have no approved starter template for them. This needs an engine addition; you can ask for one below.")
+    if family == "desk" and key[1] == "metal":
+        raise CannotDraw('The quotation asks for this frame: "%s". There is no approved template for a table with this frame '
+                         "(the engines know C leg, loop leg and tilted leg). It is not drawn with panel legs or another leg. Ask for an "
+                         "engine addition below, or use a bridge drawing." % read.get("frame", {}).get("text", ""))
     if key not in TEMPLATES:
         raise CannotDraw("No approved template for this product yet (%s). This needs an engine addition; you can ask for one below." % (name.split("(")[0].strip()))
     if family == "kitchen":
@@ -97,7 +106,9 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
     spec = copy.deepcopy(spec); spec.pop("_comment", None)
     m = spec["model"]
     m.update(L=L, D=D, H=H)
-    if family == "workstation":
+    if family == "desk" and key[1]:                                    # metal-frame table (issue #122): the approved leg, no screen
+        _metal_table(spec, m, L, D, H, fields, read.get("frame") or {}, name, getattr(line, "description", "") or "", finish)
+    elif family == "workstation":
         tt = _mm(fields.get("table top"), m.get("top_t", 25))
         m.update(top_t=tt, frame_L=L - 20, frame_D=D - 20, frame_H=H - tt)
         p = re.search(r"(\d+)\s*[*xX]\s*(\d+)", fields.get("under structure", ""))
@@ -171,6 +182,8 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
                 m["screen"]["rgb"] = rgb
             if f.source == "estimate":
                 sw["use"] = sw.get("use", "") + " (colour indicative)"
+    if family == "desk" and key[1]:
+        _metal_edge(spec, m, edge)
     for hw in spec.get("hardware", []):
         hw["image"] = None
     code = "D%d x H%d" % (L, H) if family == "side_table" else "%d x %d x %d" % (L, D, H)
@@ -184,6 +197,55 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
     if soft_close_channels(line.name, getattr(line, "description", "")):
         spec["soft_close_channels"] = True                      # Kushal 28-Nov-2026: only when the quotation says so
     return spec
+
+
+def _metal_table(spec, m, L, D, H, fields, fr, name, description, finish):
+    """A desk / office table on a metal frame, on the approved workstation leg (C, loop or tilted): the leg's approved design, with
+    the pipe size and powder-coating colour the quotation gives (values in this product's file only; the engine draws it and
+    its checks still apply). No pin-up screen, raceway or grommet unless the quotation asks for them."""
+    tt = _mm(fields.get("table top") or fields.get("top"), m.get("top_t", 25))
+    m.update(top_t=tt, frame_L=L - 20, frame_D=D - 20, frame_H=H - tt)
+    if fr.get("pipe"):
+        m["pipe"] = list(fr["pipe"])
+    asked = ("%s %s" % (name, description)).lower()
+    gone = [k for k in ("screen", "raceway", "grommet") if k in m and k not in asked]
+    for k in gone:
+        m.pop(k)
+    words = {"screen": ("screen", "fabric"), "raceway": ("raceway",), "grommet": ("grommet",)}
+    spec["swatches"] = [sw for sw in spec.get("swatches", []) if "frame" in sw.get("use", "").lower() or not any(w in sw.get("use", "").lower() for k in gone for w in words[k])]
+    spec["hardware"] = [hw for hw in spec.get("hardware", []) if not any(w in hw.get("desc", "").lower() for k in gone for w in words[k])]
+    for sw in spec["swatches"]:
+        if "frame" in sw.get("use", "").lower():
+            sw["use"] = "MS frame, adjustors" if "raceway" in gone else sw["use"]
+            if fr.get("coat"):
+                sw["code"] = fr["coat"].upper() + " POWDER COAT"
+                f = finish(fr["coat"], "powder coat") if finish else None
+                if f is not None:
+                    sw["hex"] = f.hex
+                    m["frame_rgb"] = [int(f.hex[i:i + 2], 16) for i in (1, 3, 5)]
+                    if f.source == "estimate":
+                        sw["use"] += " (colour indicative)"
+    spec["frame_read"] = dict(text=fr.get("text", ""), leg=fr.get("leg", ""), pipe=list(fr["pipe"]) if fr.get("pipe") else None,
+                              coat=fr.get("coat", ""))
+
+
+def _metal_edge(spec, m, edge):
+    """The top's edge band on a metal-frame table: as the quotation says, else matching the top laminate (Encore's C-leg and
+    conference tables, ENCORE_DRAWING_RULES 05 and 25), never the workstation template's black."""
+    sw = next((x for x in spec.get("swatches", []) if "edge" in x.get("use", "").lower()), None)
+    lam = next((x for x in spec.get("swatches", []) if "laminate" in x.get("use", "").lower()), None)
+    if edge:
+        m["edgeband"] = edge
+        if sw is not None:
+            sw["code"] = edge if "EDGE" in edge else edge + " PVC EDGEBAND"
+        return
+    if lam is None or "NAME + CODE" in lam.get("code", ""):
+        return                                                         # laminate still asked on Specify: the edge follows it then
+    m["edgeband"] = "MATCHING"
+    if "top_rgb" in m:
+        m["edgeband_rgb"] = list(m["top_rgb"])
+    if sw is not None:
+        sw.update(code="MATCHING PVC EDGEBAND (%s)" % lam["code"], hex=lam.get("hex", sw.get("hex")))
 
 
 def _kitchen(engines_dir, order, line, read, answers, serial, finish, issue):

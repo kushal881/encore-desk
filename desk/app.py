@@ -11,6 +11,7 @@ from . import finishcheck
 from . import db, spec, engines, finishes, auth, viewer, parts, assistant, specify, issuing, storage, portal, changes as chg
 import datetime, secrets, io, re
 from .reading import read_line, fmt
+from . import reading
 from .nodrawing import classify
 from .sources.sample import SampleSource
 from .sources.odoo import OdooSource, OdooError
@@ -1806,7 +1807,10 @@ def specify_page(request: Request, ref: str, no: int, area_error: str = "", user
         cannot = l.drawing.error
     i = [x.no for x in o.lines].index(no)
     nxt = next((x.no for x in o.lines[i + 1:] + o.lines[:i] if specify.status(x) == "todo"), None)
-    return T.TemplateResponse(request, "specify.html", ctx(user, o=o, l=l, tab="specify", template=template, built=built, cannot=cannot,
+    fr = l.read.get("frame") or {}                                      # issue #122: what the Frame line was read as
+    frame_read = reading.frame_text(fr) + (" (the approved %s design; the pipe size from the quotation)" % reading.LEG_NAMES[fr["leg"]]
+                                           if fr.get("pipe") and fr.get("leg") else "")
+    return T.TemplateResponse(request, "specify.html", ctx(user, o=o, l=l, tab="specify", template=template, built=built, cannot=cannot, frame_read=frame_read,
                               summary=specify.summary(built) if built else [], statuses={x.no: specify.status(x) for x in o.lines},
                               done=sum(1 for x in o.lines if specify.status(x) == "done"), pos=i + 1, next_todo=nxt, area_error=area_error,
                               areas=[(a.area, int(a.qty)) for a in l.areas] or ([(l.read["area"], int(l.qty))] if l.read["area"] else [])))

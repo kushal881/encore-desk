@@ -42,6 +42,7 @@
           {% for k, v in l.read.fields.items() %}{% if k != 'size' %}<div>{{ k|capitalize }}</div><div>{{ v }}</div>{% endif %}{% endfor %}
         </div>
         <div class="small">{% if template %}Engine template: <b>{{ template[5:-5] if template.startswith('item_') else template }}</b> <span class="tag ok">approved</span>{% else %}<span class="tag ask">No approved template for this product yet</span>{% endif %}</div>
+        {% if frame_read %}<div class="small">Frame read as: <b>{{ frame_read }}</b></div>{% endif %}
       </div>
     </div>
 
