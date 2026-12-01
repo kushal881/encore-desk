@@ -88,11 +88,10 @@ def test_approve():
     layers = {e.dxf.layer for e in doc.modelspace()}
     assert {"A-WALL", "E-FURN", "A-ANNO"} <= layers and doc.header["$INSUNITS"] == 4
     assert sum(1 for e in doc.modelspace() if e.dxf.layer == "E-FURN") == 7
-    # .dwg: the converter isn't installed here: said plainly
-    import shutil
-    if not shutil.which("dxf2dwg"):
-        r = c.get(A + "/layout/out.dwg")
-        assert r.status_code == 400 and "not installed" in r.text
+    # .dwg: off until Kushal switches it on (DWG_OUT): said plainly, no .dwg button
+    r = c.get(A + "/layout/out.dwg")
+    assert r.status_code == 400 and "send the DXF" in r.text
+    assert "/layout/out.dwg" not in c.get(A + "/layout?step=approval").text
     # a change after approval voids both approvals
     it = LF.items(lay())[0]
     c.post(A + "/layout/item/%d/move" % it.id, data={"dx": 0, "dy": 0})   # moved by nothing: still approved

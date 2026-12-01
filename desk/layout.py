@@ -50,7 +50,7 @@ def take_plan(o, name, data, user):
     src = storage.local(ref.path) or ref.path
     try:
         if ext == ".dwg":
-            lay.dxf_path = planmod.dwg_to_dxf(src, folder)
+            lay.dxf_path = planmod.dwg_to_dxf(src, folder, name="plan-%d.dxf" % ref.id)
         elif ext == ".dxf":
             lay.dxf_path = os.path.join(folder, "plan-%d.dxf" % ref.id); shutil.copy(src, lay.dxf_path)
         if lay.dxf_path:
@@ -166,7 +166,7 @@ def page(request: Request, ref: str, room: int = 0, step: str = "", item: int = 
                                                                            outlines=[F.room_box(p, r) for r in rows for p in rooms if p["id"] == r.room and LR.differs(r)])
                                                                if lay and (lay.plan or {}).get("walls") else "",
                                                            summary=planmod.summary(lay.plan) if lay and lay.plan else "", may=_may(user),
-                                                           open_q=open_questions(lay) if lay else [], converter=bool(planmod.converter())))
+                                                           open_q=open_questions(lay) if lay else [], converter=bool(planmod.converter()), dwg_out=planmod.dwg_out_ready()))
 
 
 @router.post("/orders/{ref}/layout/plan")

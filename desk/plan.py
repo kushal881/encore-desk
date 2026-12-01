@@ -17,37 +17,133 @@ MM = {0: 1.0, 1: 25.4, 2: 304.8, 4: 1.0, 5: 10.0, 6: 1000.0}          # $INSUNIT
 MIN_ROOM_M2 = 1.5
 # ---- .dwg -> .dxf ---------------------------------------------------------------------------------------------------------
 
+NO_CONVERTER = "DWG can't be read here, upload a DXF or PDF."
+# The AutoCAD version written in the first 6 bytes of every .dwg (said in messages, so Kushal knows which files fail)
+DWG_VERSIONS = {"AC1012": "AutoCAD R13", "AC1014": "AutoCAD R14", "AC1015": "AutoCAD 2000", "AC1018": "AutoCAD 2004",
+                "AC1021": "AutoCAD 2007", "AC1024": "AutoCAD 2010", "AC1027": "AutoCAD 2013", "AC1032": "AutoCAD 2018"}
+
+
 def converter():
-    """The LibreDWG converter on this server, or None."""
+    """The LibreDWG converter on this server (path of dwg2dxf), or None. Installed in the Railway image by the Dockerfile
+    (scripts/install_libredwg.sh)."""
     return shutil.which("dwg2dxf")
 
 
-def dwg_to_dxf(dwg_path, out_dir):
-    """Converts a client's .dwg to .dxf with LibreDWG. -> path of the .dxf, or raises RuntimeError in plain words."""
+def dwg_version(path):
+    """-> "AutoCAD 2000" etc. from the file's first bytes, "" when it is not a .dwg at all."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(6).decode("ascii", "replace")
+    except OSError:
+        return ""
+    if not re.fullmatch(r"AC\d{4}", head):
+        return ""
+    return DWG_VERSIONS.get(head, "AutoCAD (%s)" % head)
+
+
+def _last_line(r):
+    lines = [x for x in ((r.stderr or "") + "\n" + (r.stdout or "")).strip().splitlines() if x.strip()]
+    return lines[-1][:200] if lines else "no output"
+
+
+def dwg_to_dxf(dwg_path, out_dir, name=None):
+    """Converts a client's .dwg to .dxf with LibreDWG (dwg2dxf). -> path of the .dxf, or raises RuntimeError in plain words.
+    name: the .dxf's file name (default: the .dwg's name), so two uploads never share one output file."""
     exe = converter()
     if not exe:
-        raise RuntimeError("The .dwg converter is not installed on this server yet. Upload the plan as a .dxf instead.")
+        raise RuntimeError(NO_CONVERTER)
+    ver = dwg_version(dwg_path)
+    if not ver:
+        raise RuntimeError("This file is not a .dwg drawing (it may be damaged or renamed). Upload a DXF or PDF instead.")
     os.makedirs(out_dir, exist_ok=True)
-    out = os.path.join(out_dir, os.path.splitext(os.path.basename(dwg_path))[0] + ".dxf")
+    out = os.path.join(out_dir, name or os.path.splitext(os.path.basename(dwg_path))[0] + ".dxf")
+    if os.path.exists(out):
+        os.remove(out)                                       # never mistake an older conversion for this one
     try:
         r = subprocess.run([exe, "-y", "-o", out, dwg_path], capture_output=True, text=True, timeout=180)
     except subprocess.TimeoutExpired:
-        raise RuntimeError("The .dwg took too long to convert. Upload the plan as a .dxf instead.")
+        raise RuntimeError("The .dwg (%s) took too long to convert. Upload a DXF or PDF instead." % ver)
+    except OSError:
+        raise RuntimeError(NO_CONVERTER)
+    # LibreDWG often ends with a warning code on files it converts well: the file it writes is what counts; read_dxf then
+    # says plainly if no plan could be read from it.
     if not os.path.exists(out) or os.path.getsize(out) < 100:
-        raise RuntimeError("This .dwg could not be converted (%s). Upload the plan as a .dxf instead." % ((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1][:200])
+        raise RuntimeError("This .dwg (%s) could not be converted (%s). Upload a DXF or PDF instead." % (ver, _last_line(r)))
     return out
+
+
+def _open_dxf(path):
+    """The .dxf as an ezdxf drawing. A .dxf converted from a .dwg can carry small faults (repeated handles and the like):
+    when the normal reader refuses it, ezdxf's repair reader is tried. -> doc, or raises ValueError in plain words."""
+    import ezdxf
+    from ezdxf import recover
+    try:
+        return ezdxf.readfile(path)
+    except Exception as first:
+        try:
+            doc, _ = recover.readfile(path)
+            return doc
+        except Exception:
+            raise ValueError("This file could not be read as a .dxf drawing (%s)." % (str(first) or type(first).__name__)[:120])
+
+
+def _dxf_layers(path):
+    """{layer name: entity count} of a .dxf's model space (to check a conversion lost nothing)."""
+    doc = _open_dxf(path)
+    out = {}
+    for e in doc.modelspace():
+        lay = e.dxf.layer if e.dxf.hasattr("layer") else "0"
+        out[lay] = out.get(lay, 0) + 1
+    return out
+
+
+def dwg_out_ready():
+    """A .dwg is offered for the layout only when the LibreDWG writer is installed AND Railway's DWG_OUT is "on".
+    Off by default: in our tests LibreDWG's writer (dxf2dwg) did not give back the same drawing (it copies block contents
+    into the plan, and some .dwg it writes cannot be read again), and no .dwg it wrote has been opened in AutoCAD yet.
+    Until Kushal has checked one in AutoCAD and set DWG_OUT=on, the desk says "send the DXF"."""
+    return bool(shutil.which("dxf2dwg") and converter()) and os.environ.get("DWG_OUT", "").strip().lower() == "on"
 
 
 def dxf_to_dwg(dxf_path, out_dir):
-    """A .dwg from our .dxf, when a client asks for one (LibreDWG dxf2dwg). -> path, or raises RuntimeError."""
+    """A .dwg from our .dxf, when a client asks for one (LibreDWG dxf2dwg). -> path, or raises RuntimeError in plain words.
+    LibreDWG writes the AutoCAD 2000 format reliably, newer formats not: the .dxf is saved as AutoCAD 2000 first. The .dwg
+    is then read back and refused unless every layer holds the same items as the DXF (zero-error rule)."""
     exe = shutil.which("dxf2dwg")
-    if not exe:
-        raise RuntimeError("The .dwg converter is not installed on this server yet; send the .dxf, or convert it by hand.")
-    out = os.path.join(out_dir, os.path.splitext(os.path.basename(dxf_path))[0] + ".dwg")
-    subprocess.run([exe, "-y", "-o", out, dxf_path], capture_output=True, text=True, timeout=180)
-    if not os.path.exists(out):
-        raise RuntimeError("The .dwg could not be made from the .dxf.")
-    return out
+    if not exe or not converter():
+        raise RuntimeError("The .dwg can't be made here: send the DXF.")
+    import ezdxf
+    os.makedirs(out_dir, exist_ok=True)
+    stem = os.path.splitext(os.path.basename(dxf_path))[0]
+    out = os.path.join(out_dir, stem + ".dwg")
+    work = tempfile.mkdtemp(prefix="dwgout-")
+    try:
+        doc = ezdxf.readfile(dxf_path)
+        r2000 = os.path.join(work, stem + ".dxf")
+        doc.dxfversion = "AC1015"                            # AutoCAD 2000
+        doc.saveas(r2000)
+        if os.path.exists(out):
+            os.remove(out)
+        try:
+            subprocess.run([exe, "-y", "-o", out, r2000], capture_output=True, text=True, timeout=180)
+        except (subprocess.TimeoutExpired, OSError):
+            raise RuntimeError("The .dwg could not be made from the DXF: send the DXF.")
+        if not os.path.exists(out) or os.path.getsize(out) < 100:
+            raise RuntimeError("The .dwg could not be made from the DXF: send the DXF.")
+        try:
+            back = dwg_to_dxf(out, work, name="check.dxf")
+            want, got = _dxf_layers(r2000), _dxf_layers(back)
+        except (RuntimeError, ValueError):
+            os.remove(out)
+            raise RuntimeError("The .dwg could not be checked after it was made: send the DXF.")
+        wrong = sorted(n for n in set(want) | set(got) if want.get(n, 0) != got.get(n, 0))
+        if wrong:                                            # lost items, or stray ones (LibreDWG copies block contents)
+            os.remove(out)
+            raise RuntimeError("The .dwg did not come out the same as the DXF (layer %s): send the DXF." % ", ".join(wrong[:6]))
+        return out
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
 
 
 # ---- reading the .dxf -----------------------------------------------------------------------------------------------------
@@ -155,10 +251,7 @@ def read_dxf(path, wall_layers=None, layers=None, area=None, table=None):
     import ezdxf
     from shapely.geometry import LineString, Polygon, Point, box
     from shapely.ops import polygonize, unary_union
-    try:
-        doc = ezdxf.readfile(path)
-    except (IOError, ezdxf.DXFStructureError) as e:
-        raise ValueError("This file could not be read as a .dxf drawing (%s)." % str(e)[:120])
+    doc = _open_dxf(path)
     k = MM.get(int(doc.header.get("$INSUNITS", 0) or 0), 1.0)
     msp = doc.modelspace()
     given = {n.lower(): r for n, r in (layers or {}).items()}
