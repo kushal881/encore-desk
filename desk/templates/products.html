@@ -4,6 +4,7 @@
 {% block body %}
 {% include "_ordernav.html" %}
 {% import "_qbeside.html" as qb %}
+{% from "_help.html" import help %}
 {{ qb.style() }}
 {# Products tab (issue #84): every product in one list, 100+ at a time. #}
 <style>
@@ -25,8 +26,8 @@
 </style>
 <div class="ptools">
   <label class="sr" for="pq">Search products</label>
-  <input type="search" id="pq" placeholder="Search {{ rows|length }} products: name, number, area…" style="flex:0 1 340px;min-height:38px" autocomplete="off">
-  {% for k, label in chips %}<button type="button" class="pchipf" data-f="{{ k }}" aria-pressed="{{ 'true' if k == 'all' else 'false' }}">{{ label }} <span class="c">{{ counts[k] }}</span></button>{% endfor %}
+  <input type="search" id="pq" placeholder="Search {{ rows|length }} products" style="flex:0 1 340px;min-height:38px" autocomplete="off">
+  {% for k, label in chips if k == 'all' or counts[k] %}<button type="button" class="pchipf" data-f="{{ k }}" aria-pressed="{{ 'true' if k == 'all' else 'false' }}">{{ label }} <span class="c">{{ counts[k] }}</span></button>{% endfor %}
 </div>
 <form method="post" action="/orders/{{ o.source_ref }}/issue" id="pform" data-confirm="Issue the ticked drawings that are ready?\nAn issued drawing is never changed. A later change makes a new revision." data-yes="Yes, issue">
   <input type="hidden" name="back" value="issue"><input type="hidden" name="nos" id="pnos">
@@ -56,7 +57,7 @@
           {{ qb.pic(o, l, 180) }}
         </div>
         <div class="qbq">
-          <div class="small"><span class="tag ask">{{ open|length }} question{{ '' if open|length == 1 else 's' }}</span> <a href="/orders/{{ o.source_ref }}/specify/{{ l.no }}">Open in Fill in product details</a></div>
+          <div class="small"><span class="tag ask">{{ open|length }} question{{ '' if open|length == 1 else 's' }}</span> <a href="/orders/{{ o.source_ref }}/specify/{{ l.no }}" aria-label="Fill in product {{ l.no }} details">Fill in</a></div>
           {{ qb.forms(o, l, open, 'products', True) }}
         </div>
       </div>
@@ -70,9 +71,9 @@
     <b id="pcount">0 selected</b>
     <span class="sub small">Select: <a href="#" data-sel="ready">Ready</a> · <a href="#" data-sel="review">Your review</a> · <a href="#" data-sel="none">None</a></span>
     <span style="flex-grow:1"></span>
-    <a class="btn" id="popen" href="#" style="pointer-events:none;opacity:.5">Open first for review &rsaquo;</a>
+    <a class="btn" id="popen" href="#" style="pointer-events:none;opacity:.5">Review</a>
     {% if not folder_no %}<label class="sr" for="pfold">Server folder number</label><input id="pfold" name="folder_no" inputmode="numeric" placeholder="Folder no." style="width:110px;min-height:38px">{% endif %}
-    <button class="primary" id="pissue" disabled>Issue 0 to client</button>
+    <button class="primary" id="pissue" disabled>Issue 0</button>{{ help("Tick products, then Issue. Only drawings that are Ready to issue are issued. An issued drawing is never changed: a later change makes a new revision. Review opens the first ticked drawing.", "About issuing") }}
   </div>
 </form>
 {# issue #130: the answer forms of the questions shown in the list above (outside the issue form; see _qbeside.html) #}
@@ -87,7 +88,7 @@ q.addEventListener('input',show);
 document.querySelectorAll('.pchipf').forEach(function(b){b.addEventListener('click',function(){f=b.getAttribute('data-f');document.querySelectorAll('.pchipf').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')});show();});});
 function count(){var sel=picks.filter(function(p){return p.checked}),rd=sel.filter(function(p){return p.getAttribute('data-ready')==='1'});
   document.getElementById('pcount').textContent=sel.length+' selected'+(sel.length&&rd.length<sel.length?' ('+rd.length+' ready)':'');
-  var b=document.getElementById('pissue');b.textContent='Issue '+rd.length+' to client';b.disabled=!rd.length;document.getElementById('pnos').value=rd.map(function(p){return p.value}).join(' ');
+  var b=document.getElementById('pissue');b.textContent='Issue '+rd.length;b.disabled=!rd.length;document.getElementById('pnos').value=rd.map(function(p){return p.value}).join(' ');
   var o=document.getElementById('popen');if(sel.length){o.href='/orders/{{ o.source_ref }}/view/'+sel[0].value;o.style.pointerEvents='';o.style.opacity='';}else{o.href='#';o.style.pointerEvents='none';o.style.opacity='.5';}}
 picks.forEach(function(p){p.addEventListener('change',count)});
 document.getElementById('pall').addEventListener('change',function(e){picks.forEach(function(p){if(p.closest('.prow').style.display!=='none')p.checked=e.target.checked});count();});

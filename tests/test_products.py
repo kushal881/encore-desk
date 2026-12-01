@@ -94,7 +94,7 @@ def test_hundred_products_search_and_select():
     h = c.get("/orders/SAMPLE-REPEAT-1/products").text
     assert h.count('class="prow" role="row"') == len(rows)
     assert 'data-text="%d workstation %d' % (top + 100, top + 100) in h and "Search %d products" % len(rows) in h
-    assert 'id="pissue" disabled' in h and "Issue 0 to client" in h          # nothing ticked: nothing to issue
+    assert 'id="pissue" disabled' in h and ">Issue 0</button>" in h          # nothing ticked: nothing to issue
 
 
 def test_switcher_on_drawing_page():
