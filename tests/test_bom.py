@@ -10,6 +10,8 @@ import pytest
 from fastapi.testclient import TestClient
 from desk.app import app
 from desk import db, engines
+import datetime as _dt
+MON = _dt.date.today().strftime("%b-%Y")   # drawing numbers take the month of the issue date: Encore-<Mon>-<YYYY>-...
 
 A = "/orders/Q-2026-10-444"
 c = TestClient(app)
@@ -51,7 +53,7 @@ def test_bill_of_material(monkeypatch):
     with db.Session() as s:
         f1 = s.query(db.ProductionFile).one()
     assert not f1.error and not f1.panel_saw and os.path.exists(f1.path)
-    assert f1.revisions == "Encore-Nov-2026-06-01, Encore-Nov-2026-06-02, Encore-Nov-2026-06-03"
+    assert f1.revisions == f"Encore-{MON}-06-01, Encore-{MON}-06-02, Encore-{MON}-06-03"
     cells = _cells(f1.path)
     assert "CUT length (mm)" not in cells and any("Storage" in v for v in cells)           # every issued product is in it
     r = c.get("/production-files/%d" % f1.id)

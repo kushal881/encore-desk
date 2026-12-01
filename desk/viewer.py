@@ -52,6 +52,13 @@ def next_step(l, shown_is_preview, checks, review, asked, mode, approved=None, a
     if asked:
         return dict(kind="confirm", title="Confirm the change request first", text="A change to this product is waiting for your yes or no in Questions and changes.")
     if getattr(l, "bridge", False):                                         # issue #73: made outside the engine
+        b_ = (l.drawing.spec.get("bridge") or {}) if l.drawing is not None else {}
+        if b_.get("ai") and not b_.get("auto_ok", True):                     # issue #95: an AI bridge drawing's automatic checks
+            return dict(kind="blocked", title="This bridge drawing cannot be issued", text="An automatic check of the AI bridge drawing failed (see the Bridge box). "
+                        "Ask the AI to draw it again, or upload your own drawing.")
+        if b_.get("ai") and not getattr(l, "bridge_checked", False):
+            return dict(kind="bridge", title="Hand check needed", text="The AI bridge drawing passed its automatic checks. Check it by hand (clash, sizes, true view) "
+                        "and tick it in the Bridge box" + (": an administrator ticks a whole new product." if b_.get("kind") == "new" else "."))
         if not getattr(l, "bridge_checked", False):
             return dict(kind="bridge", title="Hand check needed", text="The engine checks cannot run on a bridge drawing. An administrator ticks "
                         "'Checked by hand (clash, sizes, true view)' on the product card before it can be issued.")

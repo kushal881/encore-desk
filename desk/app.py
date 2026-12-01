@@ -511,16 +511,29 @@ def _old_engine(l):
 
 def _ready(l):
     return bool(not l.cancelled_at and l.drawing and l.drawing.status == "preview" and not l.open_count and not any(c.status == "asked" for c in l.changes)
-                and not getattr(l, "ai_waiting", False) and not _finish_gap(l) and (not bridge.is_bridge(l) or bridge.checked(l.drawing))
+                and not getattr(l, "ai_waiting", False) and not _finish_gap(l) and (not bridge.is_bridge(l) or (bridge.checked(l.drawing) and bridge.auto_ok(l.drawing)))
                 and not _old_engine(l))
+
+
+def _bridge_auto(l):
+    """The automatic checks of the product's AI bridge drawing (issue #95), [] when there are none."""
+    jid = bridge.info(l.drawing).get("ai") if l.drawing is not None else None
+    if not jid:
+        return []
+    with db.Session() as s:
+        j = s.get(db.BridgeJob, jid)
+        return list(j.auto or []) if j else []
 
 
 def _why_not_ready(l):
     """Why a product cannot be issued yet, in plain words."""
     if getattr(l, "ai_waiting", False):
         return "Accept or Undo the change first"
+    if bridge.is_bridge(l) and not bridge.auto_ok(l.drawing):                 # issue #95: an AI bridge drawing's automatic checks
+        return "the AI bridge drawing failed its automatic checks: %s. Make it again" % "; ".join(
+            c["note"] for c in (_bridge_auto(l) or []) if not c["ok"]) or "see the Bridge box"
     if bridge.is_bridge(l) and not bridge.checked(l.drawing):
-        return "the bridge drawing needs an administrator's tick: %s" % bridge.CHECK
+        return "the bridge drawing needs the hand check: %s" % bridge.CHECK
     gap = _finish_gap(l)
     if gap:
         keys = finishcheck.missing(l.drawing.spec)
@@ -836,7 +849,11 @@ def issue(ref: str, folder_no: str = Form(""), nos: str = Form(""), back: str = 
                     reason = "Remake of %s Rev %s" % (pr.number, pr.rev) if pr else reason
                 revs = [dict(rev="A", date=today, desc=reason if len(reason) <= 40 else reason[:37] + "...", by="")]
             number = "Encore-%s-%s-%s-%s" % (datetime.datetime.strptime(revs[0]["date"], "%d %b %Y").strftime("%b"), revs[0]["date"][-4:], client.folder_no, serial)
-            if bridge.is_bridge(l):                                  # issue #73: the uploaded drawing, with Encore's number and revision
+            if bridge.is_bridge(l) and bridge.info(l.drawing).get("ai"):  # issue #95: the engine draws the AI bridge file with its number
+                from .aibridge import issue_files as _ai_issue
+                sp, files = _ai_issue(o, l, l.drawing, "%d/line%d/issued/rev%s" % (o.id, l.no, rev), dict(folder=client.folder_no, serial=serial, revisions=revs))
+                ver = bridge.BRIDGE
+            elif bridge.is_bridge(l):                                # issue #73: the uploaded drawing, with Encore's number and revision
                 sp = dict(l.drawing.spec, revisions=revs, issue=dict(folder=client.folder_no, serial=serial, revisions=revs))
                 files, ver = bridge.issue_files(l.drawing, "%d/line%d/issued/rev%s" % (o.id, l.no, rev), number, rev, today), bridge.BRIDGE
             else:
@@ -1112,7 +1129,9 @@ def view(request: Request, ref: str, no: int, rev: int = 0, s: int = 1, mode: st
     waiting = next((tr for tr in reversed(turns) if tr.status == "trial" and tr.shown == sh["key"]), None)
     cmp_ = next((tr for tr in turns if tr.id == compare and tr.files.get("pdf")), None)
     box = _changed_box(sh, cmp_) if cmp_ else None
+    bx = _bridge_box(o, l, sh, turns, user)                            # issue #95: the Bridge box
     return T.TemplateResponse(request, "view.html", ctx(user, o=o, l=l, tab="p%d" % l.no, sh=sh, src=sh["src"], title=sh["title"], shown=sh["r"], key=skey, base_key=sh["key"],
+                              bx=bx, bridge_check=bridge.CHECK,
                               panel=_panel_state(o, l, sh, mode), turns=turns, cmp=cmp_, box=box, ai_on=assistant.configured(),
                               rev_q=rev_q, mode=mode, prod=prod, img=img, big=big, sheet=sheet, pages=pages, url=url, step=step, steps=viewer.STEPS,
                               prev_no=drawn[i - 1] if i > 0 else None, next_no_=drawn[i + 1] if i + 1 < len(drawn) else None, count=len(drawn), pos=i + 1,
@@ -1124,6 +1143,26 @@ def view(request: Request, ref: str, no: int, rev: int = 0, s: int = 1, mode: st
                               chips=chips, waiting=waiting, waiting_n=sum(1 for x in waiting.lines if x["state"] == "waiting") if waiting else 0))
 
 
+def _bridge_box(o, l, sh, turns, user):
+    """What the Bridge box on the drawing page shows (issue #95), or None. Shown when the product has a bridge drawing, an AI
+    bridge request is open, the engine could not draw it, or a chat line went to the bridge."""
+    from . import aibridge
+    j = aibridge.current_job(l.id)
+    if j is not None and j.status == "cancelled":
+        j = None
+    d = sh["r"] if sh.get("r") is not None else l.drawing
+    is_ai = d is not None and aibridge.is_ai(d)
+    bridged = any(x["state"] == "bridge" for tr in turns for x in getattr(tr, "lines", []))
+    show = bool(j or is_ai or sh.get("failed") or bridge.is_bridge(l) or bridged)
+    if not show:
+        return None
+    b = bridge.info(d) if d is not None else {}
+    return dict(show=True, job=j, open=aibridge.open_questions(j) if j else [], assumed=b.get("assumed") or [], auto=_bridge_auto(l) if is_ai else [],
+                auto_ok=bridge.auto_ok(d) if d is not None else True, is_ai=is_ai, kind=b.get("kind", ""), failed=sh.get("failed"),
+                checked=b.get("checked_by", ""), may_tick=bridge.may_tick(user, d) if d is not None else False, ai_on=assistant.configured(),
+                locked=bool(bridge._locked(o, l)))
+
+
 def chat_lines(tr):
     """The lines of one AI reply in the chat (issue #82): dict(k, marker, text, state) with state waiting (Undo) | accepted |
     dropped | bridge (the engine cannot draw it) | answer | failed | carried. Turns from before the chat have no parts: one line."""
@@ -1133,11 +1172,11 @@ def chat_lines(tr):
         if p_.get("kind") == "change":
             st = ("dropped" if p_.get("dropped") else {"trial": "waiting", "accepted": "accepted", "failed": "failed", "merged": "carried"}.get(tr.status, "dropped"))
             txt = p_.get("said") or chg.compact(p_.get("values") or {})
-        elif p_.get("kind") == "cannot":
+        elif p_.get("kind") in ("cannot", "mismatch"):                  # issue #95: the engine can't, or drew something else
             st, txt = "bridge", p_.get("answer") or "The engine cannot draw this yet"
         else:
             st, txt = "answer", p_.get("answer") or ""
-        out.append(dict(k=k, marker=p_.get("marker") or 0, text=txt, state=st, carried=bool(p_.get("carried"))))
+        out.append(dict(k=k, marker=p_.get("marker") or 0, text=txt, state=st, carried=bool(p_.get("carried")), typed=p_.get("typed") or ""))
     return out
 
 
@@ -1161,6 +1200,8 @@ def _panel_state(o, l, sh, mode):
     if mode == "prod":
         return "Construction changes are made on the production screen."
     if sh.get("engine_version") == bridge.BRIDGE or (sh.get("r") is None and bridge.is_bridge(l)):
+        if bridge.info(sh["r"] if sh.get("r") is not None else l.drawing).get("ai"):      # issue #95
+            return "This is an AI bridge drawing. Ask the AI to change it in the Bridge box, or Redraw on the engine once the engine can draw it."
         return "This is a bridge drawing made outside the engine. Changes are made outside and uploaded again as a new version (product card, Bridge drawing)."
     if l.remake:
         return "This product is an exact remake of a past drawing, so it is not changed here."
@@ -1256,7 +1297,29 @@ def ai_ask(ref: str, no: int, text: str = Form(""), marker: int = Form(0), use_r
             s.get(db.Mark, m.id).turn_id = tr.id
         _trial(s, o, l, tr, edir, ver)
         s.commit()
+        _compare_trial(s, tr.id, product, [(p_["marker"], p_["typed"]) for p_ in new_parts if p_["kind"] == "change"], edir)
     return RedirectResponse(_view_url(ref, no) + "#chat", status_code=303)
+
+
+def _compare_trial(s, tid, product, items, edir):
+    """issue #95: after the engine redraws, the AI compares its parts with what was asked, line by line. A line the engine drew
+    differently becomes a bridge line in the chat ("You asked X; the engine drew Y"), with "Ask AI to draw it"."""
+    t_ = s.get(db.AiTurn, tid)
+    if t_ is None or t_.status != "trial" or not items or not assistant.configured():
+        return
+    try:
+        lines = assistant.compare(product, items, engines.model_parts(t_.spec["model"], edir), edir)
+    except Exception:
+        return
+    ps = [dict(p_) for p_ in t_.parts or []]
+    for x in lines:
+        if not x["matches"]:
+            typed = next((it for mk, it in items if mk == x["marker"]), x["asked"])
+            ps.append(dict(marker=x["marker"], typed=typed, kind="mismatch", said="", values={}, dropped=False,
+                           answer="You asked %s; the engine drew %s." % (x["asked"], x["drew"])))
+    if len(ps) != len(t_.parts or []):
+        t_.parts = ps
+        s.commit()
 
 
 def _trial(s, o, l, tr, edir=None, ver=None):
@@ -1814,7 +1877,10 @@ def production_preview(ref: str, no: int, rev: int = Form(0), user=User):
         ver = bridge.BRIDGE
     pp = db.ProdPreview(line_id=l.id, shown=sh["key"], engine_version=ver, made_by=user.name)
     try:
-        if ver == bridge.BRIDGE:                                       # issue #73: the uploaded drawing with the BRIDGE band
+        if ver == bridge.BRIDGE and bridge.info(sh["r"] or l.drawing).get("ai"):   # issue #95: the engine's production run of the blocks file
+            from .aibridge import production_files as _ai_prod
+            files = _ai_prod(dict2rev(sh["r"] or l.drawing, sp), "%d/line%d/prodpreview/%s" % (o.id, l.no, sh["key"]), "Production drawing")
+        elif ver == bridge.BRIDGE:                                     # issue #73: the uploaded drawing with the BRIDGE band
             files = bridge.production_files(sh["r"] or l.drawing, "%d/line%d/prodpreview/%s" % (o.id, l.no, sh["key"]))
         else:
             files = engines.draw_set(sp, "%d/line%d/prodpreview/%s" % (o.id, l.no, sh["key"]), edir)
@@ -2013,7 +2079,11 @@ def make_sets(request: Request, ref: str, kind: str, job_order: str = Form(""), 
                 sp.setdefault("drawing", {}).update(approved="CLIENT", approval_date=approved_on)
             edir, ver = engines.dir_for(r.engine_version)
             try:
-                if r.engine_version == bridge.BRIDGE:                 # issue #73: the uploaded drawing, marked BRIDGE for the shop floor
+                if r.engine_version == bridge.BRIDGE and bridge.info(r).get("ai"):   # issue #95: the engine's production set, BRIDGE band
+                    from .aibridge import production_files as _ai_prod
+                    sp["drawing_set"] = kind
+                    files, ver = _ai_prod(dict2rev(r, sp), "%d/line%d/%s/rev%s-p%d" % (o.id, l.no, kind.lower(), r.rev, prev.prod_no if prev else 1), "Production drawing"), bridge.BRIDGE
+                elif r.engine_version == bridge.BRIDGE:               # issue #73: the uploaded drawing, marked BRIDGE for the shop floor
                     files, ver = bridge.production_files(r, "%d/line%d/%s/rev%s-p%d" % (o.id, l.no, kind.lower(), r.rev, prev.prod_no if prev else 1),
                                                          "Production drawing" if kind == "PRODUCTION" else "Subcontractor drawing"), bridge.BRIDGE
                 else:
@@ -2062,8 +2132,8 @@ def make_bom(ref: str, panel_saw: str = Form(""), user=User):
     if o.quote_open:                                                   # screen 8: drawings and quotation must match first
         from .quotes import lock_reason
         raise HTTPException(400, lock_reason(o.id))
-    revs = {l.last_rev.number: l.last_rev.spec for l in o.lines if l.last_rev and not l.cancelled_at and l.last_rev.engine_version != bridge.BRIDGE}
-    bridged = [l for l in o.lines if l.last_rev and not l.cancelled_at and l.last_rev.engine_version == bridge.BRIDGE]
+    revs = {l.last_rev.number: l.last_rev.spec for l in o.lines if l.last_rev and not l.cancelled_at and (l.last_rev.engine_version != bridge.BRIDGE or bridge.info(l.last_rev).get("ai"))}
+    bridged = [l for l in o.lines if l.last_rev and not l.cancelled_at and l.last_rev.engine_version == bridge.BRIDGE and not bridge.info(l.last_rev).get("ai")]
     if not revs and not bridged:
         raise HTTPException(400, "Nothing has been issued yet")
     on = bool(panel_saw)
@@ -2102,7 +2172,7 @@ def make_cutting(ref: str, user=User):
     if o.quote_open:                                                   # screen 8: drawings and quotation must match first
         from .quotes import lock_reason
         raise HTTPException(400, lock_reason(o.id))
-    revs = {l.last_rev.number: l.last_rev.spec for l in o.lines if l.last_rev and not l.cancelled_at and l.last_rev.engine_version != bridge.BRIDGE}
+    revs = {l.last_rev.number: l.last_rev.spec for l in o.lines if l.last_rev and not l.cancelled_at and (l.last_rev.engine_version != bridge.BRIDGE or bridge.info(l.last_rev).get("ai"))}
     if not revs:
         raise HTTPException(400, "Nothing to cut: no product drawn on the engine has been issued (bridge products use the cut list uploaded with them)"
                             if any(l.last_rev and l.last_rev.engine_version == bridge.BRIDGE for l in o.lines) else "Nothing has been issued yet")
@@ -2589,6 +2659,16 @@ app.include_router(bridge.router)
 
 from .products import router as _products                            # issue #84: Products tab
 app.include_router(_products)
+
+
+def dict2rev(r, sp):
+    """A revision-like object with another specification (the production set of an AI bridge revision, issue #95)."""
+    from types import SimpleNamespace
+    return SimpleNamespace(spec=sp, files=r.files, number=getattr(r, "number", "PREVIEW"), rev=getattr(r, "rev", "-"))   # a preview has no number yet
+
+
+from . import aibridge                                                # issue #95: AI bridge drawings
+app.include_router(aibridge.router)
 
 
 from .layout import router as _layout                                # issues #102 / #103: the layout tool (step 1: the floor plan)

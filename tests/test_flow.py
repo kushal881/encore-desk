@@ -7,6 +7,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fastapi.testclient import TestClient
 from desk.app import app
 from desk import db
+import datetime as _dt
+MON = _dt.date.today().strftime("%b-%Y")   # drawing numbers take the month of the issue date: Encore-<Mon>-<YYYY>-...
 
 c = TestClient(app)
 U = "/orders/Q-2026-10-444"
@@ -28,7 +30,7 @@ def test_flow():
     assert h.count("Preview, not issued") == 3 and "Could not draw" not in h
     assert c.post(U + "/issue", data={"folder_no": "abc"}).status_code == 400
     h = c.post(U + "/issue", data={"folder_no": "6"}).text
-    assert h.count("Issued Rev A") == 3 and "Encore-Nov-2026-06-03 Rev A" in h.replace("</b>", "").replace("<b>", "") or "06-03" in h
+    assert h.count("Issued Rev A") == 3 and f"Encore-{MON}-06-03 Rev A" in h.replace("</b>", "").replace("<b>", "") or "06-03" in h
     assert "Nothing to issue" in c.post(U + "/issue").text
     h = c.post(U + "/change", data={"text": "make it 900 high"}).text
     assert "Which product is this for" in h
@@ -44,15 +46,15 @@ def test_flow():
     with db.Session() as s:
         revs = [(r.number, r.rev) for r in s.query(db.Revision).order_by(db.Revision.id)]
         last = s.query(db.Revision).order_by(db.Revision.id.desc()).first()
-        assert revs == [("Encore-Nov-2026-06-01", "A"), ("Encore-Nov-2026-06-02", "A"), ("Encore-Nov-2026-06-03", "A"), ("Encore-Nov-2026-06-02", "B")], revs
+        assert revs == [(f"Encore-{MON}-06-01", "A"), (f"Encore-{MON}-06-02", "A"), (f"Encore-{MON}-06-03", "A"), (f"Encore-{MON}-06-02", "B")], revs
         assert last.spec["model"]["L"] == 1500 and last.spec["revisions"][-1]["desc"] == "L 1500, shelves 2"
-        first = s.query(db.Revision).filter_by(number="Encore-Nov-2026-06-02", rev="A").one()
+        first = s.query(db.Revision).filter_by(number=f"Encore-{MON}-06-02", rev="A").one()
         assert first.spec["model"]["L"] == 1200 and os.path.exists(first.files["pdf"])     # the earlier revision is untouched
         est = [f.name for f in s.query(db.Finish).filter_by(source="estimate")]
         assert est == ["FESTIVAL F157"], est
         assert last.issued_by == "Sushil Singhal"
     h = c.get(U + "/work").text
-    assert h.index("Issued: Encore-Nov-2026-06-01 Rev A") < h.index("Product 2: make it 1500 long") < h.index("Issued: Encore-Nov-2026-06-02 Rev B")   # time order
+    assert h.index(f"Issued: Encore-{MON}-06-01 Rev A") < h.index("Product 2: make it 1500 long") < h.index(f"Issued: Encore-{MON}-06-02 Rev B")   # time order
     c.post("/logout")
     assert c.get(U, follow_redirects=False).headers["location"] == "/login"
 
