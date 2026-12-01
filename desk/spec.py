@@ -7,7 +7,44 @@ TEMPLATES = {("workstation", "loop"): "item_workstation_loop_leg.json", ("workst
              ("pedestal", "1d1s"): "item_pedestal_1drawer_1shutter.json", ("pedestal", "2d"): "item_pedestal_2drawer.json",
              ("pedestal", "3d"): "item_pedestal_3drawer.json", ("manager_table", ""): "item_vertex_table_side_unit.json",
              ("desk", ""): "item_desk_panel_legs.json", ("centre_table", ""): "item_centre_table_turned_legs.json",
-             ("side_table", ""): "item_side_table_round_pedestal.json"}
+             ("side_table", ""): "item_side_table_round_pedestal.json", ("kitchen", ""): "item_kitchen_straight.json"}
+KITCHEN_WIDTHS = (300, 450, 600, 800, 900)                                # the Encore kitchen standard (Kushal 28-Nov-2026)
+
+
+def kitchen_modules(text, run):
+    """"600 sink, 800, 800, 800" -> [dict(w=600, kind="sink"), dict(w=800), ...]. "" / "none" -> []. Anything else that
+    can't be read, or a width that is not a kitchen standard width, is said plainly (CannotDraw), never guessed."""
+    text = (text or "").strip()
+    if not text or text.lower() in ("none", "no", "nil", "-", "0"):
+        return []
+    out = []
+    for tok in re.split(r"[,;+]|\band\b", text):
+        tok = tok.strip()
+        if not tok:
+            continue
+        m = re.fullmatch(r"(\d{3})\s*(mm)?\s*(sink)?(\s*unit)?", tok, re.I)
+        if not m:
+            raise CannotDraw('The %s units "%s" could not be read at "%s". Write them left to right in mm, for example: 600 sink, 800, 800' % (run, text, tok))
+        w = int(m.group(1))
+        if w not in KITCHEN_WIDTHS:
+            raise CannotDraw("A %s unit of %d mm is not a kitchen standard width (%s). Drawer, tall and other units need the next engine version, "
+                             "or the AI bridge." % (run, w, " / ".join(map(str, KITCHEN_WIDTHS))))
+        out.append(dict(w=w, kind="sink") if m.group(3) else dict(w=w))
+    return out
+
+
+def kitchen_accessories(text):
+    """"Cutlery tray x2 (B2); Double dustbin (B1)" -> [dict(item, qty, module)]: bought in, placed inside, one BOM line each."""
+    out = []
+    for tok in re.split(r"[;\n]", text or ""):
+        tok = tok.strip().rstrip(".")
+        if not tok:
+            continue
+        mod = re.search(r"\(([^)]*)\)\s*$", tok)
+        tok_ = tok[:mod.start()].strip() if mod else tok
+        q = re.search(r"\s*[xX×]\s*(\d+)$", tok_)
+        out.append(dict(item=(tok_[:q.start()] if q else tok_).strip(), qty=int(q.group(1)) if q else 1, module=mod.group(1).strip() if mod else "the kitchen"))
+    return out
 TYPE_BY_ANSWER = {t.lower(): f for t, f in __import__("desk.reading", fromlist=["TYPE_OPTIONS"]).TYPE_OPTIONS}
 
 
@@ -45,6 +82,8 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
                          "round) but have no approved starter template for them. This needs an engine addition; you can ask for one below.")
     if key not in TEMPLATES:
         raise CannotDraw("No approved template for this product yet (%s). This needs an engine addition; you can ask for one below." % (name.split("(")[0].strip()))
+    if family == "kitchen":
+        return _kitchen(engines_dir, order, line, read, answers, serial, finish, issue)
     size = read["size"]
     if "size" in answers:
         m = re.search(r"L\s*(\d+)\D+D\s*(\d+)\D+H\s*(\d+)", answers["size"], re.I)
@@ -144,6 +183,53 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
     spec["notes_from_answers"] = {k: v for k, v in answers.items() if k == "note"}
     if soft_close_channels(line.name, getattr(line, "description", "")):
         spec["soft_close_channels"] = True                      # Kushal 28-Nov-2026: only when the quotation says so
+    return spec
+
+
+def _kitchen(engines_dir, order, line, read, answers, serial, finish, issue):
+    """A modular kitchen (straight wall) on the approved kitchen template: the module runs, handles and accessories from the
+    quotation line (or the answers); everything else is the Encore kitchen standard the engine applies."""
+    from .reading import kitchen_run
+    path = os.path.join(engines_dir, "templates", TEMPLATES[("kitchen", "")])
+    if not os.path.exists(path):
+        raise CannotDraw("The approved engines in use have no kitchen yet (it came with approved version v17). Update the engines.")
+    fields, name = read["fields"], line.name
+    base = kitchen_modules(kitchen_run(fields, "base") or answers.get("base_run", ""), "base")
+    wall = kitchen_modules(kitchen_run(fields, "wall") or answers.get("wall_run", ""), "wall")
+    if not base and not wall:
+        raise CannotDraw("No kitchen units given: answer the base and wall units questions.")
+    if sum(1 for b in base if b.get("kind") == "sink") > 1:
+        raise CannotDraw("More than one sink unit in the base run: check the base units.")
+    spec = copy.deepcopy(json.load(open(path, encoding="utf-8"))); spec.pop("_comment", None)
+    m = spec["model"]
+    m["base"]["modules"], m["wall"]["modules"] = base, wall
+    h = (fields.get("handles") or answers.get("handles") or "").strip().lower()
+    every = h in ("yes", "both", "all", "all units")
+    m["handles_base"] = "base" in h or every                           # "Base and wall" / "Base only" / "Wall only" / "None"
+    m["handles_wall"] = "wall" in h or every
+    m["accessories"] = kitchen_accessories(fields.get("accessories", ""))
+    lam = (fields.get("laminate") or answers.get("laminate") or "").upper()
+    for sw in spec.get("swatches", []):
+        sw.pop("image", None)
+        if lam and "laminate" in sw.get("use", "").lower():
+            sw["code"] = lam
+            f = finish(lam, "laminate") if finish else None
+            if f is not None:
+                sw["hex"] = f.hex
+                m["top_rgb"] = [int(f.hex[i:i + 2], 16) for i in (1, 3, 5)]
+    for hw in spec.get("hardware", []):
+        hw["image"] = None
+    Lb, Lw = sum(b["w"] for b in base), sum(w_["w"] for w_ in wall)
+    lh, Hb, Db = m["base"].get("leg_h", 100), m["base"].get("H", 740), m["base"].get("D", 580)
+    code = ("%d x %d x %d" % (Lb, Db, lh + Hb) if base else "") + (" + wall units %d x %d x %d" % (Lw, m["wall"].get("D", 350), m["wall"].get("H", 600)) if wall else "")
+    spec["item"] = dict(serial="%02d" % serial, product_name=name.split("(")[0].strip(), product_code=code.strip(" +"), qty=int(line.qty))
+    if read["area"]:
+        spec["item"]["area"] = read["area"]
+    spec["notes"] = list(spec.get("notes") or [])
+    if not m["accessories"]:
+        spec["notes"] = [n for n in spec["notes"] if not n.startswith("Accessories")]
+    _header(spec, order, serial, issue)
+    spec["notes_from_answers"] = {k: v for k, v in answers.items() if k == "note"}
     return spec
 
 
