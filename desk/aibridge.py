@@ -363,7 +363,8 @@ def _bom_panels(sp, o, no, jid, edir):
         wb = openpyxl.load_workbook(path)
     except Exception as e:                                            # a workbook that can't be read is a failed BOM, with the reason
         raise RuntimeError("the bill of material could not be read (%s: %s)" % (type(e).__name__, e))
-    ws = next((w for w in wb.worksheets if w.title[:2].isdigit()), None)
+    # the product's own sheet: "09 T" up to engine v39, "Product 9 T" from v40 (encore-approved #58); the cut-list columns are the same
+    ws = next((w for w in wb.worksheets if w.title[:2].isdigit() or re.match(r"Product \d+\b", w.title)), None)
     if ws is None:
         return 0
     return int(sum(r[4] for r in ws.iter_rows(values_only=True) if r and isinstance(r[1], str) and r[1].startswith("PLPB") and isinstance(r[4], (int, float))))

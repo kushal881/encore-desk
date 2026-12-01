@@ -162,3 +162,42 @@ def _deliver(to, cc, subject, body, attachment=None, attachment_name=None):
         raise RuntimeError("Google refused the address %s." % ", ".join(to))
     except (smtplib.SMTPException, OSError) as e:
         raise RuntimeError("The email could not be sent (%s%s). Nothing was recorded as sent." % (type(e).__name__, ": %s" % str(e)[:200] if str(e) else ""))
+
+
+def ensure_access(order_id, people, by, can_approve=True, why=""):
+    """Puts each email on the order's portal access list if it is not there yet (issue #131), so whoever drawings are sent
+    to, or whom Odoo names, can sign in. people: emails, or dict(email, name). Rows already on the list are left exactly
+    as they are; empty or invalid emails are skipped. Each addition is logged in the order's conversation. -> [emails added]"""
+    from sqlalchemy import select
+    from . import db
+    added = []
+    with db.Session() as s:
+        have = {a.email for a in s.scalars(select(db.PortalAccess).where(db.PortalAccess.order_id == order_id))}
+        for p in people or []:
+            e, name = (p.get("email"), p.get("name")) if isinstance(p, dict) else (p, "")
+            e = (e or "").strip().lower()
+            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", e) or e in have:
+                continue
+            have.add(e)
+            s.add(db.PortalAccess(order_id=order_id, email=e[:200], name=(name or "").strip()[:200], can_approve=bool(can_approve), added_by=by[:120]))
+            s.add(db.Message(order_id=order_id, who="desk", text="Portal access given for %s (%s) automatically%s." % (
+                e, "can approve" if can_approve else "view and comment", ", " + why if why else "")))
+            added.append(e)
+        s.commit()
+    return added
+
+
+def from_source(order_id, found):
+    """The client emails just read from Odoo for one order (issue #131): kept on the order, and each email Odoo names that
+    was not there at the last read is put on the portal access list (can approve, view and comment). An email someone
+    removed from the list by hand is not added back while Odoo still has it. -> [emails added]"""
+    from . import db
+    found = [dict(email=(p.get("email") or "").strip().lower(), name=p.get("name") or "") for p in (found or []) if (p.get("email") or "").strip()]
+    with db.Session() as s:
+        o = s.get(db.Order, order_id)
+        if o is None:
+            return []
+        before = {p.get("email") for p in (o.client_emails or [])}
+        o.client_emails = found
+        s.commit()
+    return ensure_access(order_id, [p for p in found if p["email"] not in before], "Odoo", True, "from the Odoo quotation")
