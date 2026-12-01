@@ -5,7 +5,7 @@
 {% set staff_up = role != 'Production' %}
 <div class="card" id="references">
   <div style="font-weight:600">Client references{% if rs %} ({{ rs|length }}){% endif %}</div>
-  {% if not rs %}<div class="sub small">No sketches, photos or files from the client yet.</div>{% endif %}
+  {% if not rs and not compact %}<div class="sub small">No sketches, photos or files from the client yet.</div>{% endif %}
   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax({{ '110px' if compact else '150px' }},1fr));gap:10px">
   {% for r in rs %}
     <div style="border:1px solid #E3E1DA;border-radius:8px;padding:6px;min-width:0">
