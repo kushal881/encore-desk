@@ -14,7 +14,7 @@ checks (no clashes, true-view isometric), the DXF and the bill of material.
      "Checked by hand" tick (a designer may tick a change on an engine product; a whole new product needs an administrator).
   4. Redraw on the engine (#73) shows the engine drawing beside the bridge drawing before it replaces it.
 Routes are kept here, apart from app.py; app.py includes this router at its end."""
-import copy, re, datetime, os, shutil
+import copy, re, datetime, logging, os, shutil
 from fastapi import APIRouter, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, FileResponse
 from sqlalchemy import select
@@ -23,6 +23,7 @@ from .app import T, User, ctx, load, make_spec, _shown, _view_url, _mark_part
 
 router = APIRouter()
 OPEN = ("asking", "ready")
+log = logging.getLogger("desk.aibridge")
 
 
 # ---- what a bridge starts from ----------------------------------------------------------------------------------------------
@@ -123,7 +124,9 @@ def bridge_hardware(engine_hw, blocks, reply, base=()):
 
 
 def apply_edits(base, reply):
-    """The base blocks with the AI's edits: remove by name, set (new box for a base block), add."""
+    """The base blocks with the AI's edits: remove by name, set (new box for a base block), add. Each block says whether it is in
+    the overall size the way the engine counts it ("overall": handles, knobs and locks out, everything else in); a base block
+    keeps the engine's own flag."""
     gone = set(reply.get("remove") or [])
     sets = {b["name"]: b for b in reply.get("set") or []}
     out = []
@@ -138,7 +141,7 @@ def apply_edits(base, reply):
     for b in reply.get("add") or []:
         nm = b["name"] if b["name"] not in names else "%s_%d" % (b["name"], len(out) + 1)
         names.add(nm)
-        out.append(dict(name=nm, box=[float(v) for v in b["box"]][:6], mat=b.get("mat", "board"),
+        out.append(dict(name=nm, box=[float(v) for v in b["box"]][:6], mat=b.get("mat", "board"), overall=bridgecheck.counts_in_overall(nm),
                         rgb=next((x.get("rgb") for x in base if x.get("mat") == b.get("mat", "board") and x.get("rgb")), [120, 101, 79])))
     for b in out:
         if len(b["box"]) != 6 or any(b["box"][i + 3] <= b["box"][i] for i in range(3)):
@@ -259,32 +262,52 @@ def draw(ref: str, no: int, jid: int, user=User):
     answers = [(q["text"], q["answer"]) for q in j.questions if (q.get("answer") or "").strip()]
     with db.Session() as s:
         kind, base, sp = _base(s, o, l)
+    size = ((sp.get("item") or {}).get("product_code") or "") if kind == "change" else ""
     try:
-        reply = assistant.bridge_draw(_product(l), j.request, _markers(l), answers, assumed(j), base, edir)
+        reply = assistant.bridge_draw(_product(l), j.request, _markers(l), answers, assumed(j), base, edir, size=size)
         blocks = apply_edits(base, reply)
+        if size and bridgecheck.size_off(blocks, size):               # the parts don't measure the size on the sheet: the AI draws it
+            note = bridgecheck.redraw_note(blocks, size)              # again once, told what is wrong; the check shows what is left
+            log.info("AI bridge %s Product %d request %d: %s", ref, no, jid, note)
+            reply = assistant.bridge_draw(_product(l), j.request, _markers(l), answers, assumed(j), base, edir, size=size, correction=note)
+            blocks = apply_edits(base, reply)
         sp = copy.deepcopy(sp)
         sp["model"] = dict(type="blocks", blocks=blocks)
+        sizes = [x for x in reply["sizes"]] + [float(a) for _, a in answers if a.replace(".", "", 1).isdigit()]
+        if has_block_dims(edir):                                      # engine #50 (v30): a dimension line for every size given
+            dims = bridgecheck.dims_for(blocks, sizes, base)
+            if dims:
+                sp["model"]["dims"] = dims
         bb = bridgecheck._bbox(blocks)
         if kind == "new" or not sp["item"].get("product_code"):
             sp["item"]["product_code"] = "%d x %d x %d" % tuple(bb)
         sp["hardware"] = bridge_hardware(sp.get("hardware") or [], blocks, reply, base)
-        files = engines.draw(sp, "%d/line%d/aibridge/%d" % (o.id, no, jid), edir)
+        key = "%d/line%d/aibridge/%d" % (o.id, no, jid)
+        try:
+            files = engines.draw(sp, key, edir)
+        except RuntimeError as e:
+            if "dimension" not in str(e).lower() or not sp["model"].pop("dims", None):
+                raise
+            log.warning("AI bridge %s Product %d request %d: drawn without dimension lines (%s)", ref, no, jid, e)
+            files = engines.draw(sp, key, edir)                       # the check then says which sizes have no dimension line
     except (RuntimeError, ValueError) as e:
         with db.Session() as s:
             jj = s.get(db.BridgeJob, jid); jj.status, jj.error = "failed", str(e)[:1000]; s.commit()
         return RedirectResponse(_view_url(ref, no) + "#bridgebox", status_code=303)
     # automatic checks
+    bom_why = ""
     try:
         bom_n = _bom_panels(sp, o, no, jid, edir)
-    except RuntimeError:
-        bom_n = None
-    sizes = [x for x in reply["sizes"]] + [float(a) for _, a in answers if a.replace(".", "", 1).isdigit()]
-    auto = bridgecheck.run(blocks, sp, files["pdf"], bom_n, sizes, files.get("dxf"), base)
+    except RuntimeError as e:
+        bom_n, bom_why = None, bom_reason(str(e))
+        log.warning("AI bridge %s Product %d request %d: the bill of material could not be made: %s", ref, no, jid, e)
+    auto = bridgecheck.run(blocks, sp, files["pdf"], bom_n, sizes, files.get("dxf"), base, bom_why)
     with db.Session() as s:
         rq = db.EngineRequest(order_ref=ref[:80], product=l.name.split("(")[0].strip(), asked_by=user.name,
                               text=("AI bridge drawing for Product %d: %s" % (no, j.request)
                                     + (". Answers: " + "; ".join("%s %s" % qa for qa in answers) if answers else "")
                                     + (". Assumed: " + "; ".join(assumed(j)) if assumed(j) else "")
+                                    + (". Bill of material not made: " + bom_why if bom_why else "")
                                     + ". Bridge drawing: /orders/%s/view/%d" % (ref, no))[:2000])
         s.add(rq); s.flush()
         line = s.get(db.OrderLine, l.id)
@@ -292,7 +315,8 @@ def draw(ref: str, no: int, jid: int, user=User):
         line.drawing = d
         n = int(bridge.info(d).get("upload") or 0) + 1 if d.engine_version == bridge.BRIDGE else 1
         sp["bridge"] = dict(upload=n, request=rq.id, by=user.name, at=db.now().isoformat(), checked_by="", checked_at="", files=["pdf", "dxf", "bom"],
-                            ai=jid, kind=kind, assumed=assumed(j), auto_ok=bridgecheck.passed(auto), said=reply["said"])
+                            ai=jid, kind=kind, assumed=assumed(j), auto_ok=bridgecheck.passed(auto), said=reply["said"],
+                            bom_error=bom_why)
         if bom_n is not None:
             files["bom"], files["bom_name"] = os.path.join(engines.FILES, "%d/line%d/aibridge/%d-bom.xlsx" % (o.id, no, jid)), "Bridge BOM Product %d.xlsx" % no
         d.engine_version, d.status, d.error, d.made_by, d.made_at, d.spec, d.files = bridge.BRIDGE, "preview", "", user.name, db.now(), sp, files
@@ -308,14 +332,37 @@ def draw(ref: str, no: int, jid: int, user=User):
     return RedirectResponse(_view_url(ref, no) + "#bridgebox", status_code=303)
 
 
+def has_block_dims(edir):
+    """True when the approved engines draw dimension lines on a blocks file (engine #50, approved in v30)."""
+    try:
+        return "def blocks_dims(" in open(os.path.join(edir or engines.ENGINES_DIR or "", "tool", "encore_drawing.py"), encoding="utf-8").read()
+    except OSError:
+        return False
+
+
+def bom_reason(msg):
+    """The engine's reason, in plain words for the Bridge box."""
+    msg = (msg or "").strip() or "the engine gave no reason"
+    if re.search(r"hinge crank could not be found", msg):
+        msg += (" (The approved engine counts hinges only on its own product types, not yet on a bridge drawing with a shutter: "
+                "this needs an engine change, listed for Kushal in the engine request.)")
+    return msg
+
+
 def _bom_panels(sp, o, no, jid, edir):
-    """Runs the approved BOM engine on the bridge product file. -> panel pieces of one product (the BOM is kept)."""
+    """Runs the approved BOM engine on the bridge product file. -> panel pieces of one product (the BOM is kept), or raises
+    RuntimeError with the reason in plain words."""
+    if not [w for w in sp.get("swatches") or [] if (w or {}).get("code")]:
+        raise RuntimeError("no laminate is chosen for this product (the product file has no swatch), so the engine can't name the board")
     sp_ = copy.deepcopy(sp)
     number = "Encore-Nov-2026-00-%02d" % no
     sp_.setdefault("drawing", {})["number"] = number
     path = engines.bom({number: sp_}, "%d/line%d/aibridge/%d-bom.xlsx" % (o.id, no, jid), edir, client=o.client.name)
     import openpyxl
-    wb = openpyxl.load_workbook(path)
+    try:
+        wb = openpyxl.load_workbook(path)
+    except Exception as e:                                            # a workbook that can't be read is a failed BOM, with the reason
+        raise RuntimeError("the bill of material could not be read (%s: %s)" % (type(e).__name__, e))
     ws = next((w for w in wb.worksheets if w.title[:2].isdigit()), None)
     if ws is None:
         return 0

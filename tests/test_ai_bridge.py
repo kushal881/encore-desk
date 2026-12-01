@@ -19,7 +19,7 @@ from desk import db, engines, assistant, bridge
 A = "/orders/Q-2026-10-444"
 c = TestClient(app)
 KUSHAL, ANCHAL = 1, 3                          # administrator; coordinator (may ask for a bridge, may tick only a change)
-STATE = dict(plan=None, draw=None, compare=None, change=None)
+STATE = dict(plan=None, draw=None, compare=None, change=None, asked=[])
 
 
 def as_(uid):
@@ -30,7 +30,9 @@ def fake_call(system, user, schema=None):
     if schema is assistant.PLAN_SCHEMA:
         return STATE["plan"]
     if schema is assistant.DRAW_SCHEMA:
-        return STATE["draw"]
+        STATE["asked"].append(user)
+        d = STATE["draw"]
+        return (d.pop(0) if len(d) > 1 else d[0]) if isinstance(d, list) else d    # a list: one reply per request
     if schema is assistant.COMPARE_SCHEMA:
         return STATE["compare"]
     return STATE["change"]
@@ -65,6 +67,25 @@ def setup_module():
 def skip():
     if not engines.ENGINES_DIR:
         pytest.skip("ENGINES_DIR not set")
+
+
+def bom_stops_on_bridge_shutters(_seen={}):
+    """The approved engines from v30 stop the BOM of a blocks file with a shutter: they count hinges (with their crank) only on
+    their own product types (encore-approved v30, "Hinge crank test"). Until the engine counts them on a bridge drawing, an AI
+    bridge drawing with a shutter can't pass its BOM check; the desk shows the engine's reason (listed for Kushal).
+    Found out by asking the engine for the BOM of a small blocks file with one shutter."""
+    if "stops" not in _seen:
+        sp = dict(drawing=dict(number="Encore-Nov-2026-00-09", rev="A"), item=dict(product_name="T", product_code="400 x 450 x 650", qty=1),
+                  swatches=[dict(code="T 1", use="carcass")], hardware=[], client=dict(company="T"),
+                  model=dict(type="blocks", blocks=[dict(name="side_L", box=[0, 18, 0, 18, 450, 650], mat="board"),
+                                                    dict(name="side_R", box=[382, 18, 0, 400, 450, 650], mat="board"),
+                                                    dict(name="shutter", box=[0, 0, 0, 400, 18, 650], mat="board")]))
+        try:
+            engines.bom({"Encore-Nov-2026-00-09": sp}, "test/probe-bom.xlsx", client="T")
+            _seen["stops"] = False
+        except RuntimeError as e:
+            _seen["stops"] = "hinge crank" in str(e)
+    return _seen["stops"]
 
 
 def test_engine_can_do_it_no_bridge():
@@ -120,8 +141,15 @@ def test_asks_first_then_draws_the_bridge():
     assert j.status == "drawn", j.error
     l = line(2)
     assert l.drawing.engine_version == bridge.BRIDGE and l.drawing.spec["model"]["type"] == "blocks"
-    assert all(ch["ok"] for ch in j.auto), j.auto
     assert not any(b["name"] == shelf for b in l.drawing.spec["model"]["blocks"])
+    if bom_stops_on_bridge_shutters():                              # engine v30+: the engine's reason is shown, issue stays blocked
+        bomck = next(ch for ch in j.auto if ch["title"] == "Bill of material matches the drawing")
+        assert not bomck["ok"] and "hinge crank could not be found" in bomck["note"] and "engine change" in bomck["note"], bomck
+        assert all(ch["ok"] for ch in j.auto if ch is not bomck), j.auto
+        assert "hinge crank could not be found" in c.get(A + "/view/2").text
+        assert c.post(A + "/bridge/2/check").status_code == 400
+        return
+    assert all(ch["ok"] for ch in j.auto), j.auto
     with db.Session() as s:
         rq = s.get(db.EngineRequest, j.request_id)
         assert rq and "AI bridge drawing for Product 2" in rq.text and "Niche width? 450" in rq.text
@@ -169,10 +197,12 @@ def test_automatic_checks_block_wrong_sizes():
     x1 = max(b["box"][3] for b in base); z1 = max(b["box"][5] for b in base)
     STATE["draw"] = dict(said="Top extended", remove=[], set=[], add=[dict(name="top_extension", box=[x1, 0, z1 - 25, x1 + 200, 300, z1], mat="board")],
                          hardware=[], sizes=[200])
+    STATE["asked"] = []
     c.post("%s/bridge/3/ai/%d/draw" % (A, j.id))
     j = job()
     assert j.status == "drawn" and not all(ch["ok"] for ch in j.auto)
     assert next(ch for ch in j.auto if ch["title"] == "Overall sizes add up")["ok"] is False
+    assert len(STATE["asked"]) == 2 and "CORRECTION" in STATE["asked"][1]          # asked once to draw it again, then shown
     l = line(3)
     assert not _ready(l) and "failed its automatic checks" in _why_not_ready(l)
     assert c.post(A + "/bridge/3/check").status_code == 400
@@ -242,8 +272,11 @@ def test_hardware_follows_the_drawing_and_sizes_need_dimension_lines(monkeypatch
     assert any(h.startswith("LED driver") for h in hw), hw
     checks = {ch["title"]: ch for ch in j.auto}
     assert checks["Hardware list follows the drawing"]["ok"], checks["Hardware list follows the drawing"]
-    dim = checks["Every size you gave is drawn and dimensioned"]
-    assert not dim["ok"] and "237 drawn but not dimensioned: add it by hand or wait for engine #50" in dim["note"]
+    dim = checks["Every size you gave is drawn and dimensioned"]                   # engine #50 (v30): the desk switches its dimension lines on
+    assert dim["ok"], dim
+    from desk import bridgecheck as bc
+    assert any(d["from"].startswith("led_profile.") for d in line(3).drawing.spec["model"]["dims"])
+    assert 237 in bc.dimensions(line(3).drawing.files["dxf"])
     if "hinge" in old_hw.lower():
         assert not any(x in text for x in old_hw.split(";") if "hinge" in x.lower())
     # the Bridge box: assumptions folded after 3
@@ -320,14 +353,28 @@ def test_retest_glass_supports_led_drawer_and_assumptions():
 
 
 def test_approved_drawing_needs_a_new_revision():
+    """An approved (locked) drawing: no new bridge request and no drawing of an open one; the issued bridge revision, its
+    checks and its product file never change. Product 1 (the whole new table, ticked above) is issued and approved here."""
     skip()
     as_(KUSHAL)
+    STATE["plan"] = dict(questions=[dict(text="Leg?", options=["A"], assume="A")], assumptions=[], summary="x")
+    c.post(A + "/bridge/1/ai", data={"text": "a shelf under the top"})
+    waiting = job()                                                  # a request still open when the drawing gets approved
+    assert _ready(line(1)), _why_not_ready(line(1))
+    c.post(A + "/issue", data={"folder_no": "6", "nos": "1", "back": "issue"})
     with db.Session() as s:
         o = s.query(db.Order).filter_by(source_ref="Q-2026-10-444").one()
-        r = s.query(db.Revision).join(db.OrderLine).filter(db.OrderLine.no == 2).one()
+        r = s.query(db.Revision).join(db.OrderLine).filter(db.OrderLine.no == 1).one()
         s.add(db.Approval(order_id=o.id, revision_id=r.id, outcome="approved", name="Mr Singh", how="phone", note="ok")); s.commit()
-    r = c.post(A + "/bridge/2/ai", data={"text": "add a niche"})
-    assert r.status_code == 400 and "locked" in r.text
+        before = (json.dumps(r.spec, sort_keys=True), dict(r.files or {}))
+    assert r.spec["model"]["type"] == "blocks"
+    r_ = c.post(A + "/bridge/1/ai", data={"text": "add a niche"})
+    assert r_.status_code == 400 and "locked" in r_.text
+    c.post("%s/bridge/1/ai/%d/assume" % (A, waiting.id))
+    assert c.post("%s/bridge/1/ai/%d/draw" % (A, waiting.id)).status_code == 400
+    with db.Session() as s:
+        r = s.query(db.Revision).join(db.OrderLine).filter(db.OrderLine.no == 1).one()
+        assert (json.dumps(r.spec, sort_keys=True), dict(r.files or {})) == before
 
 
 def test_empty_request_and_no_key():
@@ -340,3 +387,181 @@ def test_without_the_ai_key(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY")
     r = c.post(A + "/bridge/3/ai", data={"text": "a niche"})
     assert r.status_code == 400 and "Upload your own drawing instead" in r.text
+
+
+# ---- staging retest of Q-2026-10-444 Product 3 (pedestal with glass shelf and LED, engine v30): the three automatic checks ----
+
+def _pedestal_request(text, fresh=True):
+    """A bridge request on Product 3, from the engine's own pedestal (400 x 450 x 650, 1 drawer, 1 shutter) unless fresh=False."""
+    as_(KUSHAL)
+    if fresh and bridge.is_bridge(line(3)):
+        c.post(A + "/bridge/3/redraw", data={"confirm": "1"})
+        assert not bridge.is_bridge(line(3))
+    STATE["plan"] = dict(questions=[], assumptions=[], summary=text)
+    c.post(A + "/bridge/3/ai", data={"text": text})
+    j = job()
+    assert j.status == "ready", j.status
+    return j
+
+
+def _base3():
+    from desk import aibridge
+    with db.Session() as s:
+        o = load("Q-2026-10-444")
+        return aibridge._base(s, o, line(3))[1]
+
+
+def test_overall_depth_kept_bom_and_dimension_lines(caplog):
+    """1. The AI put the fronts 10 mm in front of the 450 depth (460): it is asked once to draw it again, told the size and that
+    the fronts and back sit inside the depth; a handle it adds stands out and is not counted (overall, as the engine counts it).
+    2. The glass shelf and LED panel go through the engine's BOM. 3. Every size given has a dimension line (engine #50)."""
+    skip()
+    import logging
+    caplog.set_level(logging.INFO, logger="desk.aibridge")
+    j = _pedestal_request("open niche in place of the shutter, glass shelf and LED panel")
+    base = _base3()
+    by = {b["name"]: b["box"] for b in base}
+    sh, dr = by["shutter"], by["drawer_front1"]
+    adds = [dict(name="glass_shelf", box=[18, 40, 250, 382, 400, 258], mat="acc"), dict(name="led_panel", box=[30, 40, 440, 370, 300, 450], mat="acc")]
+    gone = ["shutter", "handle_shutter"]
+    wrong = dict(said="Niche", remove=gone, add=adds, hardware=[], sizes=[450, 18, 364],
+                 set=[dict(name="drawer_front1", box=[dr[0], -10, dr[2], dr[3], 8, dr[5]], mat="board")])        # 10 mm out: 460 deep
+    right = dict(wrong, set=[], add=adds + [dict(name="knob_extra", box=[190, -20, 200, 210, 0, 220], mat="acc")])
+    STATE["draw"], STATE["asked"] = [wrong, right], []
+    c.post("%s/bridge/3/ai/%d/draw" % (A, j.id))
+    j = job()
+    assert j.status == "drawn", j.error
+    assert len(STATE["asked"]) == 2
+    assert "OVERALL SIZE (L x D x H, as on the sheet): 400 x 450 x 650" in STATE["asked"][0]
+    assert "CORRECTION: your parts measure 400 x 460 x 650" in STATE["asked"][1] and "depth" in STATE["asked"][1]
+    assert "INSIDE the depth" in assistant.DRAW_TASK
+    l = line(3)
+    blocks = {b["name"]: b for b in l.drawing.spec["model"]["blocks"]}
+    assert blocks["knob_extra"]["overall"] is False and blocks["glass_shelf"]["overall"] is True
+    checks = {ch["title"]: ch for ch in j.auto}
+    assert checks["Overall sizes add up"]["ok"], checks["Overall sizes add up"]
+    assert checks["Bill of material matches the drawing"]["ok"], checks["Bill of material matches the drawing"]   # no shutter left
+    assert os.path.exists(l.drawing.files["bom"])
+    dim = checks["Every size you gave is drawn and dimensioned"]
+    assert dim["ok"], dim
+    from desk import bridgecheck
+    dims = l.drawing.spec["model"]["dims"]
+    assert all(d["from"] != d["to"] for d in dims) and not any("450" in json.dumps(d) for d in dims)     # 450 is the overall depth
+    assert {18, 364} <= bridgecheck.dimensions(l.drawing.files["dxf"])
+    assert any("CORRECTION" in r.getMessage() for r in caplog.records)
+    # not ticked yet: waiting for the hand check, not issued
+    assert bridge.auto_ok(l.drawing) and not _ready(l) and "hand check" in _why_not_ready(l)
+
+
+def test_bom_failure_reason_logged_and_shown(caplog):
+    """2. When the engine can't make the BOM, its own reason is logged and shown in the Bridge box (not just "could not be
+    made"). Engine v30: a bridge drawing that keeps a shutter stops on the hinge crank (an engine change, listed for Kushal)."""
+    skip()
+    import logging
+    caplog.set_level(logging.WARNING, logger="desk.aibridge")
+    j = _pedestal_request("glass shelf and LED panel behind the shutter")
+    STATE["draw"] = dict(said="Glass and LED", remove=[], set=[], hardware=[], sizes=[364],
+                         add=[dict(name="glass_shelf", box=[18, 40, 250, 382, 400, 258], mat="acc"), dict(name="led_panel", box=[30, 40, 440, 370, 300, 450], mat="acc")])
+    c.post("%s/bridge/3/ai/%d/draw" % (A, j.id))
+    j = job()
+    assert j.status == "drawn", j.error
+    ck = next(ch for ch in j.auto if ch["title"] == "Bill of material matches the drawing")
+    if bom_stops_on_bridge_shutters():
+        assert not ck["ok"] and ck["note"].startswith("The bill of material could not be made: Product 03") and "hinge crank" in ck["note"]
+        assert any("bill of material could not be made" in r.getMessage() for r in caplog.records)
+        assert "hinge crank could not be found" in c.get(A + "/view/3").text        # in the Bridge box
+        assert line(3).drawing.spec["bridge"]["bom_error"]
+        with db.Session() as s:
+            assert "Bill of material not made" in s.get(db.EngineRequest, j.request_id).text
+    else:
+        assert ck["ok"], ck
+    # no laminate: a plain reason, before the engine is asked
+    from desk import aibridge
+    o = load("Q-2026-10-444")
+    with pytest.raises(RuntimeError, match="no laminate"):
+        aibridge._bom_panels(dict(line(3).drawing.spec, swatches=[]), o, 3, j.id, engines.ENGINES_DIR)
+    assert "engine change" in aibridge.bom_reason("Product 03 X: 1 shutter(s), but the hinge crank could not be found from the 3D model.")
+
+
+def test_dimension_lines_for_sizes_and_empty_sizes():
+    """3. dims_for: a part's own size first (new parts first), else a distance between edges; the overall size is left to the
+    engine; at most 4 rows a view; an empty or zero size gives nothing. The check passes only with a dimension line."""
+    from desk import bridgecheck as bc
+    blocks = [dict(name="side_L", box=[0, 18, 10, 18, 450, 632], mat="board"), dict(name="side_R", box=[382, 18, 10, 400, 450, 632], mat="board"),
+              dict(name="top", box=[0, 0, 632, 400, 450, 650], mat="board"), dict(name="glass_shelf", box=[18, 40, 250, 382, 400, 258], mat="acc"),
+              dict(name="handle", box=[190, -20, 300, 210, 0, 320], mat="acc", overall=False)]
+    d = bc.dims_for(blocks, [400, 450, 650, 18, 364, 240], base=blocks[:3])
+    assert d[0] == {"view": "front", "dir": "h", "from": "side_L.x0", "to": "side_L.x1"}                   # 18
+    assert d[1] == {"view": "front", "dir": "h", "from": "glass_shelf.x0", "to": "glass_shelf.x1"}         # 364, the new part
+    assert d[2]["view"] == "front" and d[2]["dir"] == "v"                                                   # 240: shelf top to a top edge
+    assert len(d) == 3                                                                                     # 400 / 450 / 650: overall
+    assert bc.dims_for(blocks, []) == [] and bc.dims_for(blocks, [0, 5]) == [] and bc.dims_for(blocks, [999]) == []
+    many = bc.dims_for([dict(name="b%d" % k, box=[0, 0, 0, 20 + k * 10, 10, 10]) for k in range(7)] + [dict(name="big", box=[0, 0, 0, 900, 500, 700])],
+                       [20 + k * 10 for k in range(6)])
+    assert [x["view"] for x in many] == ["front"] * 4 + ["top"] * 2
+    # the check: an empty list of sizes passes; a size needs a dimension line on the DXF
+    assert bc.user_sizes(blocks, [])["ok"] and bc.user_sizes(blocks, [0])["ok"]
+    no_dxf = bc.user_sizes(blocks, [364])
+    assert not no_dxf["ok"] and "no DXF" in no_dxf["note"]
+    # an empty overall size on the sheet: the check fails, the desk doesn't ask the AI again
+    assert bc.size_off(blocks, "") is None and not bc.sizes_add_up(blocks, "")["ok"]
+    assert "no size" in bc.sizes_add_up(blocks, None)["note"]
+    assert bc.bom_matches(blocks, None)["note"] == "The bill of material could not be made"
+
+
+def test_old_bridge_drawing_made_before_this_change():
+    """A bridge drawing made before this change (no dimension lines in its file, the old 'wait for engine #50' note, blocks
+    without the overall flag) still shows, stays blocked, is issued from its own file unchanged, and can be made again."""
+    skip()
+    as_(KUSHAL)
+    j = job()
+    with db.Session() as s:
+        jj = s.get(db.BridgeJob, j.id)
+        old_note = "237 drawn but not dimensioned: add it by hand or wait for engine #50"
+        jj.auto = [dict(title="Every size you gave is drawn and dimensioned", ok=False, note=old_note)]
+        d = s.query(db.OrderLine).filter_by(no=3).one().drawing
+        sp = json.loads(json.dumps(d.spec))
+        sp["model"].pop("dims", None)
+        sp["model"]["blocks"] = [{k: v for k, v in b.items() if k != "overall"} for b in sp["model"]["blocks"]]
+        sp["bridge"] = dict(sp["bridge"], auto_ok=False)
+        sp["bridge"].pop("bom_error", None)
+        d.spec = sp
+        s.commit()
+    l = line(3)
+    v = c.get(A + "/view/3").text
+    assert old_note in v and "Make it again" in v
+    assert not _ready(l) and "failed its automatic checks" in _why_not_ready(l)
+    from desk import aibridge
+    o = load("Q-2026-10-444")
+    sp2, files = aibridge.issue_files(o, l, l.drawing, "test/old-bridge-issue", None)
+    assert "dims" not in sp2["model"] and os.path.exists(files["pdf"])
+    # made again: the new checks, without the old wording
+    j = _pedestal_request("make it again", fresh=False)
+    base = _base3()
+    STATE["draw"] = dict(said="Again", remove=["shutter", "handle_shutter"], set=[], add=[], hardware=[], sizes=[18])
+    c.post("%s/bridge/3/ai/%d/draw" % (A, j.id))
+    j = job()
+    assert j.status == "drawn", j.error
+    assert not any("engine #50" in (ch["note"] or "") for ch in j.auto)
+    assert next(ch for ch in j.auto if ch["title"].startswith("Every size"))["ok"]
+
+
+def test_engine_refuses_the_dimension_lines(monkeypatch):
+    """If the engine refuses a dimension line, the bridge is drawn without them and the check names the sizes left undimensioned."""
+    skip()
+    j = _pedestal_request("glass shelf in place of the shutter")
+    real, seen = engines.draw, []
+    def draw_(sp, key, edir=None):
+        seen.append("dims" in sp["model"])
+        if "dims" in sp["model"]:
+            raise RuntimeError("blocks dimension: 'x.x0' names no block edge")
+        return real(sp, key, edir)
+    monkeypatch.setattr(engines, "draw", draw_)
+    STATE["draw"] = dict(said="Glass", remove=["shutter", "handle_shutter"], set=[], hardware=[], sizes=[364],
+                         add=[dict(name="glass_shelf", box=[18, 40, 250, 382, 400, 258], mat="acc")])
+    c.post("%s/bridge/3/ai/%d/draw" % (A, j.id))
+    j = job()
+    assert j.status == "drawn", j.error
+    assert seen == [True, False]
+    dim = next(ch for ch in j.auto if ch["title"].startswith("Every size"))
+    assert not dim["ok"] and "364 drawn but not dimensioned" in dim["note"] and "engine #50" not in dim["note"]
