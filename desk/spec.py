@@ -9,12 +9,18 @@ TEMPLATES = {("workstation", "loop"): "item_workstation_loop_leg.json", ("workst
              ("desk", ""): "item_desk_panel_legs.json", ("desk", "c"): "item_workstation_c_leg.json",
              ("desk", "loop"): "item_workstation_loop_leg.json", ("desk", "tilted"): "item_workstation_tilted_leg.json", ("centre_table", ""): "item_centre_table_turned_legs.json",
              ("side_table", ""): "item_side_table_round_pedestal.json", ("kitchen", ""): "item_kitchen_straight.json",
-             ("storage", "drawers"): "item_pedestal_3drawer.json"}
+             ("storage", "drawers"): "item_pedestal_3drawer.json", ("storage", "mixed"): "item_pedestal_1drawer_1shutter.json"}
 # issue #129: an all-drawer storage is the engine's drawer cabinet (builder storage_combo, one bay of drawers). There is no starter
 # file for it, so its sheet (finishes, hardware) starts from the 3-drawer pedestal's and its model is the drawer cabinet's.
-TEMPLATE_LABELS = {("storage", "drawers"): "drawer cabinet (storage_combo, drawers)"}
+# issue #144: drawers and shutters side by side are the same engine builder with a drawer bay and a shutter bay; its sheet
+# (finishes, hardware: channel, hinges, drawer lock, handles) starts from the 1 drawer + 1 shutter pedestal's.
+TEMPLATE_LABELS = {("storage", "drawers"): "drawer cabinet (storage_combo, drawers)",
+                   ("storage", "mixed"): "drawers and shutters (storage_combo, a drawer bay and a shutter bay)"}
 # what the desk draws on the engine as a drawer cabinet; outside these it is an AI bridge drawing + an engine request (rule 2)
 DRAWER_CABINET = dict(drawers=(1, 6), L=(300, 1000), D=(350, 650), H=(400, 1200), front=(120, 450))
+# issue #144: a storage with drawers and shutters, drawn as storage_combo with the bays side by side (equal widths, in the order
+# the quotation names them). The drawer bay keeps the drawer cabinet's limits; shutters are never wider than 525 (Encore rule).
+COMBO = dict(L=(600, 2400), shutter_w=(150, 525), shutter_per=500)
 KITCHEN_WIDTHS = (300, 450, 600, 800, 900)                                # the Encore kitchen standard (Kushal 28-Nov-2026)
 
 
@@ -110,10 +116,8 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
         raise CannotDraw('The quotation asks for this frame: "%s". There is no approved template for a table with this frame '
                          "(the engines know C leg, loop leg and tilted leg). It is not drawn with panel legs or another leg. Ask for an "
                          "engine addition below, or use a bridge drawing." % read.get("frame", {}).get("text", ""))
-    if key == ("storage", "mixed"):
-        raise CannotDraw("This storage has drawers and shutters (or open bays). The approved cabinet template draws shutters only, so the "
-                         "engine's drawing would differ from the quotation. Make it an AI bridge drawing (Bridge box on the drawing page); "
-                         "an engine request is filed with it.", request="Storage with drawers and shutters: %s" % name.split("(")[0].strip())
+    if key == ("storage", "mixed"):                                    # issue #144: storage_combo, unless it can't say what is asked
+        _combo_fits(name, getattr(line, "description", "") or "", fields)
     if key not in TEMPLATES:
         raise CannotDraw("No approved template for this product yet (%s). This needs an engine addition; you can ask for one below." % (name.split("(")[0].strip()))
     if family == "kitchen":
@@ -153,6 +157,8 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
             m["raceway"]["L"] = changes["raceway_L"]
     elif family == "storage" and key[1] == "drawers":                 # issue #129: all drawers -> the drawer cabinet
         m = _drawer_cabinet(spec, m, L, D, H, fields, read, answers, name, getattr(line, "description", "") or "")
+    elif family == "storage" and key[1] == "mixed":                   # issue #144: a drawer bay and a shutter bay
+        m = _combo(spec, m, L, D, H, fields, read, answers, name, getattr(line, "description", "") or "")
     elif family == "storage":
         m["t"] = _mm(fields.get("material"), m.get("t", 18))
         m["shutters"] = max(2, math.ceil(L / 500))
@@ -413,12 +419,17 @@ def _kitchen(engines_dir, order, line, read, answers, serial, finish, issue):
 
 
 SOFT_CLOSE = re.compile(r"soft[\s-]*clos\w*[^.\n;]{0,30}?(channel|slide|runner)|(channel|slide|runner)s?[^.\n;]{0,30}?soft[\s-]*clos", re.I)
+# issue #144: another hardware item between "soft close" and the channel word means the adjective belongs to that item
+# ("Telescopic channel Normal, Hinges (Soft close)": the hinges are soft close, the channels normal)
+OTHER_HW = re.compile(r"hinge|handle|\block|buffer|\bnormal\b", re.I)
+SOFT_CLOSE_AT = re.compile("(?=(%s))" % SOFT_CLOSE.pattern, re.I)
 
 
 def soft_close_channels(name, description=""):
     """True only when the quotation line asks for soft-close drawer channels (Kushal 28-Nov-2026, engines issue #26).
     Otherwise Encore's channels are telescopic, normal. "Soft close hinges" alone does not count."""
-    return bool(SOFT_CLOSE.search("%s\n%s" % (name or "", description or "")))
+    text = "%s\n%s" % (name or "", description or "")
+    return any(not OTHER_HW.search(m.group(1)) for m in SOFT_CLOSE_AT.finditer(text))   # every start, so a later clean one counts
 
 
 def _add_line_notes(spec, read, answers):
@@ -462,6 +473,73 @@ def _drawer_cabinet(spec, m0, L, D, H, fields, read, answers, name, description)
     for hw in spec.get("hardware", []):
         if hw.get("desc", "").lower().startswith("telescopic channel"):
             hw["desc"] = "Telescopic channel, normal (%d pair%s)" % (n, "" if n == 1 else "s")
+    return m
+
+
+def _combo_fits(name, description, fields):
+    """issue #144: what storage_combo can't express goes to an AI bridge drawing with an engine request (rule 2): drawers above or
+    below shutters in one bay (the engine puts bays side by side), and open bays beside drawers (not read from a description yet)."""
+    from .reading import storage_parts
+    sp = storage_parts(name, description, fields)
+    why = "drawers above or below the shutters (the engine's storage puts the bays side by side)" if sp["stacked"] \
+        else "an open bay beside the drawers" if sp["open"] else "drawers with open bays" if not sp["shutters"] else ""
+    if why:
+        raise CannotDraw("This storage has %s. The approved engine can't draw that yet, so its drawing would differ from the quotation. "
+                         "Make it an AI bridge drawing (Bridge box on the drawing page); an engine request is filed with it." % why,
+                         request="Storage with drawers and shutters: %s (%s)" % (name.split("(")[0].strip(), why))
+
+
+def _combo(spec, m0, L, D, H, fields, read, answers, name, description):
+    """issue #144: a storage with drawers and shutters drawn by the approved engine's storage_combo: one bay of equal drawers and
+    one bay of shutters, side by side, equal widths, in the order the quotation names them. Drawer count and shutter count from
+    the title / description (drawers answered when not given; shutters by the cabinet's rule, one per 500 of bay width). Shelves
+    in the shutter bay from the description or the answer. Outside what it draws: an AI bridge drawing + engine request."""
+    from .reading import storage_parts
+    sp = storage_parts(name, description, fields)
+    n = sp["drawers"]
+    a = (answers.get("drawers") or "").strip()
+    if a.isdigit():
+        n = int(a)
+    if not n:
+        raise CannotDraw("How many drawers? Answer it on Specify.")
+    t = _mm(fields.get("material"), 18)
+    gap, foot, skirt = 3, 10, 100
+    wd = L // 2 if sp["first"] == "drawers" else L - L // 2
+    ws = L - wd
+    ns = sp["shutter_n"] or max(1, math.ceil(ws / COMBO["shutter_per"]))
+    front = (H - t - gap - foot - skirt - gap * (n - 1)) / n
+    fw = ((ws - (gap / 2)) - gap * (ns - 1)) / ns                      # each shutter (the bay's fronts end at half a gap)
+    lim, bad = dict(DRAWER_CABINET, L=COMBO["L"], shutter_w=COMBO["shutter_w"], drawer_w=DRAWER_CABINET["L"]), []
+    names = {"drawers": "drawers", "front": "drawer front height", "L": "length", "D": "depth", "H": "height",
+             "shutter_w": "shutter width", "drawer_w": "drawer bay width"}
+    for k, v in (("drawers", n), ("L", L), ("D", D), ("H", H), ("front", front), ("drawer_w", wd), ("shutter_w", fw)):
+        lo, hi = lim[k]
+        if not lo <= v <= hi:
+            bad.append("%s %s (the engine's storage takes %s to %s%s)" % (names[k], int(v), lo, hi, "" if k == "drawers" else " mm"))
+    if bad:
+        raise CannotDraw("This storage with drawers and shutters is outside what the approved engine draws: %s. Make it an AI bridge "
+                         "drawing (Bridge box on the drawing page); an engine request is filed." % "; ".join(bad),
+                         request="Storage with drawers and shutters: %s, %d drawers, %d shutters, L%d D%d H%d (%s)" % (
+                             name.split("(")[0].strip(), n, ns, L, D, H, "; ".join(bad)))
+    shutters = dict(type="shutters", w=ws, n=ns)
+    said = sp["shelves"]
+    if answers.get("shelves", "").strip().isdigit():
+        shutters["shelves"] = int(answers["shelves"])
+    elif said is not None:
+        shutters["shelves"] = said
+    drawers = dict(type="drawers", w=wd, drawers=n, lock=True)
+    m = dict(type="storage_combo", L=L, D=D, H=H, t=t, back_t=18, foot_h=foot, skirting_h=skirt, gap=gap, drawer_board_t=12,
+             slide_len=450, handle=m0.get("handle", [76, 34, 10]), lock_d=m0.get("lock_d", 19), top_rgb=m0.get("top_rgb", [120, 101, 79]),
+             handle_rgb=m0.get("handle_rgb", [34, 34, 36]), box_rgb=m0.get("box_rgb", [238, 238, 234]), edgeband=m0.get("edgeband", "BLACK"),
+             bays=[drawers, shutters] if sp["first"] == "drawers" else [shutters, drawers])
+    spec["model"] = m
+    soft = soft_close_channels(name, description)
+    for hw in spec.get("hardware", []):
+        d = hw.get("desc", "").lower()
+        if d.startswith("telescopic channel"):
+            hw["desc"] = "Telescopic channel, %s (%d pair%s)" % ("soft close" if soft else "normal", n, "" if n == 1 else "s")
+        elif "hinge" in d:
+            hw["desc"] = "Soft-close hinges, %d shutter%s (counted by crank on the BOM)" % (ns, "" if ns == 1 else "s")
     return m
 
 
