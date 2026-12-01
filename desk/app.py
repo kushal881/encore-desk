@@ -1599,7 +1599,7 @@ def _combined(o):
 
 
 @app.get("/orders/{ref}/issue", response_class=HTMLResponse)
-def issue_page(request: Request, ref: str, t: str = "", error: str = "", user=User):
+def issue_page(request: Request, ref: str, t: str = "", error: str = "", test: str = "", user=User):
     """Steps 5 to 7: issue the drawings, email them to the client, the portal access list, the client's answers."""
     o = load(ref)
     locked = {l.no for l in o.lines if _locked(o, l)}
@@ -1618,7 +1618,8 @@ def issue_page(request: Request, ref: str, t: str = "", error: str = "", user=Us
     to = ", ".join(a.email for a in access if a.can_approve)
     approved = [l.no for l, r in cur if answers.get(r.id) and answers[r.id].outcome == "approved"]
     return T.TemplateResponse(request, "issue.html", ctx(user, o=o, tab="issue", to_issue=to_issue, not_ready=not_ready, cur=cur, answers=answers,
-                              access=access, mails=mails, kind=kind, kinds=issuing.TEMPLATES, subject=subject, body=body, to=to, error=error,
+                              access=access, mails=mails, kind=kind, test=test[:400], can_test=auth.level(user) in ("admin", "admin2"),
+                              signin={a.id: portal.signin_status(a.email, o) for a in access}, last_code={a.email: portal.last_code(a.email) for a in access}, kinds=issuing.TEMPLATES, subject=subject, body=body, to=to, error=error,
                               combined=issuing.combined_name(o.client.name), mail_on=issuing.configured(), approved=approved, locked=locked,
                               today=datetime.date.today().isoformat(), sets=[x for l in o.lines for x in l.sets if x.kind == "PRODUCTION"]))
 
@@ -1668,6 +1669,64 @@ def access_remove(ref: str, aid: int, user=User):
         s.add(db.Message(order_id=o.id, who="desk", text="Portal access removed for %s by %s." % (a.email, user.name)))
         s.delete(a); s.commit()
     return _back(ref)
+
+
+@app.post("/orders/{ref}/access/{aid}/test-code")
+def access_test_code(request: Request, ref: str, aid: int, user=User):
+    """Sends a real sign-in code to one email on this order's portal access list and shows the real result to the staff
+    member only (issue #128). Kushal and Sushil. The client gets the ordinary code email; nothing goes in the project history."""
+    if auth.level(user) not in ("admin", "admin2"):
+        raise HTTPException(403, "Only the administrators can send a test sign-in code")
+    from urllib.parse import quote
+    o = load(ref)
+    with db.Session() as s:
+        a = s.get(db.PortalAccess, aid)
+        email = a.email if a is not None and a.order_id == o.id else ""
+    if not email:
+        result = "Test sign-in code not sent: that email is not on this order's portal access list."
+    elif not portal.listed(email):
+        result = "Test sign-in code to %s not sent: not on the list of any active order (%s)." % (email, portal.signin_status(email, o)[1])
+    else:
+        got, why = portal.mail_code(email, "signin", 0, "staff test by %s" % user.name)
+        result = ("Test sign-in code sent to %s. Ask them to look in the inbox and the spam folder." % email if got == "sent"
+                  else "Test sign-in code to %s not sent: %s" % (email, why))
+    return RedirectResponse("/orders/%s/issue?test=%s#access" % (ref, quote(result)), status_code=303)
+
+
+# ---- Settings (issue #128): administrators only -------------------------------------------------------------------------
+
+def _settings_user(user):
+    if auth.level(user) not in ("admin", "admin2"):
+        raise HTTPException(403, "Settings are for the administrators")
+
+
+@app.get("/settings", response_class=HTMLResponse)
+def settings_page(request: Request, result: str = "", to: str = "", user=User):
+    """Email check: is SMTP_PASSWORD set, send a test email, the last 10 send results."""
+    _settings_user(user)
+    return T.TemplateResponse(request, "settings.html", ctx(user, nav="settings", mail_on=issuing.configured(), sender=issuing.sender(),
+                              smtp_user=os.environ.get("SMTP_USER", issuing.COMPANY), smtp_host=os.environ.get("SMTP_HOST", "smtp.gmail.com"),
+                              sends=issuing.recent(10), result=result[:400], to=to[:200]))
+
+
+@app.post("/settings/test-email")
+def settings_test_email(to: str = Form(""), user=User):
+    _settings_user(user)
+    from urllib.parse import quote
+    try:
+        got = issuing.emails(to)
+    except ValueError as x:
+        got, result = [], "Not sent: %s." % x
+    else:
+        result = "" if len(got) == 1 else "Not sent: type one email address."
+    if got and not result:
+        try:
+            issuing.send(got, [], issuing.TEST_SUBJECT, "This is a test email from the Encore drawing desk, sent by %s from Settings, Email check.\n\n"
+                         "If it arrived, the desk can send email (sign-in codes, drawings).\n\nEncore Prime Furniture" % user.name)
+            result = "Test email sent to %s. Check the inbox and the spam folder." % got[0]
+        except RuntimeError as e:
+            result = "Test email to %s not sent: %s" % (got[0], e)
+    return RedirectResponse("/settings?result=%s&to=%s#email" % (quote(result), quote(to.strip())), status_code=303)
 
 
 @app.post("/orders/{ref}/email")

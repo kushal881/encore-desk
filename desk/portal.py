@@ -100,13 +100,18 @@ def _hash(email, purpose, order_id, code):
     return hmac.new(SECRET.encode(), ("%s|%s|%d|%s" % (email, purpose, order_id, code)).encode(), hashlib.sha256).hexdigest()
 
 
-def new_code(email, purpose, order_id=0, ip=""):
-    """Makes and emails a 6-digit code. -> "" when sent, otherwise the reason it was not."""
+LIMIT = "Too many codes were asked for this email in the last hour. Please try again later."
+NOT_SENT = "We could not email the code just now. Please contact your Encore sales person."
+
+
+def mail_code(email, purpose, order_id=0, ip=""):
+    """Makes and emails a 6-digit code. -> ("sent" | "limit" | "failed", the real reason for staff). The send itself is
+    recorded by issuing.send (Settings, Email check); a failure's reason is kept there, never shown to the client."""
     now = db.now()
     with db.Session() as s:
         recent = s.query(db.PortalCode).filter(db.PortalCode.email == email, db.PortalCode.at > now - datetime.timedelta(hours=1)).count()
         if recent >= CODES_PER_HOUR:
-            return "Too many codes were asked for this email in the last hour. Please try again later."
+            return "limit", "%d codes were already asked for this email in the last hour." % CODES_PER_HOUR
         code = "%06d" % secrets.randbelow(10 ** 6)
         for old in s.scalars(select(db.PortalCode).where(db.PortalCode.email == email, db.PortalCode.purpose == purpose,
                                                           db.PortalCode.order_id == order_id, db.PortalCode.used == False)):   # noqa: E712
@@ -119,9 +124,44 @@ def new_code(email, purpose, order_id=0, ip=""):
         issuing.send([email], [], "Your Encore code: %s" % code,
                      "Your one-time code to %s the Encore Prime Furniture client portal is:\n\n    %s\n\nIt is valid for %d minutes. "
                      "If you did not ask for it, you can ignore this email.\n\nEncore Prime Furniture" % (what, code, CODE_MINUTES))
-    except RuntimeError:
-        return "We could not email the code just now. Please contact your Encore sales person."
-    return ""
+    except RuntimeError as e:
+        return "failed", str(e)
+    return "sent", ""
+
+
+def new_code(email, purpose, order_id=0, ip=""):
+    """Makes and emails a 6-digit code. -> "" when sent, otherwise the reason it was not (in the client's words)."""
+    got, _ = mail_code(email, purpose, order_id, ip)
+    return "" if got == "sent" else LIMIT if got == "limit" else NOT_SENT
+
+
+def signin_status(email, order):
+    """Can this email on this order's portal access list sign in to the portal now? -> (yes: bool, reason). For staff only
+    (issue #128): the client's login page never says whether an email is listed."""
+    e = (email or "").strip().lower()
+    if not e:
+        return False, "no email address"
+    active = listed(e)
+    if not active:
+        return False, ("this order is archived and the email is on no other active order" if order is not None and order.archived_at
+                       else "not on the list of any active order")
+    if not issuing.configured():
+        return False, "email is not set up (SMTP_PASSWORD is missing in Railway)"
+    with db.Session() as s:
+        n = s.query(db.PortalCode).filter(db.PortalCode.email == e, db.PortalCode.at > db.now() - datetime.timedelta(hours=1)).count()
+    if n >= CODES_PER_HOUR:
+        return False, "too many codes were asked in the last hour; it works again within the hour"
+    if order is not None and order.archived_at:
+        return True, "through another order only (this order is archived)"
+    return True, ""
+
+
+def last_code(email):
+    """The last sign-in code email to this address (a MailSend row), or None."""
+    if not (email or "").strip():
+        return None
+    got = issuing.recent(1, email=email, kind="sign-in code")
+    return got[0] if got else None
 
 
 def check_code(email, purpose, code, order_id=0):
