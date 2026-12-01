@@ -18,7 +18,7 @@ def test_project():
     c.post("/login/dev/2")
     h = c.get(A).text                                                          # the project page comes first
     assert "WHAT TO DO NEXT" in h and "Answer 4 questions" in h and "4 questions to answer before drawing" in h and "Conversation</div>" not in h
-    assert 'aria-current="step"><span class="dot">1</span>Questions' in h and "Remove from the desk" not in h      # Sushil is not the administrator
+    assert 'aria-current="step"><span class="dot">1</span>Client conversation' in h and "Remove from the desk" not in h      # Sushil is not the administrator
     assert "Back to the previous page" in h and "Back to the previous page" not in c.get("/").text
     with db.Session() as s:
         qs = {q.key: q.id for q in s.query(db.Question)}
@@ -80,7 +80,11 @@ def test_remove():
     c.get(B)
     assert c.post(B + "/remove").status_code == 403
     c.post("/logout"); c.post("/login/dev/1")
-    assert "Remove from the desk" in c.get(B).text and "Remove from the desk" not in c.get(A).text
+    h = c.get(B).text
+    assert "Remove from the desk" in h and "Remove from the desk" not in c.get(A).text
+    body = h[:h.index("</main>")] if "</main>" in h else h
+    i = body.find('action="%s/remove"' % B)                                   # since #125: the last form, at the bottom of the page
+    assert i > body.find("Check Odoo again") > 0 and body.find("<form", i + 1) < 0
     assert c.post(A + "/remove").status_code == 400                          # it has issued drawings
     r = c.post(B + "/remove", follow_redirects=False)
     assert r.headers["location"] == "/"
