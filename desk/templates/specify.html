@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_references.html" import refs_box %}
 {% import "_qbeside.html" as qb %}
+{% from "_help.html" import help %}
 {% set help_page = 'specify' %}
 {% block title %}Fill in product details: Product {{ l.no }} · {{ o.source_ref }}{% endblock %}
 {% block crumb %}{% endblock %}
@@ -26,9 +27,9 @@
 <div class="cols">
   <div class="right" style="max-width:260px;flex:1 1 220px">
     <div class="card">
-      <div class="label">{{ o.client.name }} · Step 2 of 8 · Fill in product details</div>
+      <div class="label">Step 2 of 8</div>
       <div style="font-weight:600">Product {{ pos }} of {{ o.lines|length }}</div>
-      <div class="sub small">{{ done }} of {{ o.lines|length }} specified</div>
+      <div class="sub small">{{ done }} of {{ o.lines|length }} done</div>
       <nav class="plist" aria-label="Products">
         {% for x in o.lines %}<a class="{{ 'now' if x.no == l.no }}" href="/orders/{{ o.source_ref }}/specify/{{ x.no }}" {% if x.no == l.no %}aria-current="page"{% endif %}>
           <span>Product {{ x.no }}</span>
@@ -41,57 +42,52 @@
     <section class="qbeside" id="product-{{ l.no }}" aria-label="Product {{ l.no }} and its questions">
       <div class="qbline">
         <div style="font-size:18px;font-weight:600">Product {{ l.no }} · {{ l.name.split('(')[0] }}</div>
-        <div class="label">From the quotation line</div>
+        <div class="label">Quotation line</div>
         <div class="ltext">{{ l.name }}</div>
         <div class="kv">
           <div>Quantity</div><div>{{ '%g' % l.qty }}</div>
           <div>Size</div><div>{{ l.size_text }}</div>
           {% for k, v in l.read.fields.items() %}{% if k != 'size' %}<div>{{ k|capitalize }}</div><div>{{ v }}</div>{% endif %}{% endfor %}
         </div>
-        <div class="small">{% if template %}Engine template: <b>{{ template[5:-5] if template.startswith('item_') else template }}</b> <span class="tag ok">approved</span>{% else %}<span class="tag ask">No approved template for this product yet</span>{% endif %}</div>
-        {% if frame_read %}<div class="small">Frame read as: <b>{{ frame_read }}</b></div>{% endif %}
+        <div class="small">{% if template %}Template: <b>{{ template[5:-5] if template.startswith('item_') else template }}</b>{% else %}<span class="tag ask">No template yet</span>{% endif %}</div>
+        {% if frame_read %}<div class="small">Frame: <b>{{ frame_read }}</b></div>{% endif %}
         {{ qb.pic(o, l, 260) }}
       </div>
-      <div class="card qbq" id="questions" style="border-color:#1D4ED8">
-        <div style="display:flex;justify-content:space-between;align-items:center"><div style="font-weight:600">Fill what's missing</div><span class="tag info">Desk rules</span></div>
-        {% set open = l.questions|selectattr('answer', 'equalto', '')|list %}
-        {% if open %}
-        <div class="sub small">The draft is built from Odoo with the standard rules. {{ open|length }} thing{{ '' if open|length == 1 else 's' }} missing.</div>
-        {{ qb.forms(o, l, open, 'specify') }}
-        {% else %}<div class="small">Nothing is missing.</div>{% endif %}
+      {% set open = l.questions|selectattr('answer', 'equalto', '')|list %}
+      <div class="card qbq" id="questions" style="border-color:{{ '#1D4ED8' if open else '#E3E1DA' }}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="font-weight:600">Questions</div>{% if open %}<span class="tag ask">{{ open|length }} to answer</span>{% else %}<span class="tag ok">All answered</span>{% endif %}</div>
+        {% if open %}{{ qb.forms(o, l, open, 'specify') }}{% endif %}
         {% for q in l.questions if q.answer %}<div class="sub small">{{ q.text }} <b>{{ q.answer }}</b> · {{ q.answered_by }}</div>{% endfor %}
       </div>
     </section>
 
     <form class="card" id="areas" method="post" action="/orders/{{ o.source_ref }}/specify/{{ l.no }}/areas">
-      <div style="font-weight:600">Area on drawing <span class="sub small">(optional)</span></div>
+      <div style="display:flex;align-items:center;gap:6px"><span style="font-weight:600">Area</span>{{ help("Optional. Left blank, the Area field stays blank on the sheet. Area quantities must add up to the product quantity (%g)."|format(l.qty), "About areas") }}</div>
       {% if area_error %}<div class="small" role="alert" style="color:#B91C1C;background:#FDE8E8;padding:8px 10px;border-radius:8px">{{ area_error }}</div>{% endif %}
       <div id="arows" style="display:flex;flex-direction:column;gap:6px">
         {% for a, n in (areas or [('', '')]) %}
-        <div class="arow"><label class="sr" for="ar{{ loop.index }}">Area {{ loop.index }}</label><input id="ar{{ loop.index }}" name="area" value="{{ a }}" placeholder="Area, for example: Office Block">
+        <div class="arow"><label class="sr" for="ar{{ loop.index }}">Area {{ loop.index }}</label><input id="ar{{ loop.index }}" name="area" value="{{ a }}" placeholder="Area">
           <label class="sr" for="aq{{ loop.index }}">Quantity {{ loop.index }}</label><input id="aq{{ loop.index }}" name="qty" value="{{ n }}" inputmode="numeric" placeholder="Qty"></div>
         {% endfor %}
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="sm" id="addarea">+ Add area</button>{% if not l.issued_current %}<button class="sm primary">Save areas</button>{% endif %}</div>
-      <div class="sub small">Left blank, the Area field stays blank on the sheet. Area quantities must add up to the product quantity ({{ '%g' % l.qty }}).</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="sm" id="addarea" aria-label="Add an area">+ Add</button>{% if not l.issued_current %}<button class="sm primary">Save</button>{% endif %}</div>
     </form>
 
+    {% set dl = l.desc_lines or [] %}
+    {% if dl %}
     <div class="card" id="described">
-      <div style="font-weight:600">Description: what the desk understood</div>
-      {% set dl = l.desc_lines or [] %}
-      {% if dl %}
-      <div class="sub small">Every line of the quotation description: read, set aside (with the reason), or not understood.</div>
+      <div style="display:flex;align-items:center;gap:6px"><span style="font-weight:600">Description</span>{{ help("Every line of the quotation description: read, set aside (with the reason), or not understood.", "About the description") }}</div>
       <ul class="dlines">
         {% for x in dl %}
         <li><span class="tag {{ 'ok' if x.status == 'read' else 'dim' if x.status == 'set_aside' else 'ask' }}">{{ 'Read' if x.status == 'read' else 'Set aside' if x.status == 'set_aside' else 'Not understood' }}</span>
           <span><q>{{ x.text }}</q> <span class="sub">· {{ x.said }}</span>
-          {% if x.q is not none and x.q in l.hand_check %}<br><span class="small" style="color:#9A4508">Needs the hand check before issue: check the drawing note against the quotation.</span>
-            {% if may_check %}<form method="post" action="/orders/{{ o.source_ref }}/specify/{{ l.no }}/linecheck/{{ x.q.id }}" style="display:inline"><button class="sm">Checked by hand</button></form>{% endif %}
+          {% if x.q is not none and x.q in l.hand_check %}<br><span class="small" style="color:#9A4508">Check by hand before issue</span>
+            {% if may_check %}<form method="post" action="/orders/{{ o.source_ref }}/specify/{{ l.no }}/linecheck/{{ x.q.id }}" style="display:inline"><button class="sm" aria-label="Confirm checked by hand">Confirm</button></form>{% endif %}
           {% elif x.q is not none and x.q.checked_by %}<br><span class="small sub">Checked by hand by {{ x.q.checked_by }}</span>{% endif %}</span></li>
         {% endfor %}
       </ul>
-      {% else %}<div class="small">No description on the quotation line.</div>{% endif %}
     </div>
+    {% endif %}
 
     {% if cannot %}
     <div class="card" style="border-color:#B91C1C">
@@ -99,22 +95,22 @@
       <div class="small">{{ cannot }}</div>
       <form method="post" action="/engine-requests" style="display:flex;flex-direction:column;gap:6px">
         <input type="hidden" name="order_ref" value="{{ o.source_ref }}"><input type="hidden" name="product" value="Product {{ l.no }}: {{ l.name.split('(')[0] }}">
-        <label for="er" class="small">What should the engine be able to build?</label>
+        <label for="er" class="small">What is needed?</label>
         <textarea id="er" name="text" rows="2" required style="font:inherit;padding:8px 10px;border:1px solid #D6D3CA;border-radius:10px">{{ l.name }}</textarea>
-        <div><button class="primary">Request engine change</button></div>
+        <div><button class="primary" aria-label="Request engine change">Request</button></div>
       </form>
     </div>
     {% elif summary %}
     <div class="card">
-      <div style="font-weight:600">Summary to build</div>
+      <div style="font-weight:600">Summary</div>
       <div class="kv">{% for k, v in summary %}<div>{{ k }}</div><div>{{ v }}</div>{% endfor %}</div>
     </div>
     {% endif %}
 
     <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between">
-      {% if next_todo %}<a class="sbtn" href="/orders/{{ o.source_ref }}/specify/{{ next_todo }}">Skip for now</a>{% else %}<span></span>{% endif %}
-      {% if l.drawing and l.drawing.status == 'preview' %}<a class="sbtn pri" href="/orders/{{ o.source_ref }}/view/{{ l.no }}">Open drawing in viewer &rarr;</a>
-      {% elif summary %}<form method="post" action="/orders/{{ o.source_ref }}/draw"><input type="hidden" name="no" value="{{ l.no }}"><button class="primary">Draw the preview &rarr;</button></form>
+      {% if next_todo %}<a class="sbtn" href="/orders/{{ o.source_ref }}/specify/{{ next_todo }}">Skip</a>{% else %}<span></span>{% endif %}
+      {% if l.drawing and l.drawing.status == 'preview' %}<a class="sbtn pri" href="/orders/{{ o.source_ref }}/view/{{ l.no }}" aria-label="Open the drawing">Open</a>
+      {% elif summary %}<form method="post" action="/orders/{{ o.source_ref }}/draw"><input type="hidden" name="no" value="{{ l.no }}"><button class="primary" aria-label="Draw the preview">Draw</button></form>
       {% endif %}
     </div>
     {{ refs_box(o, l.no, "/orders/%s/specify/%d#references"|format(o.source_ref, l.no), True) }}

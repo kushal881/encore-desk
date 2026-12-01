@@ -20,7 +20,7 @@ def test_flow():
     assert c.get("/drawings/1/pdf", follow_redirects=False).headers["location"] == "/login"
     c.post("/login/dev/2")                                                              # Sushil Singhal
     h = c.get(U + "/work").text
-    assert "Draw previews" not in h and ">Issue drawings</button>" not in h
+    assert ">Draw</button>" not in h and "Draw previews" not in h and ">Issue drawings</button>" not in h
     with db.Session() as s:
         qs = {(q.key): q.id for q in s.query(db.Question)}
     for key, val in (("note", "Black bracket"), ("size", "L1200 D450 H750"), ("shelves", "1"), ("hinge", "Right")):

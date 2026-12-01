@@ -67,7 +67,7 @@ def test_specify_questions_beside_the_product():
     h = c.get(A + "/specify/1").text
     b = _block(h, "product-1", "</section>")
     q1, q2 = _q(1, "size"), _q(1, "shelves")
-    assert "Product 1 · Storage ESP 01" in b and "From the quotation line" in b             # the line
+    assert "Product 1 · Storage ESP 01" in b and "Quotation line" in b             # the line
     assert "No drawing yet" in b                                                          # a product with no drawing yet
     assert 'action="/orders/%s/answer/%d"' % (REF, q1.id) in b and 'action="/orders/%s/answer/%d"' % (REF, q2.id) in b
     assert q2.text in b and 'name="value" value="1"' in b and 'name="typed"' in b and 'name="back" value="specify"' in b

@@ -128,11 +128,11 @@ def test_answers_go_into_the_drawing_notes():
 def test_specify_box_and_drawer_cabinet():
     _need_engines()
     v = c.get(A + "/specify/1").text
-    assert "Description: what the desk understood" in v and "How many shelves inside?" not in v
+    assert 'id="described"' in v and "How many shelves inside?" not in v
     assert "What does this line mean? &#34;%s&#34;" % GLASS in v or 'What does this line mean? "%s"' % GLASS in v
     assert "Not understood" in v and "Set aside" in v and "delivery: not part of the drawing" in v
     assert "drawer cabinet (storage_combo, drawers)" in v
-    assert "No description on the quotation line." in c.get(A + "/specify/4").text
+    assert 'id="described"' not in c.get(A + "/specify/4").text                  # no description: the box is hidden
     # answered "Finish": in the drawing notes; the engine draws the drawer cabinet with 4 drawers
     c.post("%s/answer/%d" % (A, _q(1, reading.line_key(GLASS)).id), data={"value": "Finish", "back": "specify"})
     c.post(A + "/draw", data={"no": 1})
@@ -176,7 +176,7 @@ def test_something_else_needs_the_hand_check():
     assert GLASS in l.drawing.spec["notes"]
     assert [x.id for x in l.hand_check] == [q.id] and not _ready(l) and "hand check" in _why_not_ready(l)
     v = c.get(A + "/specify/7").text
-    assert "Needs the hand check before issue" in v and "/specify/7/linecheck/%d" % q.id in v
+    assert "Check by hand before issue" in v and "/specify/7/linecheck/%d" % q.id in v
     c.post(A + "/specify/7/linecheck/%d" % q.id)
     l = _line(7)
     assert l.hand_check == [] and "hand check" not in _why_not_ready(l)
@@ -258,6 +258,6 @@ def test_approved_drawing_gets_no_new_questions():
     assert "shelves" in [q.key for q in l.questions]                                      # an issued product's questions stay as they were
     x = next(x for x in l.desc_lines if x["text"] == GLASS)
     assert x["status"] == "unclear" and "not asked: this product is issued" in x["said"]
-    assert "Description: what the desk understood" in c.get(A + "/specify/7").text
+    assert 'id="described"' in c.get(A + "/specify/7").text
     with db.Session() as s:
         assert json.dumps(s.query(db.Revision).filter_by(line_id=l.id).one().spec, sort_keys=True) == spec_before
