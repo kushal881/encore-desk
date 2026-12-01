@@ -17,7 +17,7 @@ import datetime, os, secrets
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from sqlalchemy import select
-from . import db, auth, engines
+from . import db, auth, engines, issuing
 from .app import T, User, ctx, load, SOURCE, product_key, _next_no, _new_line, _draw_lines, _locked, _permitted, IST
 from .reading import read_line
 
@@ -108,6 +108,8 @@ def check(ref, why="check now"):
     o = load(ref)
     snap = snapshot(src)
     new_ids = []
+    if not o.archived_at:
+        issuing.from_source(o.id, getattr(src, "client_emails", []))     # issue #131: a contact added in Odoo can sign in too
     with db.Session() as s:
         order = s.get(db.Order, o.id)
         order.checked_at = db.now()

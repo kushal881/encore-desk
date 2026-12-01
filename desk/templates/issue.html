@@ -52,7 +52,9 @@
       <div class="f"><label for="sub" class="small">Subject</label><input id="sub" name="subject" value="{{ subject }}" required></div>
       <div class="f"><label for="bd" class="small">Message</label><textarea id="bd" name="body" rows="9" required>{{ body }}</textarea></div>
       <label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="attach" value="1" checked style="min-height:auto;width:20px;height:20px"> Attach the combined PDF ({{ combined }})</label>
-      <div class="sub small">Each To address on the portal access list gets the email on its own, with a personal link to the client portal. Other addresses and CC get a copy without it.</div>
+      <input type="hidden" name="can_set" value="1">
+      <label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="can_approve" value="1" checked style="min-height:auto;width:20px;height:20px"> These people can approve (otherwise view and comment)</label>
+      <div class="sub small">Every To address is put on the portal access list when you send, so they can sign in, and gets the email on its own with a personal link to the client portal. CC addresses get a copy without it and cannot sign in.</div>
       <div><button class="primary">Send email</button></div>
       <div class="sub small">Sent from {{ 'info@encoreprimefurniture.com' }} through Google Workspace. Until the client portal is ready, the client approves by replying.{% if not mail_on %} <b style="color:#9A4508">Email is not set up yet: add SMTP_PASSWORD in Railway.</b>{% endif %}</div>
     </form>
@@ -61,7 +63,11 @@
 
     <div class="card" style="background:#FAFAF8;gap:8px" id="access">
       <div style="font-weight:600">Portal access for this order</div>
-      <div class="sub small">Only these emails will be able to sign in to the client portal. CC addresses and forwarded mails cannot.</div>
+      <div class="sub small">Only these emails will be able to sign in to the client portal. The client's emails from the Odoo quotation are added by themselves. CC addresses and forwarded mails cannot sign in.</div>
+      {% if no_email %}<form method="post" action="/orders/{{ o.source_ref }}/access" id="no-email" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
+        <div class="f" style="flex:2 1 220px"><label for="ne" class="small"><b style="color:#9A4508">No client email in Odoo</b></label><input id="ne" name="email" type="email" required placeholder="client@company.com"></div>
+        <input type="hidden" name="can" value="approve"><button class="sm primary" style="min-height:44px">Add</button>
+      </form>{% endif %}
       {% for a in access %}<form method="post" action="/orders/{{ o.source_ref }}/access/{{ a.id }}/remove" class="small" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <span style="flex:1 1 220px">{{ a.email }}{% if a.name %} · {{ a.name }}{% endif %}</span><span class="tag {{ 'ok' if a.can_approve else 'dim' }}">{{ 'Can approve' if a.can_approve else 'View & comment' }}</span>
         <button class="sm">Remove</button></form>{% else %}<div class="sub small">Nobody yet.</div>{% endfor %}
