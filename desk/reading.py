@@ -62,21 +62,210 @@ def frame_text(fr):
     return ", ".join(out)
 
 
+# ---- every line of the description gets a status (issue #129) ----------------------------------------------------------
+# read: the desk uses it (said = what it was read as) | set_aside: not for the drawing (said = the reason) |
+# unclear: not understood; asked back in its own words ("What does this line mean?") unless another question covers it.
+LINE_OPTIONS = ["Frame", "Finish", "Hardware", "Size", "Something else", "Ignore this line"]
+NOTED = ("Frame", "Finish", "Hardware", "Size")                          # answers that go into the drawing notes as they are
+IGNORE = "Ignore this line"
+SET_ASIDE = ((r"deliver|dispatch", "delivery"), (r"install", "installation"), (r"transport|freight|shipping|cartage|carriage", "transport"),
+             (r"\bgst\b|\btax|\bhsn\b|\bsac\b", "tax"), (r"\bprice|\brate\b|\bamount\b|\bcost\b|\brs\.?\s|₹|discount", "price"),
+             (r"warrant|guarant", "warranty"), (r"payment|advance|validity|\bterms\b", "terms"), (r"packing|packaging", "packing"))
+NUMS = {"no": 0, "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8}
+_N = r"(?<![\w.])(\d{1,2}|no|zero|one|two|three|four|five|six|seven|eight)"        # a count on the same line, never a size (H750)
+DRAWERS_N = re.compile(_N + r"[ \t]*(?:nos?\.?[ \t]*)?(?:equal[ \t]+|deep[ \t]+|shallow[ \t]+)?drawers?\b", re.I)
+SHELVES_N = re.compile(_N + r"[ \t]*(?:nos?\.?[ \t]*)?(?:adjustable[ \t]+|fixed[ \t]+)?shel(?:f|ves)\b", re.I)
+# words that make a line part of the product, so it is never taken as the area
+PRODUCT_WORDS = re.compile(r"\b(drawers?|shel(?:f|ves)|shutters?|doors?|hinges?|handles?|locks?|legs?|frame|top|glass|colou?r|finish|laminate|"
+                           r"veneer|fabric|edge\s*band|board|ply|mdf|wood(?:en)?|metal|steel|ms|powder|grommet|cable|wire|socket|lights?|"
+                           r"mirror|castors?|wheels?|mm)\b", re.I)
+SHUTTERS = re.compile(r"shutter|\bdoors?\b|hinge", re.I)
+OPEN = re.compile(r"\bopen\s+(?:shel|bay|unit|niche|compartment)", re.I)
+
+
+def _num(word):
+    w = word.lower()
+    return int(w) if w.isdigit() else NUMS.get(w)
+
+
+def set_aside_reason(text):
+    """'delivery' | 'installation' | ... when a line or label is not for the drawing, else ''."""
+    return next((why for rx, why in SET_ASIDE if re.search(rx, text or "", re.I)), "")
+
+
+def storage_parts(name, description, fields=None):
+    """What a storage is made of, from its name and every line of its description:
+    dict(drawers: n | None (drawers, count not given) | 0 (no drawers), shutters: bool, open: bool, shelves: n | None)."""
+    fields = fields or {}
+    text = "%s\n%s" % (name or "", description or "")
+    dn = [_num(m.group(1)) for m in DRAWERS_N.finditer(text)]
+    has_dr = bool(re.search(r"drawer", text, re.I))
+    sh = fields.get("shelves", "")
+    sn = [_num(m.group(1)) for m in SHELVES_N.finditer(text)]
+    shelves = int(re.search(r"\d+", sh).group()) if re.search(r"\d+", sh) else (_num(sh.split()[0]) if sh.split() and _num(sh.split()[0]) is not None else None)
+    if shelves is None and sn:
+        shelves = sn[0]
+    if shelves is None and re.search(r"(without|no)\s+shel", text, re.I):
+        shelves = 0
+    drawers = (dn[0] if dn else None) if has_dr else 0
+    if re.search(r"drawers?\s+only|all\s+drawers?|only\s+drawers?", text, re.I) and drawers == 0:
+        drawers = None
+    return dict(drawers=drawers, shutters=bool(SHUTTERS.search(text)), open=bool(OPEN.search(text)), shelves=shelves)
+
+
+def all_drawers(parts):
+    """A storage that is only drawers: no shutters, no open bay."""
+    return parts["drawers"] != 0 and not parts["shutters"] and not parts["open"]
+
+
+def line_key(text):
+    import hashlib
+    return "line:" + hashlib.sha1(" ".join(text.lower().split()).encode()).hexdigest()[:10]
+
+
+def _hardware_said(v, name, description):
+    from .spec import soft_close_channels
+    words = [w for w, rx in (("handles", r"handle"), ("lock", r"\block"), ("hinges", r"hinge"), ("channels", r"channel|slide|runner"),
+                             ("buffers", r"buffer")) if re.search(rx, v, re.I)]
+    out = "hardware" + (" (%s)" % ", ".join(words) if words else "") + ": the approved hardware list of this product is drawn"
+    if soft_close_channels(name, description):
+        out += "; soft-close channels"
+    return out
+
+
+def _field_status(k, v, family, name, description, fr, sp):
+    """-> (status, said, ask) for one 'Label : value' line. ask: the line is asked back when not understood."""
+    unused = ("set_aside", "not used on this product's drawing", False)
+    if k in ("note", "custom"):
+        return "read", "a note: asked below what it means for the drawing", False
+    why = set_aside_reason(k)
+    if why:
+        return "set_aside", "%s: not part of the drawing" % why, False
+    if k == "size":
+        s = size_of(v)
+        return ("read", "size %s" % fmt(s), False) if s else ("unclear", "no size found in it (the size is asked below)", False)
+    if k in ("area", "location"):
+        return "read", "area: %s" % v, False
+    if k in ("laminate",):
+        return "read", "laminate: %s" % v, False
+    if k == "fabric":
+        return ("read", "fabric: %s" % v, False) if family == "workstation" else unused
+    if k in ("edge band", "edgeband"):
+        return "read", "edge band: %s" % v, False
+    if k == "material":
+        if family in ("storage", "pedestal"):
+            t = re.search(r"(\d+)\s*mm", v, re.I)
+            return "read", "board %s" % ("%s mm thick" % t.group(1) if t else "(the template's thickness)"), False
+        return unused
+    if k in ("table top", "top"):
+        if family in ("workstation", "manager_table", "desk", "kitchen"):
+            t = re.search(r"(\d+)\s*mm", v, re.I)
+            return "read", "top %s" % ("%s mm thick" % t.group(1) if t else "(the template's thickness)"), False
+        return unused
+    if k in FRAME_KEYS or k in ("powder coating", "powder coat", "frame colour", "frame color"):
+        if family == "desk" and fr:
+            return "read", "frame: %s" % frame_text(fr), False
+        if family in ("workstation", "manager_table") and k == "under structure":
+            p = re.search(r"(\d+)\s*[*xX]\s*(\d+)", v)
+            return "read", "frame pipe %s x %s" % p.groups() if p else "frame (the template's pipe)", False
+        if family in ("workstation", "manager_table") and k in ("powder coating", "powder coat"):
+            if re.search(r"black", v, re.I):                              # every approved template draws black powder coat
+                return "read", "frame powder coat: %s" % v, False
+            return "unclear", "the approved template draws black powder coat; this line says %s" % v, True
+        return unused
+    if k == "raceway length":
+        return ("read", "raceway length %s" % v, False) if family == "workstation" else unused
+    if k in ("electrical provision", "electrical"):
+        return ("read", "electrical: %s (the approved template's cable manager)" % v, False) if family in ("workstation", "manager_table") else unused
+    if k == "side unit":
+        if family != "manager_table":
+            return unused
+        return ("read", "side unit %s" % fmt(size_of(v)), False) if size_of(v) else ("unclear", "no side unit size in it (asked below)", False)
+    if k in ("hardware", "fittings"):
+        return "read", _hardware_said(v, name, description), False
+    if k in ("shelves", "shelf"):
+        if family != "storage":
+            return unused
+        return ("read", "%s shel%s" % (sp["shelves"], "f" if sp["shelves"] == 1 else "ves"), False) if sp and sp["shelves"] is not None \
+            else ("unclear", "no shelf count in it (asked below)", False)
+    if k in ("drawers", "drawer"):
+        if family in ("storage", "pedestal"):
+            n = sp["drawers"] if sp else None
+            return "read", "%s drawer%s" % (n, "" if n == 1 else "s") if n else "drawers", False
+        return unused
+    if k in ("shutters", "shutter", "doors"):
+        return ("read", "shutters", False) if family in ("storage", "pedestal") else unused
+    if k == "hinge":
+        return ("read", "hinge side: %s" % v, False) if family in ("pedestal", "manager_table") else unused
+    if family == "kitchen" and (k in ("handles", "accessories") or re.fullmatch(r"(base|wall)(\s+(units?|run|cabinets?))?", k)):
+        return "read", "%s: %s" % (k, v), False
+    return "unclear", "the desk does not know this label", True
+
+
+def _loose_status(s, name, family, size, sp):
+    """-> (status, said, ask) for a line with no 'Label :'; None when it may be the area."""
+    if " ".join(s.lower().split()) in " ".join((name or "").lower().split()):
+        return "read", "the product name", False
+    why = set_aside_reason(s)
+    if why:
+        return "set_aside", "%s: not part of the drawing" % why, False
+    if size_of(s):
+        return "read", "size %s" % fmt(size_of(s)), False
+    if family == "storage" and (DRAWERS_N.search(s) or SHELVES_N.search(s) or re.fullmatch(r"(all\s+)?drawers?(\s+only)?", s.strip(" ."), re.I)):
+        bits = []
+        if sp["drawers"]:
+            bits.append("%d drawer%s" % (sp["drawers"], "" if sp["drawers"] == 1 else "s"))
+        elif sp["drawers"] is None:
+            bits.append("drawers")
+        if SHELVES_N.search(s) and sp["shelves"] is not None:
+            bits.append("%d shel%s" % (sp["shelves"], "f" if sp["shelves"] == 1 else "ves"))
+        if SHUTTERS.search(s):
+            bits.insert(0, "shutters")
+        return "read", ", ".join(bits) or "storage layout", False
+    if family == "pedestal" and re.search(r"hinge", s, re.I) and re.search(r"\b(left|right)\b", s, re.I):
+        return "read", "hinge side: %s" % re.search(r"\b(left|right)\b", s, re.I).group(1).lower(), False
+    from .spec import soft_close_channels
+    if soft_close_channels(s):
+        return "read", "soft-close channels", False
+    return None
+
+
 def read_line(name, description):
-    """-> dict(family, size, fields {label: value}, area, notes [..], questions [dict(key, text, options)])"""
-    fields, loose = {}, []
+    """-> dict(family, size, fields {label: value}, area, notes [..], questions [dict(key, text, options)], frame,
+    lines [dict(text, status, said, key)], storage)"""
+    fields, raw_lines = {}, []
     for raw in (description or "").splitlines():
         s = raw.strip()
         if not s:
             continue
         if ":" in s:
             k, v = s.split(":", 1)
-            fields[" ".join(k.split()).lower()] = v.strip().rstrip(".")
+            k = " ".join(k.split()).lower()
+            fields[k] = v.strip().rstrip(".")
+            raw_lines.append((s, k, fields[k]))
         else:
-            loose.append(s)
+            raw_lines.append((s, None, None))
     low = name.lower()
     family = next((f for f, keys in FAMILIES if any(re.search(k, low) for k in keys)), "other")
-    title_size, body_size = size_of(name), size_of(fields.get("size", ""))
+    sp = storage_parts(name, description, fields) if family == "storage" else None
+    fr = frame(name, fields) if family == "desk" else {}
+    lines, area, loose_size = [], "", None
+    for s, k, v in raw_lines:
+        if k is not None:
+            st, said, ask = _field_status(k, v, family, name, description, fr, sp)
+            if k in ("area", "location") and not area:
+                area = v
+        else:
+            got = _loose_status(s, name, family, None, sp)
+            if got is None and not area and not PRODUCT_WORDS.search(s):
+                area, got = s, ("read", "area: %s" % s, False)
+            elif got is None:
+                got = ("unclear", "the desk could not read this line", True)
+            st, said, ask = got
+            if st == "read" and size_of(s) and loose_size is None:
+                loose_size = size_of(s)
+        lines.append(dict(text=s, status=st, said=said, key=line_key(s) if ask else ""))
+    title_size, body_size = size_of(name), size_of(fields.get("size", "")) or loose_size
     size = body_size or title_size
     qs = []
     if title_size and body_size and title_size != body_size:
@@ -88,9 +277,13 @@ def read_line(name, description):
     note = fields.get("note") or fields.get("custom")
     if note:
         qs.append(dict(key="note", text='The note says "%s". What does it mean for the drawing?' % note, options=[]))
-    if family == "storage" and "shelves" not in fields:
-        qs.append(dict(key="shelves", text="How many shelves inside?", options=["0", "1", "2"]))
-    if family == "pedestal" and "shutter" in low and "hinge" not in fields:
+    if family == "storage":                                              # issue #129: shelves only where there are shutters or open bays
+        if all_drawers(sp):
+            if not sp["drawers"]:
+                qs.append(dict(key="drawers", text="This storage is all drawers. How many drawers?", options=["2", "3", "4"]))
+        elif sp["shelves"] is None:
+            qs.append(dict(key="shelves", text="How many shelves inside?", options=["0", "1", "2"]))
+    if family == "pedestal" and "shutter" in low and not _hinge_side(fields, description):
         qs.append(dict(key="hinge", text="Which side is the shutter hinged?", options=["Left", "Right"]))
     if family == "manager_table" and not size_of(fields.get("side unit", "")):
         qs.append(dict(key="unit", text="What is the size of the side unit (L, D, H in mm)?", options=[UNIT_DEFAULT]))
@@ -104,5 +297,66 @@ def read_line(name, description):
             qs.append(dict(key="handles", text="Handles on which units?", options=["Base and wall", "Base only", "Wall only", "None"]))
     if family == "other":
         qs.append(dict(key="family", text="I could not tell the product type from the name. Which product is this?", options=[t for t, _ in TYPE_OPTIONS] + ["None of these"]))
-    fr = frame(name, fields) if family == "desk" else {}
-    return dict(family=family, size=size, fields=fields, area=loose[0] if loose else "", notes=[note] if note else [], questions=qs, frame=fr)
+    seen = set()
+    for x in lines:                                                      # a line not understood: asked back in its own words
+        if x["key"] and x["key"] not in seen:
+            seen.add(x["key"])
+            qs.append(dict(key=x["key"], text='What does this line mean? "%s"' % x["text"], options=list(LINE_OPTIONS)))
+    hinge = _hinge_side(fields, description) if family == "pedestal" else ""
+    return dict(family=family, size=size, fields=fields, area=area, notes=[note] if note else [], questions=qs, frame=fr, lines=lines, storage=sp,
+                hinge=hinge)
+
+
+def _hinge_side(fields, description):
+    """'left' | 'right' | '' from a Hinge line or a line that says which side is hinged."""
+    for text in [fields.get("hinge", "")] + [l for l in (description or "").splitlines() if re.search(r"hinge", l, re.I)]:
+        m = re.search(r"\b(left|right)\b", text or "", re.I)
+        if m:
+            return m.group(1).lower()
+    return ""
+
+
+def account(read, questions):
+    """The lines for the "Description: what the desk understood" box, with the answers to the line questions applied.
+    questions = the product's Question rows (or objects with key, answer, answered_by, checked_by, id).
+    -> [dict(text, status, said, q)]: status read | set_aside | unclear; q = the line's question, if any."""
+    by = {q.key: q for q in questions or []}
+    out = []
+    for x in (read or {}).get("lines") or []:
+        q = by.get(x.get("key") or "")
+        st, said = x["status"], x["said"]
+        if q is not None and q.answer:
+            if q.answer == IGNORE:
+                st, said = "set_aside", "ignored by %s" % (q.answered_by or "the desk")
+            elif q.answer in NOTED:
+                st, said = "read", "%s, by %s: in the drawing notes" % (q.answer.lower(), q.answered_by or "the desk")
+            else:
+                st, said = "read", "%s, by %s: in the drawing notes, to be checked by hand before issue" % (
+                    q.answer if q.answer != "Something else" else "something else", q.answered_by or "the desk")
+        elif x["status"] == "unclear" and x.get("key") and q is None:
+            said += " (not asked: this product is issued)" if x["key"] else ""
+        out.append(dict(x, status=st, said=said, q=q))
+    return out
+
+
+def line_notes(read, answers):
+    """The drawing notes from the description (issue #129): the Note line with its answer, and every line asked back and
+    answered (not ignored). Production sees them on the sheet. -> [str]"""
+    out = []
+    note = (read.get("notes") or [""])[0] if read else ""
+    if note:
+        a = (answers.get("note") or "").strip()
+        out.append("NOTE: %s%s" % (note, " - %s" % a if a and a.lower() != note.lower() else ""))
+    for x in (read or {}).get("lines") or []:
+        a = (answers.get(x.get("key") or "") or "").strip()
+        if not a or a == IGNORE:
+            continue
+        out.append("%s: %s" % (a.upper(), x["text"]) if a in NOTED else x["text"] if a == "Something else" else "%s (%s)" % (x["text"], a))
+    return out
+
+
+def needs_hand_check(read, questions):
+    """Lines answered "Something else" (or with a typed meaning) that nobody has checked by hand yet. -> [Question]"""
+    keys = {x["key"] for x in (read or {}).get("lines") or [] if x.get("key")}
+    return [q for q in questions or [] if q.key in keys and q.answer and q.answer not in NOTED and q.answer != IGNORE
+            and not getattr(q, "checked_by", "")]

@@ -184,6 +184,8 @@ class Question(Base):
     answer: Mapped[str] = mapped_column(Text, default="")
     answered_by: Mapped[str] = mapped_column(String(120), default="")
     answered_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    since: Mapped[str] = mapped_column(String(20), default="")            # "update": asked after a desk update, not at the first read (#129)
+    checked_by: Mapped[str] = mapped_column(String(120), default="")      # a description line answered "Something else": the hand check (#129)
 
 
 class Message(Base):

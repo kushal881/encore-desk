@@ -16,6 +16,10 @@
 .sbtn.pri{background:#0E6B5C;border-color:#0E6B5C;color:#fff}
 .kv{display:grid;grid-template-columns:minmax(120px,40%) 1fr;gap:4px 12px;font-size:14px}
 .kv div:nth-child(odd){color:#5B5F66}
+.dlines{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.dlines li{display:flex;gap:8px;align-items:flex-start;border-top:1px solid #EEECE6;padding-top:6px}
+.dlines li>.tag{flex:0 0 auto;min-width:96px;text-align:center}
+.dlines q{quotes:"\201C" "\201D"}
 </style>
 <div class="cols">
   <div class="right" style="max-width:260px;flex:1 1 220px">
@@ -59,6 +63,23 @@
       <div class="sub small">Left blank, the Area field stays blank on the sheet. Area quantities must add up to the product quantity ({{ '%g' % l.qty }}).</div>
     </form>
 
+    <div class="card" id="described">
+      <div style="font-weight:600">Description: what the desk understood</div>
+      {% set dl = l.desc_lines or [] %}
+      {% if dl %}
+      <div class="sub small">Every line of the quotation description: read, set aside (with the reason), or not understood.</div>
+      <ul class="dlines">
+        {% for x in dl %}
+        <li><span class="tag {{ 'ok' if x.status == 'read' else 'dim' if x.status == 'set_aside' else 'ask' }}">{{ 'Read' if x.status == 'read' else 'Set aside' if x.status == 'set_aside' else 'Not understood' }}</span>
+          <span><q>{{ x.text }}</q> <span class="sub">· {{ x.said }}</span>
+          {% if x.q is not none and x.q in l.hand_check %}<br><span class="small" style="color:#9A4508">Needs the hand check before issue: check the drawing note against the quotation.</span>
+            {% if may_check %}<form method="post" action="/orders/{{ o.source_ref }}/specify/{{ l.no }}/linecheck/{{ x.q.id }}" style="display:inline"><button class="sm">Checked by hand</button></form>{% endif %}
+          {% elif x.q is not none and x.q.checked_by %}<br><span class="small sub">Checked by hand by {{ x.q.checked_by }}</span>{% endif %}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}<div class="small">No description on the quotation line.</div>{% endif %}
+    </div>
+
     <div class="card" style="border-color:#1D4ED8">
       <div style="display:flex;justify-content:space-between;align-items:center"><div style="font-weight:600">Fill what's missing</div><span class="tag info">Desk rules</span></div>
       {% set open = l.questions|selectattr('answer', 'equalto', '')|list %}
@@ -67,7 +88,7 @@
       {% for q in open %}
       <form method="post" action="/orders/{{ o.source_ref }}/answer/{{ q.id }}" style="display:flex;flex-direction:column;gap:6px;border-top:1px solid #EEECE6;padding-top:8px">
         <input type="hidden" name="back" value="specify">
-        <label for="q{{ q.id }}" style="font-weight:600">{{ q.text }}</label>
+        <label for="q{{ q.id }}" style="font-weight:600">{{ q.text }}{% if q.since == 'update' %} <span class="tag info">New since the update</span>{% endif %}</label>
         {% if q.options %}<div style="display:flex;flex-wrap:wrap;gap:6px">{% for op in q.options %}<button class="sm" name="value" value="{{ op }}">{{ op }}</button>{% endfor %}</div>{% endif %}
         <div class="row" style="flex-wrap:nowrap"><input class="sm" id="q{{ q.id }}" name="value" placeholder="Or type the answer"><button class="sm primary">Send</button></div>
       </form>

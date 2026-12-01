@@ -8,7 +8,13 @@ TEMPLATES = {("workstation", "loop"): "item_workstation_loop_leg.json", ("workst
              ("pedestal", "3d"): "item_pedestal_3drawer.json", ("manager_table", ""): "item_vertex_table_side_unit.json",
              ("desk", ""): "item_desk_panel_legs.json", ("desk", "c"): "item_workstation_c_leg.json",
              ("desk", "loop"): "item_workstation_loop_leg.json", ("desk", "tilted"): "item_workstation_tilted_leg.json", ("centre_table", ""): "item_centre_table_turned_legs.json",
-             ("side_table", ""): "item_side_table_round_pedestal.json", ("kitchen", ""): "item_kitchen_straight.json"}
+             ("side_table", ""): "item_side_table_round_pedestal.json", ("kitchen", ""): "item_kitchen_straight.json",
+             ("storage", "drawers"): "item_pedestal_3drawer.json"}
+# issue #129: an all-drawer storage is the engine's drawer cabinet (builder storage_combo, one bay of drawers). There is no starter
+# file for it, so its sheet (finishes, hardware) starts from the 3-drawer pedestal's and its model is the drawer cabinet's.
+TEMPLATE_LABELS = {("storage", "drawers"): "drawer cabinet (storage_combo, drawers)"}
+# what the desk draws on the engine as a drawer cabinet; outside these it is an AI bridge drawing + an engine request (rule 2)
+DRAWER_CABINET = dict(drawers=(1, 6), L=(300, 1000), D=(350, 650), H=(400, 1200), front=(120, 450))
 KITCHEN_WIDTHS = (300, 450, 600, 800, 900)                                # the Encore kitchen standard (Kushal 28-Nov-2026)
 
 
@@ -50,7 +56,12 @@ TYPE_BY_ANSWER = {t.lower(): f for t, f in __import__("desk.reading", fromlist=[
 
 
 class CannotDraw(Exception):
-    """The desk has no approved way to draw this line. Shown to the user as it is; never worked around."""
+    """The desk has no approved way to draw this line. Shown to the user as it is; never worked around.
+    request = the engine request to file for it (issue #129: the product goes to an AI bridge drawing meanwhile)."""
+
+    def __init__(self, msg="", request=""):
+        super().__init__(msg)
+        self.request = request
 
 
 def _mm(text, default=None):
@@ -58,8 +69,18 @@ def _mm(text, default=None):
     return int(m.group(1)) if m else default
 
 
-def variant(family, name, fields):
+def template_label(key):
+    """What Specify shows as the engine template for (family, variant)."""
+    f = TEMPLATES.get(key, "")
+    return TEMPLATE_LABELS.get(key) or (f[5:-5] if f.startswith("item_") else f)
+
+
+def variant(family, name, fields, description=""):
     low = name.lower()
+    if family == "storage":                                            # issue #129: all drawers / drawers with shutters / shutters
+        from .reading import storage_parts, all_drawers
+        sp = storage_parts(name, description, fields)
+        return "drawers" if all_drawers(sp) else "mixed" if sp["drawers"] != 0 else ""
     if family == "workstation":
         return "c" if re.search(r"\bc[- ]?leg", low) else "tilted" if "tilted" in low else "loop"
     if family == "pedestal":
@@ -81,7 +102,7 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
     family, fields, name = read["family"], read["fields"], line.name
     if family == "other" and answers.get("family", "").strip().lower() in TYPE_BY_ANSWER:
         family = TYPE_BY_ANSWER[answers["family"].strip().lower()]
-    key = (family, variant(family, name, fields))
+    key = (family, variant(family, name, fields, getattr(line, "description", "") or ""))
     if family == "conference":
         raise CannotDraw("Conference tables are not ready to draw yet: the approved engines can build them (Vertex conference, Peak leg, stadium, "
                          "round) but have no approved starter template for them. This needs an engine addition; you can ask for one below.")
@@ -89,6 +110,10 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
         raise CannotDraw('The quotation asks for this frame: "%s". There is no approved template for a table with this frame '
                          "(the engines know C leg, loop leg and tilted leg). It is not drawn with panel legs or another leg. Ask for an "
                          "engine addition below, or use a bridge drawing." % read.get("frame", {}).get("text", ""))
+    if key == ("storage", "mixed"):
+        raise CannotDraw("This storage has drawers and shutters (or open bays). The approved cabinet template draws shutters only, so the "
+                         "engine's drawing would differ from the quotation. Make it an AI bridge drawing (Bridge box on the drawing page); "
+                         "an engine request is filed with it.", request="Storage with drawers and shutters: %s" % name.split("(")[0].strip())
     if key not in TEMPLATES:
         raise CannotDraw("No approved template for this product yet (%s). This needs an engine addition; you can ask for one below." % (name.split("(")[0].strip()))
     if family == "kitchen":
@@ -126,13 +151,18 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
             m["screen"].update({k: changes[c] for c, k in (("screen_w", "w"), ("screen_h", "h")) if c in changes})
         if "raceway" in m and "raceway_L" in changes:
             m["raceway"]["L"] = changes["raceway_L"]
+    elif family == "storage" and key[1] == "drawers":                 # issue #129: all drawers -> the drawer cabinet
+        m = _drawer_cabinet(spec, m, L, D, H, fields, read, answers, name, getattr(line, "description", "") or "")
     elif family == "storage":
         m["t"] = _mm(fields.get("material"), m.get("t", 18))
         m["shutters"] = max(2, math.ceil(L / 500))
         if m["shutters"] != 3:
             m.pop("partition_after", None)
+        said = (read.get("storage") or {}).get("shelves")            # issue #129: a shelf count in the description is used
         if answers.get("shelves", "").strip().isdigit():
             m["shelves"] = int(answers["shelves"])
+        elif said is not None:
+            m["shelves"] = said
         if "shutters" in changes:
             m["shutters"] = changes["shutters"]; m.pop("partition_after", None)
         if "shelves" in changes:
@@ -155,6 +185,8 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
         m["t"] = _mm(fields.get("material"), m.get("t", 18))
         if answers.get("hinge"):
             m["hinge"] = answers["hinge"].strip().lower()
+        elif read.get("hinge"):                                         # issue #129: "Hinge on right side" in the description
+            m["hinge"] = read["hinge"]
         if "hinge" in changes:
             m["hinge"] = changes["hinge"]
         if "shutter_h" in m and H != 650:
@@ -194,6 +226,7 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
         spec["item"]["area"] = read["area"]
     _header(spec, order, serial, issue)
     spec["notes_from_answers"] = {k: v for k, v in answers.items() if k == "note"}
+    _add_line_notes(spec, read, answers)
     if soft_close_channels(line.name, getattr(line, "description", "")):
         spec["soft_close_channels"] = True                      # Kushal 28-Nov-2026: only when the quotation says so
     return spec
@@ -375,6 +408,7 @@ def _kitchen(engines_dir, order, line, read, answers, serial, finish, issue):
         spec["notes"] = [n for n in spec["notes"] if not n.startswith("Accessories")]
     _header(spec, order, serial, issue)
     spec["notes_from_answers"] = {k: v for k, v in answers.items() if k == "note"}
+    _add_line_notes(spec, read, answers)
     return spec
 
 
@@ -385,6 +419,50 @@ def soft_close_channels(name, description=""):
     """True only when the quotation line asks for soft-close drawer channels (Kushal 28-Nov-2026, engines issue #26).
     Otherwise Encore's channels are telescopic, normal. "Soft close hinges" alone does not count."""
     return bool(SOFT_CLOSE.search("%s\n%s" % (name or "", description or "")))
+
+
+def _add_line_notes(spec, read, answers):
+    """issue #129: the Note line and every description line asked back and answered go into the drawing notes, so production
+    sees what the client said (not only Specify)."""
+    from .reading import line_notes
+    extra = [n for n in line_notes(read, answers) if n not in (spec.get("notes") or [])]
+    if extra:
+        spec["notes"] = list(spec.get("notes") or []) + extra
+
+
+def _drawer_cabinet(spec, m0, L, D, H, fields, read, answers, name, description):
+    """issue #129: an all-drawer storage drawn by the approved engine's drawer cabinet (storage_combo, one bay of equal drawers).
+    The drawer count is read from the description (or answered). Outside DRAWER_CABINET: an AI bridge drawing + engine request."""
+    from .reading import storage_parts
+    n = storage_parts(name, description, fields)["drawers"]
+    a = (answers.get("drawers") or "").strip()
+    if a.isdigit():
+        n = int(a)
+    if not n:
+        raise CannotDraw("How many drawers? Answer it on Specify.")
+    t = _mm(fields.get("material"), 18)
+    gap, foot, skirt = 3, 10, 100
+    front = (H - t - gap - foot - skirt - gap * (n - 1)) / n
+    lim, bad = DRAWER_CABINET, []
+    for k, v in (("drawers", n), ("L", L), ("D", D), ("H", H), ("front", front)):
+        lo, hi = lim[k]
+        if not lo <= v <= hi:
+            bad.append("%s %s (the drawer cabinet takes %s to %s%s)" % (
+                {"drawers": "drawers", "front": "drawer front height", "L": "length", "D": "depth", "H": "height"}[k],
+                int(v), lo, hi, "" if k == "drawers" else " mm"))
+    if bad:
+        raise CannotDraw("This all-drawer storage is outside what the approved drawer cabinet draws: %s. Make it an AI bridge drawing "
+                         "(Bridge box on the drawing page); an engine request is filed." % "; ".join(bad),
+                         request="Drawer cabinet: %s, %d drawers, L%d D%d H%d (%s)" % (name.split("(")[0].strip(), n, L, D, H, "; ".join(bad)))
+    m = dict(type="storage_combo", L=L, D=D, H=H, t=t, back_t=18, foot_h=foot, skirting_h=skirt, gap=gap, drawer_board_t=12,
+             slide_len=450, handle=m0.get("handle", [76, 34, 10]), lock_d=m0.get("lock_d", 19), top_rgb=m0.get("top_rgb", [120, 101, 79]),
+             handle_rgb=m0.get("handle_rgb", [34, 34, 36]), box_rgb=m0.get("box_rgb", [238, 238, 234]), edgeband=m0.get("edgeband", "BLACK"),
+             bays=[dict(type="drawers", w=L, drawers=n, lock=True)])
+    spec["model"] = m
+    for hw in spec.get("hardware", []):
+        if hw.get("desc", "").lower().startswith("telescopic channel"):
+            hw["desc"] = "Telescopic channel, normal (%d pair%s)" % (n, "" if n == 1 else "s")
+    return m
 
 
 def _header(spec, order, serial, issue):
