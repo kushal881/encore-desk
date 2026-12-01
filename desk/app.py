@@ -1808,8 +1808,11 @@ def specify_page(request: Request, ref: str, no: int, area_error: str = "", user
     i = [x.no for x in o.lines].index(no)
     nxt = next((x.no for x in o.lines[i + 1:] + o.lines[:i] if specify.status(x) == "todo"), None)
     fr = l.read.get("frame") or {}                                      # issue #122: what the Frame line was read as
-    frame_read = reading.frame_text(fr) + (" (the approved %s design; the pipe size from the quotation)" % reading.LEG_NAMES[fr["leg"]]
-                                           if fr.get("pipe") and fr.get("leg") else "")
+    frame_read = reading.frame_text(fr)
+    if fr.get("pipe") and fr.get("leg"):
+        frame_read += (" (the approved %s design; the whole frame, beams too, in the quotation's pipe)" if spec.whole_frame(engines.dir_for(l.engine_for)[0])
+                       else " (the approved %s design; legs in the quotation's pipe, beams 50 x 25 until the engine update for 40 x 40 beams is approved)") \
+                      % reading.LEG_NAMES[fr["leg"]]
     return T.TemplateResponse(request, "specify.html", ctx(user, o=o, l=l, tab="specify", template=template, built=built, cannot=cannot, frame_read=frame_read,
                               summary=specify.summary(built) if built else [], statuses={x.no: specify.status(x) for x in o.lines},
                               done=sum(1 for x in o.lines if specify.status(x) == "done"), pos=i + 1, next_todo=nxt, area_error=area_error,

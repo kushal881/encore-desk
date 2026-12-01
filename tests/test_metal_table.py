@@ -67,6 +67,45 @@ def test_built_on_the_approved_c_leg():
     assert _build(description=DESC.replace("40x40mm ", ""))["model"]["pipe"] == [25, 50]
 
 
+def test_whole_frame_only_on_an_engine_that_joints_any_beam(monkeypatch):
+    """Kushal 1-Dec-2026: beams 40 x 40 too. Only when the engine version in use draws the U-bracket joint on a 40 x 40 beam
+    ("u_joint_any_size", encore-engines branch engine-beam-joint-any-size); an older version keeps the 50 x 25 beams and joints."""
+    if not engines.ENGINES_DIR:
+        pytest.skip("ENGINES_DIR not set")
+    monkeypatch.setattr(spec, "whole_frame", lambda d: False)
+    m = _build()["model"]
+    assert m["pipe"] == [40, 40] and not any(k in m for k in ("rail", "zee_beam", "u_joint_any_size", "two_beams"))
+    monkeypatch.setattr(spec, "whole_frame", lambda d: True)
+    sp = _build()
+    m = sp["model"]
+    assert (m["pipe"], m["rail"], m["zee_beam"], m["u_joint_any_size"]) == ([40, 40], [40, 40], [40, 40], True) and "two_beams" not in m
+    assert sp["frame_read"]["whole_frame"] is True
+    assert _build(description=DESC.replace("L1500 D750", "L1200 D600"))["model"]["two_beams"] is True   # small table: two beams
+    m2 = _build(description=DESC.replace("40x40mm", "60x30mm"))["model"]                                  # a non-square pipe
+    assert (m2["pipe"], m2["rail"], m2["zee_beam"]) == ([30, 60], [30, 60], [60, 30])
+    assert "u_joint_any_size" not in _build(description=DESC.replace("40x40mm ", ""))["model"]           # no size: approved frame
+
+
+def test_whole_frame_reads_the_engine_file():
+    d = tempfile.mkdtemp(); os.makedirs(os.path.join(d, "tool"))
+    open(os.path.join(d, "tool", "encore_drawing.py"), "w").write("# old engine\n")
+    assert spec.whole_frame(d) is False and spec.whole_frame("") is False and spec.whole_frame(None) is False
+    d2 = tempfile.mkdtemp(); os.makedirs(os.path.join(d2, "tool"))
+    open(os.path.join(d2, "tool", "encore_drawing.py"), "w").write('any_size=m.get("u_joint_any_size", False)\n')
+    assert spec.whole_frame(d2) is True
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_ENGINES_NEXT"), reason="TEST_ENGINES_NEXT (engines with u_joint_any_size) not set")
+@pytest.mark.parametrize("size", ["L1500 D750", "L1200 D600"])
+def test_whole_frame_drawn_by_the_next_engine(size):
+    edir = os.environ["TEST_ENGINES_NEXT"]
+    l = NS(name=NAME, description=DESC.replace("L1500 D750", size), qty=1)
+    sp = spec.build(edir, ORDER, l, read_line(l.name, l.description), {}, 1, finish=WHITE)
+    assert sp["model"]["u_joint_any_size"] is True
+    files = engines.draw(sp, "metal/next%s" % size[1:5], edir)
+    assert all(c["ok"] for c in files["checks"]), files["checks"]
+
+
 @pytest.mark.parametrize("leg", ["C leg", "loop leg", "tilted leg"])
 def test_drawn_by_the_engine(leg):
     if not engines.ENGINES_DIR:
@@ -108,7 +147,9 @@ def test_desk_flow_old_data_ai_change_and_issued():
     _add_line(4, NAME, DESC)
     _add_line(5, "Office Table", "Size : L1200 D600 H750\nFrame : ")                    # empty Frame line
     v = c.get(A + "/specify/4").text
-    assert "Frame read as: <b>C leg, MS pipe 40 x 40, powder coated White 9010 Satin (the approved C leg design; the pipe size from the quotation)</b>" in v
+    assert ("Frame read as: <b>C leg, MS pipe 40 x 40, powder coated White 9010 Satin (the approved C leg design; " +
+            ("the whole frame, beams too, in the quotation&#39;s pipe)" if spec.whole_frame(engines.ENGINES_DIR) else
+             "legs in the quotation&#39;s pipe, beams 50 x 25 until the engine update for 40 x 40 beams is approved)")) + "</b>" in v
     assert "workstation_c_leg" in v and "desk_panel_legs" not in v
     v5 = c.get(A + "/specify/5").text
     assert "Frame read as" not in v5 and "desk_panel_legs" in v5

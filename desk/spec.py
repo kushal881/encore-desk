@@ -107,7 +107,7 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
     m = spec["model"]
     m.update(L=L, D=D, H=H)
     if family == "desk" and key[1]:                                    # metal-frame table (issue #122): the approved leg, no screen
-        _metal_table(spec, m, L, D, H, fields, read.get("frame") or {}, name, getattr(line, "description", "") or "", finish)
+        _metal_table(spec, m, L, D, H, fields, read.get("frame") or {}, name, getattr(line, "description", "") or "", finish, engines_dir)
     elif family == "workstation":
         tt = _mm(fields.get("table top"), m.get("top_t", 25))
         m.update(top_t=tt, frame_L=L - 20, frame_D=D - 20, frame_H=H - tt)
@@ -199,14 +199,36 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
     return spec
 
 
-def _metal_table(spec, m, L, D, H, fields, fr, name, description, finish):
+_KNOWS = {}
+
+
+def whole_frame(engines_dir):
+    """True when this approved engine version joins beams of any section with the U bracket ("u_joint_any_size", the 40 x 40
+    frame of issue #122). Older versions only joint 50 tall beams: there the beams stay 50 x 25 and only the legs take the pipe."""
+    f = os.path.join(engines_dir or "", "tool", "encore_drawing.py")
+    if f not in _KNOWS:
+        try:
+            _KNOWS[f] = "u_joint_any_size" in open(f, encoding="utf-8").read()
+        except OSError:
+            _KNOWS[f] = False
+    return _KNOWS[f]
+
+
+def _metal_table(spec, m, L, D, H, fields, fr, name, description, finish, engines_dir=None):
     """A desk / office table on a metal frame, on the approved workstation leg (C, loop or tilted): the leg's approved design, with
     the pipe size and powder-coating colour the quotation gives (values in this product's file only; the engine draws it and
     its checks still apply). No pin-up screen, raceway or grommet unless the quotation asks for them."""
     tt = _mm(fields.get("table top") or fields.get("top"), m.get("top_t", 25))
     m.update(top_t=tt, frame_L=L - 20, frame_D=D - 20, frame_H=H - tt)
-    if fr.get("pipe"):
-        m["pipe"] = list(fr["pipe"])
+    if fr.get("pipe"):                                                 # Kushal 1-Dec-2026: the whole frame in the quotation's pipe
+        lo, hi = fr["pipe"]
+        m["pipe"] = [lo, hi]                                           # legs
+        if whole_frame(engines_dir):                                   # beams too, with their U-bracket joints (engine option)
+            m.update(rail=[lo, hi], zee_beam=[hi, lo], u_joint_any_size=True)
+            if "beam_section" in m:
+                m["beam_section"] = [hi, lo]
+            if L <= 1200 and D <= 600:                                 # small tables: two beams (the engine's option) in place of the
+                m["two_beams"] = True                                  # fixed 50 x 25 front support and 25 x 25 rear supports
     asked = ("%s %s" % (name, description)).lower()
     gone = [k for k in ("screen", "raceway", "grommet") if k in m and k not in asked]
     for k in gone:
@@ -226,7 +248,7 @@ def _metal_table(spec, m, L, D, H, fields, fr, name, description, finish):
                     if f.source == "estimate":
                         sw["use"] += " (colour indicative)"
     spec["frame_read"] = dict(text=fr.get("text", ""), leg=fr.get("leg", ""), pipe=list(fr["pipe"]) if fr.get("pipe") else None,
-                              coat=fr.get("coat", ""))
+                              coat=fr.get("coat", ""), whole_frame=bool(fr.get("pipe")) and whole_frame(engines_dir))
 
 
 def _metal_edge(spec, m, edge):
