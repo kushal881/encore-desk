@@ -72,6 +72,8 @@ SEED = [
     ("limit", "tall_unit_wall_fix", "Unit height needing wall fixing", "", "", "", 1800, None, "above this: wall fixing required"),
     ("limit", "board_length", "Board length (joint in the middle beyond)", "", "", "", 2400, None, "board 2400 x 1800; laminate 2400 x 1200"),
     ("limit", "board_width", "Board width", "", "", "", 1800, None, ""),
+    ("limit", "beam_span_ms", "MS frame beam between legs without a middle leg pair", "", "", "", 2400, None,
+     "metal-frame tables above L2100 x D1200 (issue #122); as golden drawing 18"),
 ]
 # the plan-layer table (#106): item = words a layer name contains (comma-separated; "=name" for the whole name), note = what it holds.
 # The first row that matches wins, so partitions ("prefab wall") come before walls.

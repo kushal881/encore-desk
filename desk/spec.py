@@ -6,7 +6,8 @@ TEMPLATES = {("workstation", "loop"): "item_workstation_loop_leg.json", ("workst
              ("workstation", "tilted"): "item_workstation_tilted_leg.json", ("storage", ""): "item_cabinet_shutters_partition_shelves.json",
              ("pedestal", "1d1s"): "item_pedestal_1drawer_1shutter.json", ("pedestal", "2d"): "item_pedestal_2drawer.json",
              ("pedestal", "3d"): "item_pedestal_3drawer.json", ("manager_table", ""): "item_vertex_table_side_unit.json",
-             ("desk", ""): "item_desk_panel_legs.json", ("centre_table", ""): "item_centre_table_turned_legs.json",
+             ("desk", ""): "item_desk_panel_legs.json", ("desk", "c"): "item_workstation_c_leg.json",
+             ("desk", "loop"): "item_workstation_loop_leg.json", ("desk", "tilted"): "item_workstation_tilted_leg.json", ("centre_table", ""): "item_centre_table_turned_legs.json",
              ("side_table", ""): "item_side_table_round_pedestal.json", ("kitchen", ""): "item_kitchen_straight.json"}
 KITCHEN_WIDTHS = (300, 450, 600, 800, 900)                                # the Encore kitchen standard (Kushal 28-Nov-2026)
 
@@ -66,6 +67,10 @@ def variant(family, name, fields):
         if "shutter" in low:
             return "1d1s"
         return {"2": "2d", "3": "3d"}.get(d.group(1) if d else "", "")
+    if family == "desk":                                               # issue #122: a desk / office table on a metal frame
+        from .reading import frame
+        fr = frame(name, fields)
+        return (fr["leg"] or "metal") if fr else ""
     return ""
 
 
@@ -80,6 +85,10 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
     if family == "conference":
         raise CannotDraw("Conference tables are not ready to draw yet: the approved engines can build them (Vertex conference, Peak leg, stadium, "
                          "round) but have no approved starter template for them. This needs an engine addition; you can ask for one below.")
+    if family == "desk" and key[1] == "metal":
+        raise CannotDraw('The quotation asks for this frame: "%s". There is no approved template for a table with this frame '
+                         "(the engines know C leg, loop leg and tilted leg). It is not drawn with panel legs or another leg. Ask for an "
+                         "engine addition below, or use a bridge drawing." % read.get("frame", {}).get("text", ""))
     if key not in TEMPLATES:
         raise CannotDraw("No approved template for this product yet (%s). This needs an engine addition; you can ask for one below." % (name.split("(")[0].strip()))
     if family == "kitchen":
@@ -97,7 +106,9 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
     spec = copy.deepcopy(spec); spec.pop("_comment", None)
     m = spec["model"]
     m.update(L=L, D=D, H=H)
-    if family == "workstation":
+    if family == "desk" and key[1]:                                    # metal-frame table (issue #122): the approved leg, no screen
+        _metal_table(spec, m, L, D, H, fields, read.get("frame") or {}, name, getattr(line, "description", "") or "", finish, engines_dir)
+    elif family == "workstation":
         tt = _mm(fields.get("table top"), m.get("top_t", 25))
         m.update(top_t=tt, frame_L=L - 20, frame_D=D - 20, frame_H=H - tt)
         p = re.search(r"(\d+)\s*[*xX]\s*(\d+)", fields.get("under structure", ""))
@@ -171,6 +182,8 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
                 m["screen"]["rgb"] = rgb
             if f.source == "estimate":
                 sw["use"] = sw.get("use", "") + " (colour indicative)"
+    if family == "desk" and key[1]:
+        _metal_edge(spec, m, edge)
     for hw in spec.get("hardware", []):
         hw["image"] = None
     code = "D%d x H%d" % (L, H) if family == "side_table" else "%d x %d x %d" % (L, D, H)
@@ -184,6 +197,138 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
     if soft_close_channels(line.name, getattr(line, "description", "")):
         spec["soft_close_channels"] = True                      # Kushal 28-Nov-2026: only when the quotation says so
     return spec
+
+
+_KNOWS = {}
+LIMITS = dict(top_span_25=1800, beam_span_ms=2400, board_length=2400)     # the Standards defaults, when the table can't be read
+
+
+def _limit(key):
+    try:
+        from . import standards
+        return standards.value(key) or LIMITS[key]
+    except Exception:
+        return LIMITS[key]
+
+
+def _large_frame(m, L, D, fr, engines_dir=None):
+    """A metal-frame table above L2100 x D1200, by Encore's rule (ENCORE_RULES_PRODUCTS "table beyond the ZEE range"): two
+    beams 150 in from the front and rear ("beam_section": 50 x 50, or the quotation's pipe on an engine with the any-size joint).
+    The top is joined beyond one board (2400 long, 1200 laminate wide); every joint sits on a support: a cross beam under each
+    joint across the length, a centre beam under the joint along the length. More cross beams so the top never spans more than
+    the Standards limit, and a pair of middle legs under cross beams so no beam runs further than the Standards limit between
+    legs (fewest legs, a joint's cross beam first)."""
+    lo, hi = fr["pipe"] if fr.get("pipe") and m.get("u_joint_any_size") else (50, 50)
+    m["beam_section"] = [hi, lo]
+    m.pop("two_beams", None)
+    FL = m.get("frame_L", L - 20)
+    x0, x1 = L / 2 - FL / 2, L / 2 + FL / 2
+    if D > 1200:
+        if D > 2400:
+            raise CannotDraw("A top deeper than 2400 needs two lengthwise joints; the approved engines place one only. This needs an "
+                             "engine addition; you can ask for one below, or use a bridge drawing.")
+        if not (knows(engines_dir, "joint_y") and knows(engines_dir, "cross_beams_split")):
+            raise CannotDraw("A top deeper than 1200 is joined lengthwise, and the approved engines in use can't put that joint over a beam "
+                             "yet (it comes with the engine update for 40 x 40 frames, encore-engines engine-beam-joint-any-size). "
+                             "Draw it again once that version is approved, or use a bridge drawing.")
+        m.update(beams=3, joint_y=[D / 2], cross_beams_split=True)     # the middle beam is centred: the joint sits on it; cross
+                                                                       # beams are cut between the lengthwise beams
+    jx = []
+    if L > _limit("board_length"):
+        nj = math.ceil(L / _limit("board_length"))
+        jx = [L * k / nj for k in range(1, nj)]                        # the engine's own joint places (equal pieces)
+    if jx or D > 1200:
+        m["joints"] = True
+    xs, top = [], _limit("top_span_25")
+    for a_, b_ in zip([x0] + jx, jx + [x1]):                           # each piece of the top between joints
+        n = max(1, math.ceil((b_ - a_) / top))
+        xs += [a_ + (b_ - a_) * k / n for k in range(1, n)] + ([b_] if b_ != x1 else [])
+    xs = sorted(round(x) for x in xs)
+    if xs:
+        m["cross_beams"] = xs
+    legs, at, span = [], x0, _limit("beam_span_ms")
+    while x1 - at > span:                                              # fewest middle legs: the furthest cross beam within reach
+        reach = [x for x in xs if at < x <= at + span]
+        if not reach:
+            raise CannotDraw("The frame needs a middle leg more than %d from the last one, with no cross beam there." % span)
+        at = max(reach); legs.append(at)
+    if legs:
+        m["support_legs"] = legs
+
+
+def knows(engines_dir, option):
+    """True when this approved engine version reads the product option (its name appears in the drawing engine)."""
+    f = os.path.join(engines_dir or "", "tool", "encore_drawing.py")
+    if (f, option) not in _KNOWS:
+        try:
+            _KNOWS[(f, option)] = '"%s"' % option in open(f, encoding="utf-8").read()
+        except OSError:
+            _KNOWS[(f, option)] = False
+    return _KNOWS[(f, option)]
+
+
+def whole_frame(engines_dir):
+    """True when this approved engine version joins beams of any section with the U bracket ("u_joint_any_size", the 40 x 40
+    frame of issue #122). Older versions only joint 50 tall beams: there the beams stay 50 x 25 and only the legs take the pipe."""
+    return knows(engines_dir, "u_joint_any_size")
+
+
+def _metal_table(spec, m, L, D, H, fields, fr, name, description, finish, engines_dir=None):
+    """A desk / office table on a metal frame, on the approved workstation leg (C, loop or tilted): the leg's approved design, with
+    the pipe size and powder-coating colour the quotation gives (values in this product's file only; the engine draws it and
+    its checks still apply). No pin-up screen, raceway or grommet unless the quotation asks for them."""
+    tt = _mm(fields.get("table top") or fields.get("top"), m.get("top_t", 25))
+    m.update(top_t=tt, frame_L=L - 20, frame_D=D - 20, frame_H=H - tt)
+    if fr.get("pipe"):                                                 # Kushal 1-Dec-2026: the whole frame in the quotation's pipe
+        lo, hi = fr["pipe"]
+        m["pipe"] = [lo, hi]                                           # legs
+        if whole_frame(engines_dir):                                   # beams too, with their U-bracket joints (engine option)
+            m.update(rail=[lo, hi], zee_beam=[hi, lo], u_joint_any_size=True)
+            if "beam_section" in m:
+                m["beam_section"] = [hi, lo]
+            if L <= 1200 and D <= 600:                                 # small tables: two beams (the engine's option) in place of the
+                m["two_beams"] = True                                  # fixed 50 x 25 front support and 25 x 25 rear supports
+    if L > 2100 or D > 1200:                                           # beyond the ZEE range (Kushal 1-Dec-2026: no size limit)
+        _large_frame(m, L, D, fr, engines_dir)
+    asked = ("%s %s" % (name, description)).lower()
+    gone = [k for k in ("screen", "raceway", "grommet") if k in m and k not in asked]
+    for k in gone:
+        m.pop(k)
+    words = {"screen": ("screen", "fabric"), "raceway": ("raceway",), "grommet": ("grommet",)}
+    spec["swatches"] = [sw for sw in spec.get("swatches", []) if "frame" in sw.get("use", "").lower() or not any(w in sw.get("use", "").lower() for k in gone for w in words[k])]
+    spec["hardware"] = [hw for hw in spec.get("hardware", []) if not any(w in hw.get("desc", "").lower() for k in gone for w in words[k])]
+    for sw in spec["swatches"]:
+        if "frame" in sw.get("use", "").lower():
+            sw["use"] = "MS frame, adjustors" if "raceway" in gone else sw["use"]
+            if fr.get("coat"):
+                sw["code"] = fr["coat"].upper() + " POWDER COAT"
+                f = finish(fr["coat"], "powder coat") if finish else None
+                if f is not None:
+                    sw["hex"] = f.hex
+                    m["frame_rgb"] = [int(f.hex[i:i + 2], 16) for i in (1, 3, 5)]
+                    if f.source == "estimate":
+                        sw["use"] += " (colour indicative)"
+    spec["frame_read"] = dict(text=fr.get("text", ""), leg=fr.get("leg", ""), pipe=list(fr["pipe"]) if fr.get("pipe") else None,
+                              coat=fr.get("coat", ""), whole_frame=bool(fr.get("pipe")) and whole_frame(engines_dir))
+
+
+def _metal_edge(spec, m, edge):
+    """The top's edge band on a metal-frame table: as the quotation says, else matching the top laminate (Encore's C-leg and
+    conference tables, ENCORE_DRAWING_RULES 05 and 25), never the workstation template's black."""
+    sw = next((x for x in spec.get("swatches", []) if "edge" in x.get("use", "").lower()), None)
+    lam = next((x for x in spec.get("swatches", []) if "laminate" in x.get("use", "").lower()), None)
+    if edge:
+        m["edgeband"] = edge
+        if sw is not None:
+            sw["code"] = edge if "EDGE" in edge else edge + " PVC EDGEBAND"
+        return
+    if lam is None or "NAME + CODE" in lam.get("code", ""):
+        return                                                         # laminate still asked on Specify: the edge follows it then
+    m["edgeband"] = "MATCHING"
+    if "top_rgb" in m:
+        m["edgeband_rgb"] = list(m["top_rgb"])
+    if sw is not None:
+        sw.update(code="MATCHING PVC EDGEBAND (%s)" % lam["code"], hex=lam.get("hex", sw.get("hex")))
 
 
 def _kitchen(engines_dir, order, line, read, answers, serial, finish, issue):
