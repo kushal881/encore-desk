@@ -50,6 +50,24 @@ def planter_plants(name, description=""):
     return "artificial" if re.search(r"artificial|faux", low) else "live" if re.search(r"\blive\b|real\s+plants?|natural\s+plants?", low) else ""
 
 
+SIZE_ANY = re.compile(r"(\d{2,5})\s*(?:mm)?\s*(?:[xX*×,]|by)\s*(\d{2,5})\s*(?:mm)?\s*(?:[xX*×,]|by)\s*(\d{2,5})", re.I)
+SIZE_RANGE = (150, 6000)                                                 # mm: a size outside this is a typing slip, asked again
+
+
+def size_answer(text):
+    """A typed size -> (L, D, H) or None. Reads "L2400 D1000 H750", "2400x1000x750mm", "2400 x 1000 x 750", "600*600*1200".
+    None when no size is in it ("standard size") or a value is outside SIZE_RANGE ("120 D400 H900": 120 is a slip): the
+    size question is then asked again, never guessed (issue: size answers not read, 2 Dec 2026)."""
+    m = SIZE.search(text or "") or SIZE_ANY.search(text or "")
+    if not m:
+        return None
+    v = tuple(int(x) for x in m.groups())
+    return v if all(SIZE_RANGE[0] <= x <= SIZE_RANGE[1] for x in v) else None
+
+
+SIZE_KEYS = ("size", "unit")                                             # questions whose answer must be a size
+
+
 def fmt(size):
     return "L%d D%d H%d" % size
 

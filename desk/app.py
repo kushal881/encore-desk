@@ -296,6 +296,10 @@ def load(ref):
             fq = finishcheck.questions(l.drawing.spec if l.drawing else None, l.read["fields"], {x["key"] for x in l.read["questions"]})
             l.read["questions"] += fq
             changed |= _sync_questions(s, l, new_tag={x["key"] for x in l.read["questions"]} - {x["key"] for x in fq})
+            if not l.revisions:                                      # old data: a size answer that is not a size is asked again
+                for q in l.questions:
+                    if q.key in reading.SIZE_KEYS and q.answer and reading.size_answer(q.answer) is None:
+                        q.rejected, q.answer, q.answered_by, q.answered_at = q.answer, "", "", None; changed = True
             if l.revisions:                                          # issued products: questions are not synced, so add these here
                 have = {q.key for q in l.questions}
                 for w in fq:
@@ -712,7 +716,10 @@ def answer(ref: str, qid: int, value: str = Form(""), typed: str = Form(""), bac
         order_ = s.get(db.Order, line.order_id)
         if order_.source_ref != ref:
             raise HTTPException(404)
-        q.answer, q.answered_by, q.answered_at = value, user.name, db.now()
+        if q.key in reading.SIZE_KEYS and reading.size_answer(value) is None:
+            q.rejected = value                                       # not a size: kept unanswered and asked again
+        else:
+            q.answer, q.answered_by, q.answered_at, q.rejected = value, user.name, db.now(), ""
         s.commit()
         no = line.no
     from .qbeside import back_to                                     # issue #130: back to the same product, not the top of the page

@@ -54,7 +54,7 @@ def test_drawn_by_the_engine_planter():
 
 def test_ms_frame_only_when_asked():
     _need()
-    sp = _build(P14[0], P14[1], answers={"size": "L600 D600 H1200", "style": "Curved ends", "plants": "Artificial"})
+    sp = _build(P14[0], P14[1], answers={"size": "600x600x1200", "style": "Curved ends", "plants": "Artificial"})
     assert sp["model"]["base"] == "ms_frame" and sp["model"]["style"] == "curved" and sp["model"]["plants"] == "artificial"
 
 

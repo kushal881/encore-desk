@@ -17,6 +17,7 @@
   <input type="hidden" name="back" value="{{ back }}">{% endif %}
   <button class="sr" name="via" value="typed" tabindex="-1" aria-hidden="true"{{ fa }}>Send the typed answer</button>{# Enter in the box: sends the box, not the first option #}
   <label for="qa{{ q.id }}" style="font-weight:600">{{ q.text }}{% if q.since == 'update' %} <span class="tag info">New since the update</span>{% endif %}</label>
+  {% if q.rejected %}<div class="small" style="color:#B91C1C">"{{ q.rejected }}" is not a size. Type it like 1200 x 450 x 750.</div>{% endif %}
   {% if q.options %}<div style="display:flex;flex-wrap:wrap;gap:6px">{% for op in q.options %}<button class="sm" name="value" value="{{ op }}"{{ fa }}>{{ op }}</button>{% endfor %}</div>{% endif %}
   <div class="row" style="flex-wrap:nowrap"><input class="sm" id="qa{{ q.id }}" name="typed"{{ fa }} placeholder="{{ 'Or type the answer' if q.options else 'Type the answer' }}" style="flex:1 1 auto;min-width:0"><button class="sm primary" name="via" value="typed"{{ fa }}>Send</button></div>
 {% if detached %}</div>{% else %}</form>{% endif %}
