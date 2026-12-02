@@ -101,6 +101,50 @@ def variant(family, name, fields, description=""):
     return ""
 
 
+SCREEN_MAX = 1050                     # Kushal 2-Dec-2026: glass and magnetic fabric screens at most 1050 long
+
+
+def screen_kind(name):
+    """The screen the quotation line asks for: "al" (aluminium frame), "glass" (glass, magnetic glass), "fabric" (pin-up,
+    magnetic fabric) or "" when it does not say."""
+    low = (name or "").lower()
+    if re.search(r"\b(al|alu|aluminium|aluminum)\b[^,()]*screen", low):
+        return "al"
+    if re.search(r"glass[^,()]*screen", low):
+        return "glass"
+    if re.search(r"(fabric|pin[\s-]*up|magnetic)[^,()]*screen", low):
+        return "fabric"
+    return ""
+
+
+def _screen(spec, m, L, w, h, name, engines_dir):
+    """The workstation's screen from the quotation (Kushal 2-Dec-2026): never longer than the table top; glass and magnetic
+    fabric screens at most 1050 long; an aluminium (AL frame) screen may be as long as the top. An AL screen is the engine's AL
+    frame screen (32 thick, on the top, 2 M8 bolts from below), centred when shorter than the top."""
+    kind = screen_kind(name)
+    if w > L:
+        raise CannotDraw("The screen (L%d) is longer than the table top (L%d). That is not possible: correct the product variant in "
+                         "Odoo, then read the quotation again." % (w, L))
+    if kind != "al":
+        if w > SCREEN_MAX:
+            raise CannotDraw("A %s screen is at most %d long; this one is L%d. Correct the product variant in Odoo, then read the "
+                             "quotation again." % ({"glass": "glass", "fabric": "magnetic fabric"}.get(kind, "glass or fabric"), SCREEN_MAX, w))
+        m["screen"].update(w=w, h=h)
+        return
+    al = json.load(open(os.path.join(engines_dir, "templates", "item_workstation_al_screen.json"), encoding="utf-8"))
+    side = (L - w) / 2
+    m["screen"] = dict(al["model"]["screen"], h=h, **({"x0": side, "x1_in": side} if side else {}))
+    hw = next((x for x in al.get("hardware", []) if "screen" in x.get("desc", "").lower()), None)
+    spec["hardware"] = [x for x in spec.get("hardware", []) if not re.search(r"screen|bracket", x.get("desc", ""), re.I)]
+    if hw:
+        spec["hardware"].insert(0, dict(hw, id="HW-01"))
+        for i, x in enumerate(spec["hardware"], 1):
+            x["id"] = "HW-%02d" % i
+    sw = next((x for x in al.get("swatches", []) if "screen" in x.get("use", "").lower()), None)
+    if sw:
+        spec["swatches"] = [dict(sw) if "screen" in x.get("use", "").lower() else x for x in spec.get("swatches", [])]
+
+
 def build(engines_dir, order, line, read, answers, serial, changes=None, finish=None, issue=None):
     """-> the specification dict. answers = {question key: answer text}; changes = confirmed change values;
     finish(text, kind) -> a shade from the finishes library; issue = dict(number folder, serial, revisions) when issuing."""
@@ -147,7 +191,7 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
             m["grommet"]["y"] = D - 100
         s = re.search(r"screen\s*L\s*(\d+)\s*H\s*(\d+)", name, re.I)
         if s and "screen" in m:
-            m["screen"].update(w=int(s.group(1)), h=int(s.group(2)))
+            _screen(spec, m, L, int(s.group(1)), int(s.group(2)), name, engines_dir)
         r = re.search(r"(\d+)", fields.get("raceway length", ""))
         if r and "raceway" in m:
             m["raceway"]["L"] = int(r.group(1))
