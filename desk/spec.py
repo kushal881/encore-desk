@@ -124,10 +124,11 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
         return _kitchen(engines_dir, order, line, read, answers, serial, finish, issue)
     size = read["size"]
     if "size" in answers:
-        m = re.search(r"L\s*(\d+)\D+D\s*(\d+)\D+H\s*(\d+)", answers["size"], re.I)
-        if not m:
-            raise CannotDraw('I could not read a size from the answer "%s". Write it as L1200 D450 H750.' % answers["size"])
-        size = tuple(int(v) for v in m.groups())
+        from .reading import size_answer
+        got = size_answer(answers["size"])
+        if not got:
+            raise CannotDraw('"%s" is not a size. Answer the size question again, like 1200 x 450 x 750.' % answers["size"])
+        size = got
     if not size:
         raise CannotDraw("No size for this product.")
     L, D, H = (changes.get(k, v) for k, v in zip("LDH", size))
@@ -179,9 +180,10 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
         p = re.search(r"(\d+)\s*[*xX]\s*(\d+)", fields.get("under structure", ""))
         if p:
             m["pipe"] = sorted(int(v) for v in p.groups())
-        u = re.search(r"L\s*(\d+)\D+D\s*(\d+)\D+H\s*(\d+)", fields.get("side unit", "") or answers.get("unit", ""), re.I)
+        from .reading import size_answer
+        u = size_answer(fields.get("side unit", "")) or size_answer(answers.get("unit", ""))
         if u and isinstance(m.get("unit"), dict):
-            m["unit"].update(L=int(u.group(1)), D=int(u.group(2)), H=int(u.group(3)))
+            m["unit"].update(L=u[0], D=u[1], H=u[2])
         if "hinge" in changes and isinstance(m.get("unit"), dict):     # issue #94: the side unit's shutter hinge (engine: unit.hinge)
             m["unit"]["hinge"] = changes["hinge"]
     elif family == "side_table":                                       # round: its diameter is the size's L
