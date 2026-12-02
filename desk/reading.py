@@ -6,13 +6,15 @@ SIZE = re.compile(r"L\s*(\d+)\s*[xX*,]?\s*D\s*(\d+)\s*[xX*,]?\s*H\s*(\d+)", re.I
 # product type from the line's name, first match wins (a conference table is checked before "Vertex" means a director table)
 FAMILIES = (("kitchen", (r"kitchen",)),                                  # modular kitchen (engines v17, Encore kitchen standard)
             ("conference", (r"conference", r"meeting\s+table", r"board\s*room")),
-            ("pedestal", (r"pedestal",)), ("workstation", (r"workstation", r"work\s+station")), ("storage", (r"storage", r"cabinet", r"almirah")),
+            ("pedestal", (r"pedestal",)), ("workstation", (r"workstation", r"work\s+station")),
+            ("planter", (r"planter",)),                                   # planter storage ESP 02 (engines #46): before storage
+            ("storage", (r"storage", r"cabinet", r"almirah")),
             ("manager_table", (r"director", r"manager", r"executive\s+table", r"vertex")),
             ("centre_table", (r"cent(?:re|er)\s+table", r"coffee\s+table")), ("side_table", (r"side\s+table",)),
             ("desk", (r"\bdesk\b", r"office\s+table")))
 # the product-type question: what the user sees -> the type (only types with an approved template, plus conference tables)
 TYPE_OPTIONS = (("Workstation", "workstation"), ("Storage", "storage"), ("Pedestal", "pedestal"),
-                ("Director / manager table (Vertex, with side unit)", "manager_table"), ("Desk (panel legs)", "desk"),
+                ("Planter storage", "planter"), ("Director / manager table (Vertex, with side unit)", "manager_table"), ("Desk (panel legs)", "desk"),
                 ("Centre table", "centre_table"), ("Side table", "side_table"), ("Conference table", "conference"),
                 ("Modular kitchen (straight wall)", "kitchen"))
 UNIT_DEFAULT = "L900 D400 H750"
@@ -26,6 +28,26 @@ LEG_NAMES = {"c": "C leg", "loop": "loop leg", "tilted": "tilted leg"}
 def size_of(text):
     m = SIZE.search(text or "")
     return tuple(int(v) for v in m.groups()) if m else None
+
+
+PLANTER_STYLES = ("Straight", "Curved ends", "Open shelf in the middle")
+
+
+def planter_style(name, description=""):
+    """engines #46 style: "straight" | "curved" | "open_shelf", or "" when the line does not say."""
+    low = ("%s %s" % (name or "", description or "")).lower()
+    if re.search(r"curved|round(ed)?\s+ends?|half[\s-]*round", low):
+        return "curved"
+    if re.search(r"open\s+(shelf|bay|centre|center|middle)", low):
+        return "open_shelf"
+    if re.search(r"straight|rectangular", low):
+        return "straight"
+    return ""
+
+
+def planter_plants(name, description=""):
+    low = ("%s %s" % (name or "", description or "")).lower()
+    return "artificial" if re.search(r"artificial|faux", low) else "live" if re.search(r"\blive\b|real\s+plants?|natural\s+plants?", low) else ""
 
 
 def fmt(size):
@@ -183,7 +205,7 @@ def _field_status(k, v, family, name, description, fr, sp):
     if k in ("edge band", "edgeband"):
         return "read", "edge band: %s" % v, False
     if k == "material":
-        if family in ("storage", "pedestal"):
+        if family in ("storage", "pedestal", "planter"):
             t = re.search(r"(\d+)\s*mm", v, re.I)
             return "read", "board %s" % ("%s mm thick" % t.group(1) if t else "(the template's thickness)"), False
         return unused
@@ -316,6 +338,11 @@ def read_line(name, description):
                 qs.append(dict(key="drawers", text="This storage has drawers and shutters. How many drawers?", options=["1", "2", "3", "4"]))
             if sp["shelves"] is None:
                 qs.append(dict(key="shelves", text="How many shelves inside?", options=["0", "1", "2"]))
+    if family == "planter":                                              # engines #46: style from the line, plants asked on every job
+        if not planter_style(name, description):
+            qs.append(dict(key="style", text="Which planter storage?", options=list(PLANTER_STYLES)))
+        if not planter_plants(name, description):
+            qs.append(dict(key="plants", text="Artificial or live plants? (live: water-resistant planter board)", options=["Artificial", "Live"]))
     if family == "pedestal" and "shutter" in low and not _hinge_side(fields, description):
         qs.append(dict(key="hinge", text="Which side is the shutter hinged?", options=["Left", "Right"]))
     if family == "manager_table" and not size_of(fields.get("side unit", "")):
