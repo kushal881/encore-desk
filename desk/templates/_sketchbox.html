@@ -4,7 +4,7 @@
 {% set sr = sk.sr %}
 <div id="sketchbox" style="margin:10px 12px 0;border:1px solid #9EC9BF;background:#F3FAF8;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;flex:0 0 auto;max-height:70%;overflow-y:auto">
   <div style="display:flex;align-items:center;gap:8px"><b style="flex-grow:1">Sketch to drawing</b>
-    <span class="tag info">{{ {'asking':'2 Ask','confirm':'3 Confirm','confirmed':'4 Draw','drawn':'5 Compare','failed':'Could not draw'}[sr.status] }}</span></div>
+    <span class="tag info">{{ {'asking':'2 Ask','confirm':'3 Confirm','confirmed':'4 Draw','drawn':'5 Compare','failed':'To check'}[sr.status] }}</span></div>
   {% if sk.ref %}<a href="/references/{{ sk.ref.id }}" target="_blank" rel="noopener" class="small">{{ sk.ref.name }}</a>{% endif %}
   {% if sr.summary %}<div class="small sub">{{ sr.summary }}</div>{% endif %}
   {% if sr.status in ('asking', 'confirm') %}

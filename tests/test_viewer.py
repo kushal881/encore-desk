@@ -56,7 +56,7 @@ def test_next_step():
     bad = engines.checks_from("CLASH: a and b overlap", False)
     l = _line()
     assert viewer.next_step(l, True, good, None, False, "client")["kind"] == "ready"
-    assert viewer.next_step(l, True, good, types.SimpleNamespace(by="Suraj"), False, "client") == dict(kind="done", title="Ready to issue", text="Marked by Suraj.")
+    assert viewer.next_step(l, True, good, types.SimpleNamespace(by="Suraj"), False, "client") == dict(kind="done", title="Ready to send", text="Marked by Suraj.")
     assert viewer.next_step(l, True, good, None, True, "client")["kind"] == "confirm"
     assert viewer.next_step(l, True, None, None, False, "client")["kind"] == "redraw"
     assert viewer.next_step(l, True, bad, None, False, "client")["kind"] == "blocked"
@@ -101,7 +101,7 @@ def test_viewer_page():
     assert c.get(A + "/view/1").text.count("Previous product") == 0
     assert c.get(A + "/view/2?s=9").status_code == 200                          # a sheet past the end shows the last sheet
     assert c.get("/drawings/2/big?page=0").status_code == 200 and c.get("/drawings/2/big?page=7").status_code == 404
-    assert 'class="tag ask">Your review</span>' in c.get(A + "/work").text
+    assert 'class="tag ask">To check</span>' in c.get(A + "/work").text
 
     # markers are kept per sheet
     key = _key(v)
@@ -115,9 +115,9 @@ def test_viewer_page():
     # mark ready: only the drawing shown, only when the checks pass
     assert c.post(A + "/view/2/ready", data={"shown": "d1"}).status_code == 400
     h = c.post(A + "/view/2/ready", data={"shown": key}).text
-    assert "Ready to issue" in h and "Marked by Sushil Singhal." in h and "Go to issue" in h
+    assert "Ready to send" in h and "Marked by Sushil Singhal." in h and "Go to issue" in h
     w = c.get(A + "/work").text
-    assert 'class="tag ok">Ready to issue</span>' in w and "marked ready to issue by Sushil Singhal" in w
+    assert 'class="tag ok">Ready</span>' in w and "marked ready to issue by Sushil Singhal" in w
 
     # a change request waiting comes first
     c.post(A + "/change", data={"text": "make it 1500 long", "line": "3", "shown": ""})

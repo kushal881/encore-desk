@@ -55,5 +55,5 @@ def test_conversation_words_and_cases():
         s.commit()
     h = page()
     assert "No drawings yet" not in h and "Issued Rev A" in h and "Preview, not issued" in h
-    assert ">Redraw</button>" in h and 'class="tag ask">Your review</span>' in h and "<b>Open</b></a> · " in h
+    assert ">Redraw</button>" in h and 'class="tag ask">To check</span>' in h and "<b>Open</b></a> · " in h
     assert "<summary>Change</summary>" in h and "Encore-Nov-2026-09-01 Rev A" in h

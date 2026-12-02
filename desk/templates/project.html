@@ -62,7 +62,7 @@
           {% if l.photo %}<img class="thumb" src="/photos/{{ l.photo }}?v={{ l.photo_v }}" alt="Photograph of {{ l.name.split('(')[0] }}">{% else %}<div class="nophoto">No photo</div>{% endif %}
           <div style="min-width:0"><div style="font-weight:600">{{ l.no }}. {{ l.name.split('(')[0] }}</div><div class="sub small">{{ l.size_text }}{% if l.read.area %} · {{ l.read.area }}{% endif %} · qty {{ '%g' % l.qty }}</div></div>
         </div>
-        <div>{% if l.drawing and l.drawing.status == 'failed' %}<span class="tag bad">Could not draw</span>
+        <div>{% if l.drawing and l.drawing.status == 'failed' %}<span class="tag bad">To check</span>
           {% elif l.issued_current %}<span class="tag ok">Issued Rev {{ l.last_rev.rev }}</span>
           {% elif l.drawing %}<span class="tag ask">Preview, not issued</span>{% if l.last_rev %} <span class="tag dim">last issued Rev {{ l.last_rev.rev }}</span>{% endif %}
           {% elif l.open_count %}<span class="tag ask">{{ l.open_count }} question{{ '' if l.open_count == 1 else 's' }}</span>

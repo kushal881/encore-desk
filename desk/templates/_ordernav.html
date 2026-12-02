@@ -7,7 +7,7 @@
   <a class="tab {{ 'on' if (tab or '')[:1] == 'p' }}" href="/orders/{{ o.source_ref }}/products" {% if (tab or '')[:1] == 'p' %}aria-current="page"{% endif %}>Products and drawings</a>
   <a class="tab {{ 'on' if tab == 'specify' }}" href="/orders/{{ o.source_ref }}/specify">Fill in product details</a>
   <a class="tab {{ 'on' if tab == 'work' }}" href="/orders/{{ o.source_ref }}/work">Client conversation{% if o.client_open %} <span class="count" title="The client asked for changes">{{ o.client_open }}</span>{% endif %}</a>
-  <a class="tab {{ 'on' if tab == 'issue' }}" href="/orders/{{ o.source_ref }}/issue">Issue drawings</a>
+  <a class="tab {{ 'on' if tab == 'issue' }}" href="/orders/{{ o.source_ref }}/issue">Send to client</a>
   <a class="tab {{ 'on' if tab == 'changes' }}" href="/orders/{{ o.source_ref }}/changes">Odoo quotation changes{% if o.quote_open %} <span class="count">{{ o.quote_open }}</span>{% endif %}</a>
 </nav>
 

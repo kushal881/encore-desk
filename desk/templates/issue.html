@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% set help_page = 'issue' %}
-{% block title %}Issue drawings · {{ o.source_ref }}{% endblock %}
+{% block title %}Send to client · {{ o.source_ref }}{% endblock %}
 {% from "_help.html" import help %}
 {% block crumb %}{% endblock %}
 {% block body %}
@@ -27,9 +27,9 @@
     {% if to_issue %}
     <form method="post" action="/orders/{{ o.source_ref }}/issue" class="f" data-confirm="Issue the drawings picked?\nAn issued drawing is never changed. A later change makes a new revision." data-yes="Yes, issue">
       <input type="hidden" name="back" value="issue">
-      <div class="label">Ready to issue ({{ to_issue|length }})</div>
+      <div class="label">Ready to send ({{ to_issue|length }})</div>
       {% for l in to_issue %}<label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked onchange="pick()" value="{{ l.no }}" class="pk" style="min-height:auto;width:20px;height:20px">
-        Product {{ l.no }} · {{ l.name.split('(')[0] }} · {% if l.last_rev %}new revision after Rev {{ l.last_rev.rev }}{% else %}Rev A{% endif %}{% if l.review %} <span class="tag ok">checked</span>{% else %} <span class="tag ask">Your review</span>{% endif %}</label>{% endfor %}
+        Product {{ l.no }} · {{ l.name.split('(')[0] }} · {% if l.last_rev %}new revision after Rev {{ l.last_rev.rev }}{% else %}Rev A{% endif %}{% if l.review %} <span class="tag ok">checked</span>{% else %} <span class="tag ask">To check</span>{% endif %}</label>{% endfor %}
       <input type="hidden" name="nos" id="nos" value="{{ to_issue|map(attribute='no')|join(',') }}">
       {% if not o.client.folder_no %}<label for="fno" class="small" style="font-weight:600">Folder number for {{ o.client.name }}</label>
       <input id="fno" name="folder_no" required inputmode="numeric" pattern="[0-9]+" placeholder="e.g. 06">{% endif %}

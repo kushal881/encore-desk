@@ -16,7 +16,7 @@ c = TestClient(app)
 c.post("/login/dev/1")
 
 NEW = [("", "Order summary"), ("/products", "Products and drawings"), ("/specify", "Fill in product details"),
-       ("/work", "Client conversation"), ("/issue", "Issue drawings"), ("/changes", "Odoo quotation changes")]
+       ("/work", "Client conversation"), ("/issue", "Send to client"), ("/changes", "Odoo quotation changes")]
 OLD = [">Overview<", "Products · ", ">Specify<", "Questions and changes", "Issue and approval", ">Quotation changes"]
 
 

@@ -43,7 +43,7 @@ def test_drawings_menu_twelve_products():
     n = nav(c.get(A).text)
     assert ">Products and drawings</a>" in n and not re.search(r">Drawing \d+<", n) and "Product 12" not in n
     p = c.get(A + "/products").text
-    assert "Product 1 · " in p and "Product 12 · Pedestal 12" in p and "Could not draw" in p
+    assert "Product 1 · " in p and "Product 12 · Pedestal 12" in p and "To check" in p
     v = c.get(A + "/view/2").text
     assert "Product 2 · 2 of 12 drawn" in v and "Drawing 2 of" not in v                 # the viewer: which product is open
 
@@ -119,7 +119,7 @@ def test_old_order_unchanged():
                 s.delete(l.drawing)
         s.commit()
     n = nav(c.get("/orders/SAMPLE-REPEAT-1").text)
-    assert "drawmenu" not in n and "Order summary" in n and "Issue drawings" in n and "Products and drawings" in n
+    assert "drawmenu" not in n and "Order summary" in n and "Send to client" in n and "Products and drawings" in n
 
 
 if __name__ == "__main__":

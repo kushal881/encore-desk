@@ -68,14 +68,14 @@ def test_issue_screen(monkeypatch):
         c.post("%s/answer/%d" % (A, qs[key]), data={"value": val})
     c.post(A + "/draw")
     v = c.get(A + "/issue").text
-    assert "Ready to issue (3)" in v and "Folder number for" in v and "Issue drawings</a>" in v
+    assert "Ready to send (3)" in v and "Folder number for" in v and "Send to client</a>" in v
 
     # only the drawings picked; none picked issues nothing
     assert c.post(A + "/issue", data={"folder_no": "6", "nos": "none", "back": "issue"}).status_code == 400
     r = c.post(A + "/issue", data={"folder_no": "6", "nos": "1,3", "back": "issue"}, follow_redirects=False)
     assert r.headers["location"] == A + "/issue" and _issued() == [(f"Encore-{MON}-06-01", "A"), (f"Encore-{MON}-06-02", "A")]
     v = c.get(A + "/issue").text
-    assert "Ready to issue (1)" in v and "Issued drawings (2)" in v
+    assert "Ready to send (1)" in v and "Issued drawings (2)" in v
     r = c.get(A + "/combined.pdf")
     import pymupdf
     assert r.status_code == 200 and len(pymupdf.open(stream=r.content, filetype="pdf")) == 2      # both issued drawings, in order
