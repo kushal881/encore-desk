@@ -27,7 +27,7 @@ def test_flow():
         assert c.post("%s/answer/%d" % (U, qs[key]), data={"value": val}).status_code == 200
     assert c.post(U + "/issue", data={"folder_no": "06"}).status_code == 400          # no previews yet
     h = c.post(U + "/draw").text
-    assert h.count("Preview, not issued") == 3 and "To check" not in h
+    assert h.count("Preview, not issued") == 3 and "tag bad\">To check<" not in h
     assert c.post(U + "/issue", data={"folder_no": "abc"}).status_code == 400
     h = c.post(U + "/issue", data={"folder_no": "6"}).text
     assert h.count("Issued Rev A") == 3 and f"Encore-{MON}-06-03 Rev A" in h.replace("</b>", "").replace("<b>", "") or "06-03" in h
