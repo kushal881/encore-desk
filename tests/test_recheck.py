@@ -64,7 +64,7 @@ def test_old_order_gets_the_rule(monkeypatch):
     assert aside == {4: ("Evolve Chair (Mesh, black)", "Bought-out item"), 5: ("Legacy", "Bought-out item"),
                      6: ("Flip Top Box", "Bought-out item"), 7: ("Installation and Delivery", "Installation, delivery or transport")}
     assert "No drawing needed (4)" in h and "was Product 4" in h
-    assert "Product 8 (Installation charges) needs no drawing" in h and "quotation change" in h
+    assert "Product 8: needs no drawing, but is issued" in h and "Installation charges needs no drawing" in h and "quotation change" in h
     with db.Session() as s:
         alive = {l.id for l in s.query(db.OrderLine)}                         # questions went with the products moved
         assert all(q.line_id in alive for q in s.query(db.Question))
