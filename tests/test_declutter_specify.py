@@ -44,7 +44,7 @@ def test_specify_words_and_cases():
         ls = {l.no: l for l in s.query(db.OrderLine).filter_by(order_id=o.id)}
         for l in ls.values():
             for q in l.questions:
-                q.answer = q.answer or "x"
+                q.answer = q.answer or ("L1200 D450 H750" if q.key in ("size", "unit") else "x")   # a size answer must be a size
             if l.drawing is None:
                 l.drawing = db.Drawing(status="preview", engine_version="v11", spec={}, files={})
         r = db.Revision(line_id=ls[1].id, number="Encore-Nov-2026-09-01", rev="A", engine_version="v11", spec={"model": None}, files={})
