@@ -65,13 +65,13 @@ def test_issue_blocked_until_finishes_set():
 
     # the missing finishes are now questions on Specify, and Issue names the product and what is missing
     v = c.get(A + "/issue").text
-    assert "Product 1" in v and "finishes not set (laminate, fabric). Answer them on Specify before issuing" in v
+    assert "Product 1" in v and "finishes not set (laminate, fabric). Answer them in Fill in product details before issuing" in v
     with db.Session() as s:
         keys = [q.key for q in s.query(db.Question).filter_by(line_id=_line(1).id)]
     assert "laminate" in keys and "fabric" in keys
     assert "The quotation line gives no laminate" in c.get(A + "/specify/1").text
     r = c.post(A + "/issue", data={"folder_no": "6", "nos": "1", "back": "issue"})
-    assert r.status_code == 400 and "Product 1: finishes not set (laminate, fabric). Answer them on Specify before issuing." in r.text
+    assert r.status_code == 400 and "Product 1: finishes not set (laminate, fabric). Answer them in Fill in product details before issuing." in r.text
     with db.Session() as s:
         assert s.query(db.Revision).count() == 0
 

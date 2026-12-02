@@ -551,11 +551,11 @@ def _why_not_ready(l):
         asked = [q for q in l.questions if q.key in keys]
         if asked and all(q.answer for q in asked):
             return gap + ". Draw the preview again to show the finishes you answered"
-        return gap + ". Answer them on Specify before issuing"
+        return gap + ". Answer them in Fill in product details before issuing"
     if l.open_count:
         return "questions to answer"
     if getattr(l, "hand_check", None):                                    # issue #129
-        return "a description line answered \"Something else\" needs the hand check on Specify"
+        return "a description line answered \"Something else\" needs the hand check in Fill in product details"
     if any(c.status == "asked" for c in l.changes):
         return "a change request is waiting for yes or no"
     if not l.drawing or l.drawing.status != "preview":
@@ -563,6 +563,24 @@ def _why_not_ready(l):
     return _old_engine(l)
 
 
+SHORT_WHY = (("approved by the client, locked", "locked"), ("Accept or Undo", "accept or undo"),
+             ("the AI bridge drawing failed", "bridge checks failed"), ("the bridge drawing needs the hand check", "hand check"),
+             ("finishes not set", "finishes"), ("questions to answer", "questions"), ("a description line answered", "hand check"),
+             ("a change request is waiting", "change to confirm"), ("it could not be drawn", "can't be drawn"),
+             ("no preview", "no preview"), ("it was drawn with engines", "draw again (new engines)"))
+
+
+def short_why(why):
+    """Issue #132: the Issue drawings tags say in one or two words why a product is not ready; the full reason is the tag's
+    tooltip. An unknown reason (a newer rule) is cut to its first words, never dropped."""
+    for start, short in SHORT_WHY:
+        if (why or "").startswith(start):
+            return short
+    w = (why or "").split(". ")[0]
+    return w if len(w) <= 30 else w[:28].rsplit(" ", 1)[0] + "…"
+
+
+T.env.globals["short_why"] = short_why
 GUIDE_STEPS = ["Client conversation", "Previews", "Issue", "Client approval", "Production", "Completed"]
 
 
