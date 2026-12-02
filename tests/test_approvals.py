@@ -73,7 +73,7 @@ def test_engine_requests():
     # the person who asked sees the task on the project and marks it done
     as_(ANCHAL)
     h = c.get(A).text
-    assert "Task for Anchal Dawar (Product 2): Approved, this client only" in h and 'action="/tasks/1/done"' in h
+    assert "Product 2: Task for Anchal" in h and "Approved, this client only" in h and 'action="/tasks/1/done"' in h   # #132: text behind ?
     c.post("/tasks/1/done", headers={"referer": "http://testserver" + A})
     assert _tasks("Anchal Dawar")[0][1] == "done" and c.post("/tasks/2/done").status_code in (200, 303)
 

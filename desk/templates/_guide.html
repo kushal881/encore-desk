@@ -10,5 +10,5 @@
     {% if g.post %}<form method="post" action="{{ g.post }}"><button class="primary big">{{ g.label }}</button></form>
     {% elif g.label %}<a class="btn primary big" href="{{ g.url }}">{{ g.label }}</a>{% endif %}
   </div>
-  {% if g.warn %}<div class="small" style="padding:8px 16px;background:#FDE8E8;color:#B91C1C;border-radius:0 0 8px 8px">{{ g.warn }}</div>{% endif %}
+  {% if g.warn %}<div class="small" style="padding:8px 16px;background:#FDE8E8;color:#B91C1C;border-radius:0 0 8px 8px;display:flex;gap:8px;align-items:center">{{ g.warn }}{% if g.warn_more %}{% from "_help.html" import help %}{{ help(g.warn_more, "Which products") }}{% endif %}{% if g.warn_url %} <a href="{{ g.warn_url }}">See</a>{% endif %}</div>{% endif %}
 </div>

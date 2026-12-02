@@ -575,7 +575,8 @@ def guide(o):
     unissued = [l.no for l in o.lines if _ready(l) and not l.issued_current]
     failed = [l.no for l in o.lines if l.drawing and l.drawing.status == "failed"]
     names = lambda nos: "product " + ", ".join(map(str, nos)) if len(nos) < len(o.lines) or len(nos) == 1 else "all %d products" % len(nos)
-    g = dict(warn="Product %s cannot be drawn yet. Ask for an engine addition in Client conversation; the other products can go ahead." % ", ".join(map(str, failed)) if failed else "")
+    g = dict(warn="%d can't be drawn yet" % len(failed) if failed else "", warn_url="/orders/%s/products" % ref,       # issue #132
+             warn_more="Product %s. The other products can go ahead." % ", ".join(map(str, failed)) if failed else "")
     if o.stage == "completed":
         return dict(g, step=5, title="This project is completed", text="Its drawings are kept. Reopen it only if work has to continue.", label="", url="")
     if q:
@@ -629,11 +630,13 @@ def project(request: Request, ref: str, user=User):
     todo = []
     with db.Session() as s:
         for tk in s.scalars(select(db.Task).where(db.Task.order_ref == ref, db.Task.status == "open")):
-            todo.append(("Task for %s%s: %s" % (tk.assignee, " (Product %d)" % tk.line_no if tk.line_no else "", tk.text), "Done", "/tasks/%d/done" % tk.id))
+            todo.append(("%sTask for %s" % ("Product %d: " % tk.line_no if tk.line_no else "", tk.assignee.split()[0] if tk.assignee else "you"),
+                         "Done", "/tasks/%d/done" % tk.id, tk.text))       # issue #132: short line, the task itself behind ?
     if o.client_open:                                                   # issue #34
         todo.append(("The client asked for changes on %d drawing%s" % (o.client_open, "" if o.client_open == 1 else "s"), "See the requests", "/orders/%s/work#client" % ref))
     for n, nm, why in issued_aside:
-        todo.append(("Product %d (%s) needs no drawing (%s) but its drawing is issued. Removing it is a quotation change: Cancelled stamp and reissue." % (n, nm.split("(")[0].strip(), why.lower()), "See", "/orders/%s/view/%d" % (ref, n)))
+        todo.append(("Product %d: needs no drawing, but is issued" % n, "See", "/orders/%s/view/%d" % (ref, n),
+                     "%s needs no drawing (%s) but its drawing is issued. Removing it is a quotation change: Cancelled stamp and reissue." % (nm.split("(")[0].strip(), why.lower())))
     q = sum(l.open_count for l in o.lines)
     if q:
         todo.append(("%d question%s to answer before drawing" % (q, "" if q == 1 else "s"), "Answer", "/orders/%s/work" % ref))
@@ -645,7 +648,8 @@ def project(request: Request, ref: str, user=User):
         todo.append(("Product %s ready to draw" % ", ".join(map(str, nodraw)), "Draw previews", "/orders/%s/work" % ref))
     failed = [l.no for l in o.lines if l.drawing and l.drawing.status == "failed"]
     if failed:
-        todo.append(("Product %s could not be drawn (needs an engine addition)" % ", ".join(map(str, failed)), "Open", "/orders/%s/work" % ref))
+        todo.append(("%d can't be drawn yet" % len(failed), "See", "/orders/%s/products" % ref,
+                     "Product %s. Each one says why on its drawing page." % ", ".join(map(str, failed))))
     unissued = [l.no for l in o.lines if _ready(l) and not l.issued_current]
     if unissued:
         todo.append(("Product %s has a preview that is not issued" % ", ".join(map(str, unissued)), "Issue", "/orders/%s/work" % ref))
