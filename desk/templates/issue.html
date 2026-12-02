@@ -34,10 +34,10 @@
       {% if not o.client.folder_no %}<label for="fno" class="small" style="font-weight:600">Folder number for {{ o.client.name }}</label>
       <input id="fno" name="folder_no" required inputmode="numeric" pattern="[0-9]+" placeholder="e.g. 06">{% endif %}
       <div style="display:flex;align-items:center;gap:6px"><button class="primary" aria-label="Issue the drawings picked">Issue</button>{{ help("An issued drawing is never changed. A later change makes a new revision.", "About issuing") }}</div>
-      {% if not_ready %}<div class="small">Not ready:{% for l, why in not_ready %} <span class="tag ask">Product {{ l.no }}: {{ why }}</span>{% endfor %}</div>{% endif %}
+      {% if not_ready %}<div class="small" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center">Not ready:{% for l, why in not_ready %} <span class="tag ask" title="{{ why }}">Product {{ l.no }}: {{ short_why(why) }}</span>{% endfor %}</div>{% endif %}
     </form>
     {% elif not cur %}<div class="sub">Nothing ready yet</div>{% endif %}
-    {% if not to_issue and not_ready %}<div class="small">Not ready:{% for l, why in not_ready %} <span class="tag ask">Product {{ l.no }}: {{ why }}</span>{% endfor %}</div>{% endif %}
+    {% if not to_issue and not_ready %}<div class="small" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center">Not ready:{% for l, why in not_ready %} <span class="tag ask" title="{{ why }}">Product {{ l.no }}: {{ short_why(why) }}</span>{% endfor %}</div>{% endif %}
 
     {% if cur %}
     <div class="label">Issued drawings ({{ cur|length }})</div>

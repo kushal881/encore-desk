@@ -47,7 +47,7 @@ def test_issue_rules(monkeypatch):
         tid = s.query(db.AiTurn).one().id
         assert s.query(db.AiTurn).one().status == "trial"
     v = c.get(A + "/issue").text
-    assert "Product 2: Accept or Undo the change first" in v and "Ready to issue (1)" in v       # product 1: older engine (#41)
+    assert "Product 2: accept or undo" in v and "Accept or Undo the change first" in v and "Ready to issue (1)" in v       # product 1: older engine (#41)
     assert "Accept or Undo the change first" in c.get(A + "/view/2").text and "mark ready to issue</button>" not in c.get(A + "/view/2").text
     assert c.post(A + "/view/2/ready", data={"shown": "d1"}).status_code == 400
     r = c.post(A + "/issue", data={"folder_no": "6", "nos": "2", "back": "issue"})
@@ -55,7 +55,8 @@ def test_issue_rules(monkeypatch):
     c.post(A + "/issue", data={"folder_no": "6", "back": "issue"})                   # the others go ahead
     assert rev(2) is None and rev(1) is None and rev(3) is not None
     # engines issue #41: product 1's preview was drawn on an older engine (v6): not issued until it is drawn again
-    assert "Product 1: it was drawn with engines v6; the approved engines are now" in c.get(A + "/issue").text
+    h_ = c.get(A + "/issue").text
+    assert "Product 1: draw again (new engines)" in h_ and "it was drawn with engines v6; the approved engines are now" in h_
     c.post(A + "/draw", data={"no": "1"})
     c.post(A + "/issue", data={"nos": "1", "back": "issue"})
     assert rev(1) is not None
@@ -95,7 +96,7 @@ def test_issue_rules(monkeypatch):
         d1 = s.query(db.OrderLine).filter_by(no=1).one().drawing
         d1.engine_version, d1.made_at = "v12", db.now(); s.commit()
     assert "mark ready to issue</button>" not in c.get(A + "/view/1").text
-    assert "Product 1: approved by the client, locked" in c.get(A + "/issue").text
+    assert "Product 1: locked" in c.get(A + "/issue").text
     # retest 28-Nov 09:35: an approved drawing shows Rev A, issued and approved, nothing else
     v = c.get(A + "/view/1").text
     assert "Rev A" in v and "Preview, not issued" not in v and "Current preview</a>" not in v
