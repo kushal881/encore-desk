@@ -9,12 +9,14 @@ TEMPLATES = {("workstation", "loop"): "item_workstation_loop_leg.json", ("workst
              ("desk", ""): "item_desk_panel_legs.json", ("desk", "c"): "item_workstation_c_leg.json",
              ("desk", "loop"): "item_workstation_loop_leg.json", ("desk", "tilted"): "item_workstation_tilted_leg.json", ("centre_table", ""): "item_centre_table_turned_legs.json",
              ("side_table", ""): "item_side_table_round_pedestal.json", ("kitchen", ""): "item_kitchen_straight.json",
-             ("storage", "drawers"): "item_pedestal_3drawer.json", ("storage", "mixed"): "item_pedestal_1drawer_1shutter.json"}
+             ("storage", "drawers"): "item_pedestal_3drawer.json", ("storage", "mixed"): "item_pedestal_1drawer_1shutter.json",
+             ("planter", ""): "item_cabinet_shutters_partition_shelves.json"}
 # issue #129: an all-drawer storage is the engine's drawer cabinet (builder storage_combo, one bay of drawers). There is no starter
 # file for it, so its sheet (finishes, hardware) starts from the 3-drawer pedestal's and its model is the drawer cabinet's.
 # issue #144: drawers and shutters side by side are the same engine builder with a drawer bay and a shutter bay; its sheet
 # (finishes, hardware: channel, hinges, drawer lock, handles) starts from the 1 drawer + 1 shutter pedestal's.
-TEMPLATE_LABELS = {("storage", "drawers"): "drawer cabinet (storage_combo, drawers)",
+TEMPLATE_LABELS = {("planter", ""): "planter storage (planter_storage)",
+                   ("storage", "drawers"): "drawer cabinet (storage_combo, drawers)",
                    ("storage", "mixed"): "drawers and shutters (storage_combo, a drawer bay and a shutter bay)"}
 # what the desk draws on the engine as a drawer cabinet; outside these it is an AI bridge drawing + an engine request (rule 2)
 DRAWER_CABINET = dict(drawers=(1, 6), L=(300, 1000), D=(350, 650), H=(400, 1200), front=(120, 450))
@@ -101,6 +103,27 @@ def variant(family, name, fields, description=""):
     return ""
 
 
+PLANTER_ANSWER = {"straight": "straight", "curved ends": "curved", "curved": "curved", "open shelf in the middle": "open_shelf",
+                  "open shelf": "open_shelf", "artificial": "artificial", "live": "live"}
+
+
+def _planter(spec, m, L, D, H, name, description, answers):
+    """The engine's planter storage (engines #46): its own model (type planter_storage) on the cabinet's sheet. Style and plants
+    come from the line or the answers; an MS frame only when the line asks for one. The engine lists the hardware itself."""
+    from .reading import planter_style, planter_plants
+    style = planter_style(name, description) or PLANTER_ANSWER.get(answers.get("style", "").strip().lower(), "")
+    plants = planter_plants(name, description) or PLANTER_ANSWER.get(answers.get("plants", "").strip().lower(), "")
+    if not style or not plants:
+        raise CannotDraw("Answer the planter questions first (%s)." % " and ".join(w for w, v in (("which planter storage", style), ("artificial or live plants", plants)) if not v))
+    keep = {k: m[k] for k in ("t", "back_t", "gap", "top_rgb", "edgeband", "edgeband_rgb") if k in m}
+    m.clear()
+    m.update(type="planter_storage", L=L, D=D, H=H, style=style, plants=plants, **keep)
+    if re.search(r"\bm\.?s\.?\s*frame|metal\s+frame", "%s %s" % (name, description), re.I):
+        m["base"] = "ms_frame"
+    spec["hardware"] = [dict(id="HW-01", desc="Soft-close hinge, 2 per shutter", image=None)]
+    spec["swatches"] = [sw for sw in spec.get("swatches", []) if not re.search(r"handle", sw.get("use", ""), re.I)]
+
+
 SCREEN_MAX = 1050                     # Kushal 2-Dec-2026: glass and magnetic fabric screens at most 1050 long
 
 
@@ -160,6 +183,10 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
         raise CannotDraw('The quotation asks for this frame: "%s". There is no approved template for a table with this frame '
                          "(the engines know C leg, loop leg and tilted leg). It is not drawn with panel legs or another leg. Ask for an "
                          "engine addition below, or use a bridge drawing." % read.get("frame", {}).get("text", ""))
+    if family == "storage" and re.search(r"\bopen\s+(storage|shel(f|ves)|unit)", name, re.I) and not re.search(r"shutter|door|drawer", name, re.I):
+        raise CannotDraw("No approved template for an open storage (shelves, no shutters) yet. It is not drawn as a shutter "
+                         "cabinet. This needs an engine addition; you can ask for one below, or use a bridge drawing.",
+                         request="Open storage (floor-standing, shelves, no shutters): %s" % name)
     if key == ("storage", "mixed"):                                    # issue #144: storage_combo, unless it can't say what is asked
         _combo_fits(name, getattr(line, "description", "") or "", fields)
     if key not in TEMPLATES:
@@ -200,6 +227,8 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
             m["screen"].update({k: changes[c] for c, k in (("screen_w", "w"), ("screen_h", "h")) if c in changes})
         if "raceway" in m and "raceway_L" in changes:
             m["raceway"]["L"] = changes["raceway_L"]
+    elif family == "planter":                                          # engines #46: planter storage ESP 02
+        _planter(spec, m, L, D, H, name, getattr(line, "description", "") or "", answers)
     elif family == "storage" and key[1] == "drawers":                 # issue #129: all drawers -> the drawer cabinet
         m = _drawer_cabinet(spec, m, L, D, H, fields, read, answers, name, getattr(line, "description", "") or "")
     elif family == "storage" and key[1] == "mixed":                   # issue #144: a drawer bay and a shutter bay
