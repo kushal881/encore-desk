@@ -37,8 +37,9 @@
     </div>
     {% if todo %}<div class="card">
       <div style="font-weight:600">Waiting</div>
-      {% for text, act, url in todo %}
-      <div style="display:flex;gap:10px;align-items:center;{% if not loop.first %}border-top:1px solid #F1EFE9;padding-top:8px{% endif %}"><div style="flex-grow:1">{{ text }}</div>{% if url.startswith('/tasks/') %}<form method="post" action="{{ url }}"><button class="sm">{{ act }}</button></form>{% else %}<a href="{{ url }}">{{ act }}</a>{% endif %}</div>
+      {% from "_help.html" import help %}
+      {% for item in todo %}{% set text, act, url = item[0], item[1], item[2] %}
+      <div style="display:flex;gap:10px;align-items:center;{% if not loop.first %}border-top:1px solid #F1EFE9;padding-top:8px{% endif %}"><div style="flex-grow:1">{{ text }}{% if item|length > 3 and item[3] %} {{ help(item[3], "More") }}{% endif %}</div>{% if url.startswith('/tasks/') %}<form method="post" action="{{ url }}"><button class="sm">{{ act }}</button></form>{% else %}<a href="{{ url }}">{{ act }}</a>{% endif %}</div>
       {% endfor %}
     </div>{% endif %}
     <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
