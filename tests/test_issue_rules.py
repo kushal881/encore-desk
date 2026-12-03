@@ -47,7 +47,7 @@ def test_issue_rules(monkeypatch):
         tid = s.query(db.AiTurn).one().id
         assert s.query(db.AiTurn).one().status == "trial"
     v = c.get(A + "/issue").text
-    assert "Product 2: accept or undo" in v and "Accept or Undo the change first" in v and "Ready to issue (1)" in v       # product 1: older engine (#41)
+    assert "Product 2: accept or undo" in v and "Accept or Undo the change first" in v and "Ready to send (1)" in v       # product 1: older engine (#41)
     assert "Accept or Undo the change first" in c.get(A + "/view/2").text and "mark ready to issue</button>" not in c.get(A + "/view/2").text
     assert c.post(A + "/view/2/ready", data={"shown": "d1"}).status_code == 400
     r = c.post(A + "/issue", data={"folder_no": "6", "nos": "2", "back": "issue"})

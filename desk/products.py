@@ -1,5 +1,5 @@
 """Products tab (issue #84): one tab for every product of an order instead of a tab per drawing, built for 100+ products.
-Search by name, number or area; filter chips with counts (Your review, AI waiting, Bridge, Ready to issue, No drawing);
+Search by name, number or area; filter chips with counts (To check, AI waiting, Bridge, Ready, No drawing);
 grouped by area in folding groups ("25 products · 9 ready"); columns #, product, area, qty, drawn by, status; tick boxes and
 a pinned bulk bar ("40 selected · Issue 40 to client", "Open first for review"). Approved or locked products are shown but
 cannot be ticked. Bought-in and set-aside lines show "No drawing". Wording: Product 1, 2 ... (hard rule 5).
@@ -26,14 +26,14 @@ def status_of(o, l):
     if l.issued_current:
         return "issued", "Issued Rev %s" % l.last_rev.rev, "info"
     if l.drawing is not None and l.drawing.status == "failed":
-        return "failed", "Could not draw", "bad"
+        return "failed", "To check", "bad"
     if l.open_count:
         return "questions", "%d question%s" % (l.open_count, "" if l.open_count == 1 else "s"), "ask"
     if l.drawing is None:
         return "notdrawn", "Not drawn yet", "dim"
     if _ready(l):
-        return ("ready", "Ready to issue", "ok") if (getattr(l, "review", None) or getattr(l, "bridge", False)) else ("review", "Your review", "ask")
-    return "review", "Your review", "ask"
+        return ("ready", "Ready", "ok") if (getattr(l, "review", None) or getattr(l, "bridge", False)) else ("review", "To check", "ask")
+    return "review", "To check", "ask"
 
 
 def rows_for(o):
@@ -62,7 +62,7 @@ def groups_of(rows):
     return [(a, seen[a], sum(1 for r in seen[a] if r["key"] == "ready")) for a in areas]
 
 
-CHIPS = (("all", "All"), ("review", "Your review"), ("ai", "AI waiting"), ("bridge", "Bridge"), ("ready", "Ready to issue"), ("nodrawing", "No drawing"))
+CHIPS = (("all", "All"), ("review", "To check"), ("ai", "AI waiting"), ("bridge", "Bridge"), ("ready", "Ready"), ("nodrawing", "No drawing"))
 
 
 def counts(rows):

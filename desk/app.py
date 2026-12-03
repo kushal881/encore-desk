@@ -359,7 +359,7 @@ def load(ref):
             ap = s.scalars(select(db.Approval).where(db.Approval.revision_id == l.last_rev.id).order_by(db.Approval.id.desc())).first() if l.last_rev else None
             l.nav_status = ("Cancelled" if l.cancelled_at else "Changes asked" if l.last_rev and _client_changes(s, l.last_rev.id)
                             else "Approved" if ap is not None and ap.outcome == "approved" and l.issued_current
-                            else "Issued" if l.issued_current else "Could not draw" if l.drawing and l.drawing.status == "failed" and not l.revisions
+                            else "Issued" if l.issued_current else "To check" if l.drawing and l.drawing.status == "failed" and not l.revisions
                             else "Draft" if l.drawing or l.revisions else "Not drawn")
         o.quote_open = len(s.scalars(select(db.QuoteChange.id).where(db.QuoteChange.order_id == o.id, db.QuoteChange.status == "open")).all())
         past = s.scalars(select(db.Revision).join(db.OrderLine).join(db.Order).where(db.Order.client_id == o.client_id).order_by(db.Revision.id)).all()

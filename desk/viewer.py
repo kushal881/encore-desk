@@ -62,13 +62,13 @@ def next_step(l, shown_is_preview, checks, review, asked, mode, approved=None, a
         if not getattr(l, "bridge_checked", False):
             return dict(kind="bridge", title="Hand check needed", text="The engine checks cannot run on a bridge drawing. An administrator ticks "
                         "'Checked by hand (clash, sizes, true view)' on the product card before it can be issued.")
-        return dict(kind="done", title="Ready to issue", text="Checked by hand by %s." % ((l.drawing.spec.get("bridge") or {}).get("checked_by") or ""))
+        return dict(kind="done", title="Ready to send", text="Checked by hand by %s." % ((l.drawing.spec.get("bridge") or {}).get("checked_by") or ""))
     if not checks:
         return dict(kind="redraw", title="Run the automatic checks", text="This preview was made before the desk showed its checks. Draw it again to run them; nothing is sent to the client.")
     if not all_pass(checks):
         return dict(kind="blocked", title="This drawing cannot be issued", text="An automatic check failed. Change the product so that it passes, or ask for an engine addition.")
     if review:
-        return dict(kind="done", title="Ready to issue", text="Marked by %s." % review.by)
+        return dict(kind="done", title="Ready to send", text="Marked by %s." % review.by)
     return dict(kind="ready", title="Looks right?", text="Check every sheet, then mark it ready to issue.")
 
 

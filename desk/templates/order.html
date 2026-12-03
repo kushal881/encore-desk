@@ -38,7 +38,7 @@
           <div class="sub">{{ l.size_text }}{% if l.read.area %} · {{ l.read.area }}{% endif %} · qty {{ '%g' % l.qty }}</div>
         </div>
       </div>
-      {% if l.drawing and l.drawing.status == 'failed' %}<div class="tag bad">Could not draw</div>
+      {% if l.drawing and l.drawing.status == 'failed' %}<div class="tag bad">To check</div>
       {% elif l.remake %}<div class="tag info">Remake of a past drawing</div>
       {% elif l.open_count %}<div class="tag ask">{{ l.open_count }} question{{ '' if l.open_count == 1 else 's' }}</div>
       {% else %}<div class="tag ok">Ready to draw</div>{% endif %}
@@ -143,7 +143,7 @@
     <div class="card">
       <div style="display:flex;gap:8px;align-items:baseline"><div style="font-weight:600;flex-grow:1">Product {{ l.no }} · {{ l.name.split('(')[0] }}</div>
         {% if l.bridge %}<div class="tag bad" title="Made outside the engine">BRIDGE</div>{% endif %}
-        {% if l.drawing.status == 'failed' %}<div class="tag bad">Could not draw</div>
+        {% if l.drawing.status == 'failed' %}<div class="tag bad">To check</div>
         {% elif l.issued_current %}<div class="tag ok">Issued Rev {{ l.last_rev.rev }}</div>
         {% else %}<div class="tag ask">Preview, not issued</div>{% endif %}</div>
       {% if l.drawing.status == 'failed' %}<div class="sub">{{ l.drawing.error }}</div>
@@ -156,7 +156,7 @@
       {{ bridge_form(l) }}
       {% else %}
       <a href="/orders/{{ o.source_ref }}/view/{{ l.no }}"><img src="{% if l.issued_current %}/revisions/{{ l.last_rev.id }}/png{% else %}/drawings/{{ l.drawing.id }}/png?v={{ l.drawing.made_at.timestamp()|int }}{% endif %}" alt="Drawing for product {{ l.no }}. Opens full size." style="width:100%;display:block;border:1px solid #D6D3CA;border-radius:4px"></a>
-      {% if not l.issued_current %}<div class="small">{% if l.review %}<span class="tag ok">Ready to issue</span> <span class="sub">by {{ l.review.by }}</span>{% else %}<span class="tag ask">Your review</span>{% endif %}</div>{% endif %}
+      {% if not l.issued_current %}<div class="small">{% if l.review %}<span class="tag ok">Ready</span> <span class="sub">by {{ l.review.by }}</span>{% else %}<span class="tag ask">To check</span>{% endif %}</div>{% endif %}
       <div class="sub small"><a href="/orders/{{ o.source_ref }}/view/{{ l.no }}" aria-label="Open Product {{ l.no }} full size"><b>Open</b></a> · <a href="/drawings/{{ l.drawing.id }}/pdf?download=1">PDF</a>{% if l.drawing.files.dxf %} · <a href="/drawings/{{ l.drawing.id }}/dxf">DXF</a>{% endif %} · {{ l.drawing.made_by }}</div>
       {% if l.bridge %}
       <div class="small" style="background:#FDE8E8;padding:8px 10px;border-radius:8px">
