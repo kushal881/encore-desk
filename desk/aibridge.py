@@ -758,7 +758,7 @@ def add_hinges(ref: str, no: int, name: str = Form(""), crank: str = Form(""), u
     if d is None or d.status != "preview" or not is_ai(d):
         raise HTTPException(400, "Product %d has no AI drawing to add hinges to" % no)
     if getattr(l, "issued_current", False):
-        raise HTTPException(400, "This drawing is sent, so it never changes. Raise a new revision first.")
+        raise HTTPException(400, "This drawing is issued, so it never changes. Raise a new revision first.")
     if getattr(l, "ai_waiting", False):
         raise HTTPException(400, "Accept or Undo the change first")
     crank, name = (crank or "").strip(), (name or "").strip()
