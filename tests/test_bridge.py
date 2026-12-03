@@ -73,7 +73,7 @@ def test_bridge_flow():
     l = line(2)
     assert l.bridge and not l.bridge_checked and l.open_count == 0 and l.drawing.engine_version == "BRIDGE"
     page = c.get(A + "/work").text
-    assert "BRIDGE drawing v1" in page and "Waiting for an administrator" in page and "/bridge/drawings/%d/bom" % l.drawing.id in page
+    assert "Own drawing v1" in page and "Waiting for an administrator" in page and "/bridge/drawings/%d/bom" % l.drawing.id in page
     assert c.get("/bridge/drawings/%d/bom" % l.drawing.id).content == b"PK fake workbook"
     v = c.get(A + "/view/2").text
     assert "Hand check needed" in v and "engine checks cannot run" in v and "Draw again and check" not in v
@@ -138,7 +138,7 @@ def test_bridge_flow():
     with db.Session() as s:
         ps = s.query(db.ProductionSet).filter_by(kind="PRODUCTION").order_by(db.ProductionSet.id.desc()).first()
         assert ps.engine_version == "BRIDGE" and "BRIDGE - made outside the engine, check manually" in text_of(ps.files[0]["pdf"])
-    assert "BRIDGE — made outside the engine" in c.get(A + "/production/2").text
+    assert "Parts of this drawing were drawn by the AI" in c.get(A + "/production/2").text
     r = c.post(A + "/production/2/ai", data={"text": "add a shelf"}, follow_redirects=False)
     assert "bridge" in r.headers["location"].lower()
     c.post(A + "/bom")
@@ -147,8 +147,8 @@ def test_bridge_flow():
         assert "every issued product is a bridge drawing" in msg and "Product 2" in msg
 
     # BRIDGE marked on Projects and on the engine requests page / dashboard for directors
-    assert "BRIDGE" in c.get("/projects").text
-    assert "<div class=\"sub\">Bridge drawings</div>" in c.get("/").text and "Q-2026-10-444" in c.get("/engine-requests").text
+    assert "AI drew parts" in c.get("/projects").text and ">BRIDGE<" not in c.get("/projects").text
+    assert "<div class=\"sub\">AI drawings to check</div>" in c.get("/").text and "Q-2026-10-444" in c.get("/engine-requests").text
 
     # approved by the client: locked, a new upload is refused
     with db.Session() as s:
@@ -174,7 +174,7 @@ def test_redraw_on_engine():
             q = next(x for x in l.questions if x.id == qid)
             c.post("%s/answer/%d" % (A, qid), data={"value": (q.options or ["1"])[0]})
     r = c.post(A + "/bridge/2/redraw", follow_redirects=False)      # issue #95: the engine drawing is shown beside the bridge first
-    assert r.status_code == 200 and "Replace with the engine drawing" in r.text and line(2).bridge
+    assert r.status_code == 200 and "Replace with the desk drawing" in r.text and line(2).bridge
     r = c.post(A + "/bridge/2/redraw", data={"confirm": "1"}, follow_redirects=False)
     assert r.status_code == 303
     l = line(2)

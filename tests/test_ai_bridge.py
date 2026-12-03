@@ -84,7 +84,7 @@ def test_engine_can_do_it_no_bridge():
     as_(ANCHAL)
     c.post(A + "/view/2/ai", data={"text": "make it 1300 long"})
     v = c.get(A + "/view/2").text
-    assert "Bridge: ask AI to draw it" not in v and 'id="bridgebox"' not in v
+    assert "&rarr; Ask the AI to draw it" not in v and 'id="bridgebox"' not in v
     # an AI change still waiting: issue stays blocked
     assert not _ready(line(2)) and _why_not_ready(line(2)) == "Accept or Undo the change first"
     with db.Session() as s:
@@ -99,7 +99,7 @@ def test_mismatch_reported_and_sent_to_bridge():
     c.post(A + "/view/2/ai", data={"text": "an open niche 450 wide on the left"})
     v = c.get(A + "/view/2").text
     assert "You asked an open niche 450 wide; the engine drew no niche, the shutters cover the whole front." in v
-    assert "Bridge: ask AI to draw it" in v and 'id="bridgebox"' in v
+    assert "&rarr; Ask the AI to draw it" in v and 'id="bridgebox"' in v
     with db.Session() as s:
         tid = s.query(db.AiTurn).order_by(db.AiTurn.id.desc()).first().id
     c.post("%s/view/2/ai/%d/undo" % (A, tid))
@@ -148,7 +148,7 @@ def test_asks_first_then_draws_the_bridge():
     # not issued before the hand check; a coordinator may tick a change on an engine product
     assert not _ready(l) and "hand check" in _why_not_ready(l)
     v = c.get(A + "/view/2").text
-    assert "AI bridge drawing" in v and "Automatic checks" in v and bridge.CHECK in v
+    assert ("AI drew the whole product" in v or "AI change on the drawing" in v) and "Automatic checks" in v and bridge.CHECK in v
     assert c.post(A + "/bridge/2/check", follow_redirects=False).status_code == 303
     assert _ready(line(2))
     # the chat panel says how to change it; the AI bridge revision is issued with the engine's sheet and number
@@ -237,7 +237,7 @@ def test_redraw_on_engine_shows_a_compare_first():
     skip()
     as_(KUSHAL)
     r = c.post(A + "/bridge/3/redraw")
-    assert r.status_code == 200 and "Replace with the engine drawing" in r.text and "Keep the bridge drawing" in r.text
+    assert r.status_code == 200 and "Replace with the desk drawing" in r.text and "Keep the AI drawing" in r.text
     assert bridge.is_bridge(line(3))                                          # nothing replaced yet
     c.post(A + "/bridge/3/redraw", data={"confirm": "1"})
     assert not bridge.is_bridge(line(3))

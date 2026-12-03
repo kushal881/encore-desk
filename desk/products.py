@@ -1,5 +1,6 @@
 """Products tab (issue #84): one tab for every product of an order instead of a tab per drawing, built for 100+ products.
-Search by name, number or area; filter chips with counts (To check, AI waiting, Bridge, Ready, No drawing);
+Search by name, number or area; filter chips with counts (To check, Ready, No drawing; v5 N01: AI changes waiting,
+drawings that failed and AI-drawn products count under To check);
 grouped by area in folding groups ("25 products · 9 ready"); columns #, product, area, qty, drawn by, status; tick boxes and
 a pinned bulk bar ("40 selected · Issue 40 to client", "Open first for review"). Approved or locked products are shown but
 cannot be ticked. Bought-in and set-aside lines show "No drawing". Wording: Product 1, 2 ... (hard rule 5).
@@ -43,7 +44,7 @@ def rows_for(o):
         key, text, cls = status_of(o, l)
         areas = [a.area for a in getattr(l, "areas", [])] or [NO_AREA]
         out.append(dict(no=l.no, name=l.name.split("(")[0].strip(), area=areas[0], areas=", ".join(areas), qty=l.qty,
-                        by="Bridge" if getattr(l, "bridge", False) else ("Engine" if l.drawing is not None or l.revisions else "—"),
+                        by="AI" if getattr(l, "bridge", False) else ("Desk" if l.drawing is not None or l.revisions else "—"),
                         key=key, text=text, cls=cls, bridge=bool(getattr(l, "bridge", False)), url="/orders/%s/view/%d" % (o.source_ref, l.no) if (l.drawing or l.revisions) else "/orders/%s/specify/%d" % (o.source_ref, l.no),
                         pick=key not in ("approved", "cancelled"),                  # approved / locked: shown, never ticked
                         issuable=key == "ready"))
@@ -62,17 +63,17 @@ def groups_of(rows):
     return [(a, seen[a], sum(1 for r in seen[a] if r["key"] == "ready")) for a in areas]
 
 
-CHIPS = (("all", "All"), ("review", "To check"), ("ai", "AI waiting"), ("bridge", "Bridge"), ("ready", "Ready"), ("nodrawing", "No drawing"))
+CHIPS = (("all", "All"), ("review", "To check"), ("ready", "Ready"), ("nodrawing", "No drawing"))
+TO_CHECK = ("review", "ai", "failed")                  # v5 N01: one "To check" chip, no AI / bridge words
 
 
 def counts(rows):
     c = {k: 0 for k, _ in CHIPS}
     c["all"] = len(rows)
     for r in rows:
-        if r["key"] in c:
-            c[r["key"]] += 1
-        if r["bridge"] and r["key"] != "bridge":
-            c["bridge"] += 1
+        k = "review" if r["key"] in TO_CHECK else r["key"]
+        if k in c:
+            c[k] += 1
     return c
 
 

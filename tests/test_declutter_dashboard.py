@@ -41,7 +41,7 @@ def test_dashboard_cases():
     c.post("/login/dev/1")                                                        # the administrator
     h = c.get("/").text
     assert 'aria-label="About engines"' in h and "checks for a newer approved version every hour" in h and "Engine proposals" in h
-    assert '<div class="sub">Engine requests</div>' in h
+    assert '<div class="sub">Drawing improvements</div>' in h
     c.get(A)
     with db.Session() as d:
         qs = {q.key: q.id for q in d.query(db.Question)}

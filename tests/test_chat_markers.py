@@ -96,7 +96,7 @@ def test_markers_send_one_message():
     with db.Session() as s:
         assert {m.no: m.turn_id for m in s.query(db.Mark)} == {2: t.id, 3: t.id}                # chips sent with this message
     v = r.text
-    assert "2 changes waiting" in v and "Accept all" in v and "&rarr; Bridge" in v and "/work#bridge2" in v
+    assert "2 changes waiting" in v and "Accept all" in v and "&rarr; Ask the AI to draw it" in v and "/work#bridge2" in v
     assert 'id="chips"' in v and "two shelves here</span><button" not in v                     # message box empty again
     # Undo one line: the trial is drawn again without it
     c.post(A + "/view/2/ai/%d/drop/2" % t.id)

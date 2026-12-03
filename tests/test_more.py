@@ -66,7 +66,7 @@ def test_more():
         assert s.query(db.Question).filter_by(key="family").count() == 0
     h = c.post(B + "/draw").text
     assert "Conference tables are not ready to draw yet" in h
-    assert "To check" in h and "Ask for an engine addition" in h and "Issue the ready drawings" in h
+    assert "To check" in h and "Ask for a drawing improvement" in h and "Issue the ready drawings" in h
     h = c.post("/engine-requests", data={"text": "Add Conference Table CT 01 to the engine", "order_ref": "SAMPLE-REPEAT-1", "product": "Conference Table CT 01"}).text
     assert "Engine addition requested by Anchal Dawar" in h
     assert c.post("/engine-requests/1/approve").status_code == 403                          # only the administrator decides

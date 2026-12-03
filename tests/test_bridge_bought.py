@@ -200,7 +200,7 @@ def test_bridge_does_not_ask_an_answered_question():
     assert j.status == "ready" and aibridge.open_questions(j) == []
     assert j.questions[0]["answer"] == "Left" and j.questions[0]["known"] == "answered on Specify"
     v = c.get(A + "/view/3").text
-    assert "Draw the bridge drawing" in v and "(answered on Specify)" in v and "/ai/%d/answer" % j.id not in v
+    assert ">Draw it</button>" in v and "(answered on Specify)" in v and "/ai/%d/answer" % j.id not in v
     # the answer goes to the AI with the drawing request
     STATE["draw"], STATE["prompts"] = dict(said="Glass", remove=[], set=[], add=[GLASS], hardware=[], sizes=[]), []
     c.post("%s/bridge/3/ai/%d/draw" % (A, j.id))
@@ -218,7 +218,7 @@ def test_old_open_request_gets_the_known_answer():
         jj.status = "asking"; s.commit()
     v = c.get(A + "/view/3").text
     assert job().status == "ready" and job().questions[0]["answer"] == "Left"
-    assert "Draw the bridge drawing" in v and "/ai/%d/answer" % j.id not in v
+    assert ">Draw it</button>" in v and "/ai/%d/answer" % j.id not in v
     c.post("%s/bridge/3/ai/%d/cancel" % (A, j.id))
 
 

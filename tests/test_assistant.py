@@ -160,7 +160,7 @@ def test_panel(monkeypatch):
     v = c.post(A + "/view/2/ai", data={"text": "two shelves please", "marker": "0"}).text
     monkeypatch.setattr(engines, "draw", real)
     t4 = _turns()[-1]
-    assert t4.status == "failed" and "The engine refused it" in v and "/ai/%d/accept" % t4.id not in v
+    assert t4.status == "failed" and "This change could not be drawn" in v and "/ai/%d/accept" % t4.id not in v
     assert c.post(A + "/view/2/ai/%d/accept" % t4.id).status_code == 400
 
     # a value the product does not have is refused before anything is drawn

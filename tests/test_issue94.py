@@ -136,7 +136,7 @@ def test_desk_and_portal():
                                dict(marker=0, typed="add a mirror", kind="cannot", answer=why, said="", values={})]))
         s.commit()
     h = staff.get(A + "/view/3").text
-    assert h.count(why) == 1 and h.count("Engine can&#39;t draw this yet") == 2                # the reason once, a short line each
+    assert h.count(why) == 1 and h.count("Can&#39;t be drawn yet") == 2                # the reason once, a short line each
     assert "set(100);" in h and "fitPage()" in h
 
     # the part under the click is named; a blank area or an unknown product says nothing (never "Not Found")

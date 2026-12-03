@@ -98,7 +98,7 @@ def test_engine_cannot_build():
             q.answer = q.answer or (q.options[0] if q.options else "L2400 D1200 H750")
         s.commit()
     v = c.get("%s/specify/%d" % (B, no)).text
-    assert "The engine can't build this yet" in v and "Conference tables are not ready to draw yet" in v and 'aria-label="Request engine change">Request</button>' in v
+    assert "This can't be drawn yet" in v and "Conference tables are not ready to draw yet" in v and 'aria-label="Ask for a drawing improvement">Ask for it</button>' in v
     r = c.post("/engine-requests", data={"text": "Conference table template", "order_ref": "SAMPLE-REPEAT-1", "product": "Product %d" % no})
     with db.Session() as s:
         assert s.query(db.EngineRequest).one().product == "Product %d" % no
