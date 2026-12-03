@@ -44,7 +44,7 @@ def next_step(l, shown_is_preview, checks, review, asked, mode, approved=None, a
     if mode == "prod":
         return dict(kind="info", title="Production drawing", text="Changes to construction are made on the production screen. Switch back to the client drawing to review it.")
     if l.drawing is not None and l.drawing.status == "failed" and not shown_is_preview:
-        return dict(kind="failed", title="This drawing could not be made", text="The engine stopped. See the checks. If it needs something new, ask for an engine addition in Client conversation.")
+        return dict(kind="failed", title="This drawing could not be made", text="The drawing stopped. See the checks. If it needs something new, ask for a drawing improvement in Client conversation.")
     if not shown_is_preview:
         return dict(kind="info", title="This drawing is issued", text="An issued drawing is never changed. A change makes a new revision.")
     if ai:
@@ -54,19 +54,19 @@ def next_step(l, shown_is_preview, checks, review, asked, mode, approved=None, a
     if getattr(l, "bridge", False):                                         # issue #73: made outside the engine
         b_ = (l.drawing.spec.get("bridge") or {}) if l.drawing is not None else {}
         if b_.get("ai") and not b_.get("auto_ok", True):                     # issue #95: an AI bridge drawing's automatic checks
-            return dict(kind="blocked", title="This bridge drawing cannot be issued", text="An automatic check of the AI bridge drawing failed (see the Bridge box). "
+            return dict(kind="blocked", title="This drawing cannot be sent", text="An automatic check of the parts the AI drew failed (see the AI drawing box). "
                         "Ask the AI to draw it again, or upload your own drawing.")
         if b_.get("ai") and not getattr(l, "bridge_checked", False):
-            return dict(kind="bridge", title="Hand check needed", text="The AI bridge drawing passed its automatic checks. Check it by hand (clash, sizes, true view) "
-                        "and tick it in the Bridge box" + (": an administrator ticks a whole new product." if b_.get("kind") == "new" else "."))
+            return dict(kind="bridge", title="Hand check needed", text="The parts the AI drew passed the automatic checks. Check them by hand (clash, sizes, true view) "
+                        "and tick them in the AI drawing box" + (": an administrator ticks a whole new product." if b_.get("kind") == "new" else "."))
         if not getattr(l, "bridge_checked", False):
-            return dict(kind="bridge", title="Hand check needed", text="The engine checks cannot run on a bridge drawing. An administrator ticks "
+            return dict(kind="bridge", title="Hand check needed", text="The automatic checks cannot run on a drawing made outside the desk. An administrator ticks "
                         "'Checked by hand (clash, sizes, true view)' on the product card before it can be issued.")
         return dict(kind="done", title="Ready to send", text="Checked by hand by %s." % ((l.drawing.spec.get("bridge") or {}).get("checked_by") or ""))
     if not checks:
         return dict(kind="redraw", title="Run the automatic checks", text="This preview was made before the desk showed its checks. Draw it again to run them; nothing is sent to the client.")
     if not all_pass(checks):
-        return dict(kind="blocked", title="This drawing cannot be issued", text="An automatic check failed. Change the product so that it passes, or ask for an engine addition.")
+        return dict(kind="blocked", title="This drawing cannot be issued", text="An automatic check failed. Change the product so that it passes, or ask for a drawing improvement.")
     if review:
         return dict(kind="done", title="Ready to send", text="Marked by %s." % review.by)
     return dict(kind="ready", title="Looks right?", text="Check every sheet, then mark it ready to issue.")

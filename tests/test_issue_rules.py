@@ -56,7 +56,7 @@ def test_issue_rules(monkeypatch):
     assert rev(2) is None and rev(1) is None and rev(3) is not None
     # engines issue #41: product 1's preview was drawn on an older engine (v6): not issued until it is drawn again
     h_ = c.get(A + "/issue").text
-    assert "Product 1: draw again (new engines)" in h_ and "it was drawn with engines v6; the approved engines are now" in h_
+    assert "Product 1: draw again (new version)" in h_ and "it was drawn with drawing version v6; the desk now draws with" in h_
     c.post(A + "/draw", data={"no": "1"})
     c.post(A + "/issue", data={"nos": "1", "back": "issue"})
     assert rev(1) is not None

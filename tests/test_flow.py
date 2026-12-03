@@ -35,7 +35,7 @@ def test_flow():
     h = c.post(U + "/change", data={"text": "make it 900 high"}).text
     assert "Which product is this for" in h
     h = c.post(U + "/change", data={"text": "line 1 add a glass top"}).text
-    assert "needs an engine addition" in h
+    assert "needs a drawing improvement" in h
     h = c.post(U + "/change", data={"text": "Product 2: make it 1500 long with 2 shelves"}).text
     assert "length 1500 mm; 2 shelves in each compartment" in h and ">Issue drawings</button>" not in h
     with db.Session() as s:

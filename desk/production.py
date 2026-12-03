@@ -208,7 +208,7 @@ def production_ai(ref: str, no: int, text: str = Form(""), marker: int = Form(0)
     if ps is None:
         return _back(ref, no, error="Make the production drawings first")
     if r is not None and r.engine_version == "BRIDGE":                  # issue #73: made outside the engine
-        return _back(ref, no, error="This is a bridge drawing made outside the engine: construction changes are made outside and uploaded again")
+        return _back(ref, no, error="This drawing was made outside the desk: construction changes are made outside and uploaded again")
     with db.Session() as s:
         if s.scalar(select(db.ProdChange.id).where(db.ProdChange.line_id == l.id, db.ProdChange.status.in_(("trial", "asked"))).limit(1)):
             return _back(ref, no, error="A change is already waiting: accept or undo it first")
@@ -232,7 +232,7 @@ def production_ai(ref: str, no: int, text: str = Form(""), marker: int = Form(0)
         elif not same:
             pc.status, pc.reason = "refused", "That changes the approved design: the client drawing would not be the one the client approved. It can't be done on the production drawing."
         elif checks is not None and not viewer.all_pass(checks):
-            pc.status, pc.reason = "failed", "The engine's checks did not pass with this change (clash or isometric check). Keep the drawing as it is, or change it differently."
+            pc.status, pc.reason = "failed", "The automatic checks did not pass with this change (clash or isometric check). Keep the drawing as it is, or change it differently."
         else:
             try:
                 pc.files = engines.draw_set(new, key + "/set", edir)

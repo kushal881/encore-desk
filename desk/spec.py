@@ -42,8 +42,8 @@ def kitchen_modules(text, run):
             raise CannotDraw('The %s units "%s" could not be read at "%s". Write them left to right in mm, for example: 600 sink, 800, 800' % (run, text, tok))
         w = int(m.group(1))
         if w not in KITCHEN_WIDTHS:
-            raise CannotDraw("A %s unit of %d mm is not a kitchen standard width (%s). Drawer, tall and other units need the next engine version, "
-                             "or the AI bridge." % (run, w, " / ".join(map(str, KITCHEN_WIDTHS))))
+            raise CannotDraw("A %s unit of %d mm is not a kitchen standard width (%s). Drawer, tall and other units need the next drawing version, "
+                             "or the AI draws them." % (run, w, " / ".join(map(str, KITCHEN_WIDTHS))))
         out.append(dict(w=w, kind="sink") if m.group(3) else dict(w=w))
     return out
 
@@ -178,19 +178,19 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
     key = (family, variant(family, name, fields, getattr(line, "description", "") or ""))
     if family == "conference":
         raise CannotDraw("Conference tables are not ready to draw yet: the approved engines can build them (Vertex conference, Peak leg, stadium, "
-                         "round) but have no approved starter template for them. This needs an engine addition; you can ask for one below.")
+                         "round) but have no approved starter template for them. This needs a drawing improvement; you can ask for one below.")
     if family == "desk" and key[1] == "metal":
         raise CannotDraw('The quotation asks for this frame: "%s". There is no approved template for a table with this frame '
-                         "(the engines know C leg, loop leg and tilted leg). It is not drawn with panel legs or another leg. Ask for an "
-                         "engine addition below, or use a bridge drawing." % read.get("frame", {}).get("text", ""))
+                         "(the engines know C leg, loop leg and tilted leg). It is not drawn with panel legs or another leg. Ask for a "
+                         "drawing improvement below, or ask the AI to draw it." % read.get("frame", {}).get("text", ""))
     if family == "storage" and re.search(r"\bopen\s+(storage|shel(f|ves)|unit)", name, re.I) and not re.search(r"shutter|door|drawer", name, re.I):
         raise CannotDraw("No approved template for an open storage (shelves, no shutters) yet. It is not drawn as a shutter "
-                         "cabinet. This needs an engine addition; you can ask for one below, or use a bridge drawing.",
+                         "cabinet. This needs a drawing improvement; you can ask for one below, or ask the AI to draw it.",
                          request="Open storage (floor-standing, shelves, no shutters): %s" % name)
     if key == ("storage", "mixed"):                                    # issue #144: storage_combo, unless it can't say what is asked
         _combo_fits(name, getattr(line, "description", "") or "", fields)
     if key not in TEMPLATES:
-        raise CannotDraw("No approved template for this product yet (%s). This needs an engine addition; you can ask for one below." % (name.split("(")[0].strip()))
+        raise CannotDraw("No approved template for this product yet (%s). This needs a drawing improvement; you can ask for one below." % (name.split("(")[0].strip()))
     if family == "kitchen":
         return _kitchen(engines_dir, order, line, read, answers, serial, finish, issue)
     size = read["size"]
@@ -339,12 +339,12 @@ def _large_frame(m, L, D, fr, engines_dir=None):
     x0, x1 = L / 2 - FL / 2, L / 2 + FL / 2
     if D > 1200:
         if D > 2400:
-            raise CannotDraw("A top deeper than 2400 needs two lengthwise joints; the approved engines place one only. This needs an "
-                             "engine addition; you can ask for one below, or use a bridge drawing.")
+            raise CannotDraw("A top deeper than 2400 needs two lengthwise joints; the approved engines place one only. This needs a "
+                             "drawing improvement; you can ask for one below, or ask the AI to draw it.")
         if not (knows(engines_dir, "joint_y") and knows(engines_dir, "cross_beams_split")):
             raise CannotDraw("A top deeper than 1200 is joined lengthwise, and the approved engines in use can't put that joint over a beam "
                              "yet (it comes with the engine update for 40 x 40 frames, encore-engines engine-beam-joint-any-size). "
-                             "Draw it again once that version is approved, or use a bridge drawing.")
+                             "Draw it again once that version is approved, or ask the AI to draw it.")
         m.update(beams=3, joint_y=[D / 2], cross_beams_split=True)     # the middle beam is centred: the joint sits on it; cross
                                                                        # beams are cut between the lengthwise beams
     jx = []
@@ -537,8 +537,8 @@ def _drawer_cabinet(spec, m0, L, D, H, fields, read, answers, name, description)
                 {"drawers": "drawers", "front": "drawer front height", "L": "length", "D": "depth", "H": "height"}[k],
                 int(v), lo, hi, "" if k == "drawers" else " mm"))
     if bad:
-        raise CannotDraw("This all-drawer storage is outside what the approved drawer cabinet draws: %s. Make it an AI bridge drawing "
-                         "(Bridge box on the drawing page); an engine request is filed." % "; ".join(bad),
+        raise CannotDraw("This all-drawer storage is outside what the approved drawer cabinet draws: %s. Ask the AI to draw it "
+                         "(AI drawing box on the drawing page); a drawing improvement is asked for." % "; ".join(bad),
                          request="Drawer cabinet: %s, %d drawers, L%d D%d H%d (%s)" % (name.split("(")[0].strip(), n, L, D, H, "; ".join(bad)))
     m = dict(type="storage_combo", L=L, D=D, H=H, t=t, back_t=18, foot_h=foot, skirting_h=skirt, gap=gap, drawer_board_t=12,
              slide_len=450, handle=m0.get("handle", [76, 34, 10]), lock_d=m0.get("lock_d", 19), top_rgb=m0.get("top_rgb", [120, 101, 79]),
@@ -560,7 +560,7 @@ def _combo_fits(name, description, fields):
         else "an open bay beside the drawers" if sp["open"] else "drawers with open bays" if not sp["shutters"] else ""
     if why:
         raise CannotDraw("This storage has %s. The approved engine can't draw that yet, so its drawing would differ from the quotation. "
-                         "Make it an AI bridge drawing (Bridge box on the drawing page); an engine request is filed with it." % why,
+                         "Ask the AI to draw it (AI drawing box on the drawing page); a drawing improvement is asked for with it." % why,
                          request="Storage with drawers and shutters: %s (%s)" % (name.split("(")[0].strip(), why))
 
 
@@ -592,8 +592,8 @@ def _combo(spec, m0, L, D, H, fields, read, answers, name, description):
         if not lo <= v <= hi:
             bad.append("%s %s (the engine's storage takes %s to %s%s)" % (names[k], int(v), lo, hi, "" if k == "drawers" else " mm"))
     if bad:
-        raise CannotDraw("This storage with drawers and shutters is outside what the approved engine draws: %s. Make it an AI bridge "
-                         "drawing (Bridge box on the drawing page); an engine request is filed." % "; ".join(bad),
+        raise CannotDraw("This storage with drawers and shutters is outside what the approved engine draws: %s. Ask the AI "
+                         "to draw it (AI drawing box on the drawing page); a drawing improvement is asked for." % "; ".join(bad),
                          request="Storage with drawers and shutters: %s, %d drawers, %d shutters, L%d D%d H%d (%s)" % (
                              name.split("(")[0].strip(), n, ns, L, D, H, "; ".join(bad)))
     shutters = dict(type="shutters", w=ws, n=ns)

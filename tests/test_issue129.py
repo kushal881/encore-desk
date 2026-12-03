@@ -158,7 +158,7 @@ def test_out_of_range_goes_to_bridge_with_engine_request():
     c.post(A + "/draw", data={"no": 6})                         # drawers and shutters: the cabinet template draws shutters only
     for no in (5, 6):
         l = _line(no)
-        assert l.drawing.status == "failed" and "AI bridge drawing" in l.drawing.error
+        assert l.drawing.status == "failed" and "Ask the AI to draw it" in l.drawing.error
     c.post(A + "/draw", data={"no": 5})                         # drawn again: no second request
     with db.Session() as s:
         rq = s.query(db.EngineRequest).filter_by(order_ref=REF).all()

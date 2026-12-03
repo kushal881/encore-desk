@@ -98,7 +98,7 @@ def test_mismatch_reported_and_sent_to_bridge():
     STATE["compare"] = dict(lines=[dict(marker=0, matches=False, asked="an open niche 450 wide", drew="no niche, the shutters cover the whole front")])
     c.post(A + "/view/2/ai", data={"text": "an open niche 450 wide on the left"})
     v = c.get(A + "/view/2").text
-    assert "You asked an open niche 450 wide; the engine drew no niche, the shutters cover the whole front." in v
+    assert "You asked an open niche 450 wide; the desk drew no niche, the shutters cover the whole front." in v
     assert "&rarr; Ask the AI to draw it" in v and 'id="bridgebox"' in v
     with db.Session() as s:
         tid = s.query(db.AiTurn).order_by(db.AiTurn.id.desc()).first().id
@@ -152,7 +152,7 @@ def test_asks_first_then_draws_the_bridge():
     assert c.post(A + "/bridge/2/check", follow_redirects=False).status_code == 303
     assert _ready(line(2))
     # the chat panel says how to change it; the AI bridge revision is issued with the engine's sheet and number
-    assert "Ask the AI to change it in the Bridge box" in c.get(A + "/view/2").text
+    assert "Ask the AI to change it in the AI drawing box" in c.get(A + "/view/2").text
     as_(KUSHAL)
     c.post(A + "/issue", data={"folder_no": "6", "nos": "2", "back": "issue"})
     with db.Session() as s:
@@ -289,7 +289,7 @@ def test_hardware_follows_the_drawing_and_sizes_need_dimension_lines(monkeypatch
                                    dict(hardware=[dict(item="Soft-close hinge, crank 8", qty=6)], add=[]))
     d = [h["desc"] for h in out]
     # 700 high: 2, 1400 high: 3 (issue #135: 3 up to 1600); no sides drawn, so the crank can't be told: asked, never guessed
-    assert d[0] == "Shelf pins 4 nos" and d[1].startswith("Soft-close hinge x5, crank TO BE CONFIRMED (pick it in the Bridge box) (2 shutters"), d
+    assert d[0] == "Shelf pins 4 nos" and d[1].startswith("Soft-close hinge x5, crank TO BE CONFIRMED (pick it in the AI drawing box) (2 shutters"), d
     plan = aibridge.hinge_plan(one, aibridge.crank_hint(dict(hardware=[dict(item="Soft-close hinge, crank 8", qty=6)]), []))
     assert [(p["crank"], p["recommend"]) for p in plan] == [("", "8"), ("", "8")]                    # the AI's crank only as the recommendation
     # the check catches a list that doesn't follow the drawing
@@ -477,7 +477,7 @@ def test_bom_failure_reason_logged_and_shown(caplog):
     assert sh["hardware"] == [dict(item="Soft-close hinge, crank to be confirmed", qty=2)]
     ck = next(ch for ch in j.auto if ch["title"] == "Bill of material matches the drawing")
     assert not ck["ok"] and ck["note"].startswith("The bill of material could not be made: Product 03") and "names no crank" in ck["note"], ck
-    assert "Pick the hinge crank in the Bridge box" in ck["note"]
+    assert "Pick the hinge crank in the AI drawing box" in ck["note"]
     assert any("bill of material could not be made" in r.getMessage() and "names no crank" in r.getMessage() for r in caplog.records)
     v = c.get(A + "/view/3").text
     assert "names no crank" in v and "Hinge crank for shutter" in v and "0 crank (full overlay) (recommended)" in v
@@ -641,7 +641,7 @@ def test_old_bridge_drawing_without_hinges_gets_them_in_one_click():
     assert j.status == "drawn", j.error
     assert all(ch["ok"] for ch in j.auto), j.auto
     reason = ("The bill of material could not be made: Product 03 Pedestal: blocks product with shutter(s), but no hinge is listed in its "
-              "hardware list. (Press Add the hinges in the Bridge box.)")
+              "hardware list. (Press Add the hinges in the AI drawing box.)")
     with db.Session() as s:                                          # made by the desk before this change
         d = s.query(db.OrderLine).filter_by(no=3).one().drawing
         sp = json.loads(json.dumps(d.spec))
@@ -681,4 +681,4 @@ def test_old_bridge_drawing_without_hinges_gets_them_in_one_click():
     assert c.post(A + "/bridge/3/hinges").status_code == 400                                  # already listed: nothing to do
     with db.Session() as s:
         o = s.query(db.Order).filter_by(source_ref="Q-2026-10-444").one()
-        assert any("hinges listed on the AI bridge drawing" in m.text for m in o.messages)
+        assert any("hinges listed on the AI drawing" in m.text for m in o.messages)
