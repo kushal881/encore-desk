@@ -82,7 +82,7 @@
             </div>
           {% elif t.status == 'refused' %}
             <div class="small" style="color:#8F1414">{{ t.reason }} It needs a client drawing revision (RevB), your permission and client re-approval.</div>
-            <div><a class="btn sm" style="padding:6px 10px" href="/orders/{{ o.source_ref }}/view/{{ l.no }}#panel">Ask admin permission</a></div>
+            <div><a class="btn sm" style="padding:6px 10px" href="/orders/{{ o.source_ref }}/view/{{ l.no }}#panel">Ask Kushal's OK</a></div>
           {% elif t.status == 'failed' %}<div class="small" style="color:#8F1414">{{ t.reason }}</div>
           {% elif t.status in ('answer', 'cannot') %}<div class="small">{{ t.answer }}</div>
           {% elif t.status == 'accepted' %}<span class="tag ok">Accepted · P{{ ps.prod_no }} updated</span>

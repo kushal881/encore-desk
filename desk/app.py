@@ -1195,7 +1195,7 @@ def view(request: Request, ref: str, no: int, rev: int = 0, s: int = 1, mode: st
     sk = _sketch.box(l) if mode == "client" else None                  # #103 part 6: Read this sketch
     return T.TemplateResponse(request, "view.html", ctx(user, o=o, l=l, tab="p%d" % l.no, sh=sh, src=sh["src"], title=sh["title"], shown=sh["r"], key=skey, base_key=sh["key"],
                               bx=bx, bridge_check=bridge.CHECK, sk=sk,
-                              panel=_panel_state(o, l, sh, mode), turns=turns, cmp=cmp_, box=box, ai_on=assistant.configured(),
+                              panel=_panel_state(o, l, sh, mode), perm_wait=_perm_waiting(o, l), turns=turns, cmp=cmp_, box=box, ai_on=assistant.configured(),
                               rev_q=rev_q, mode=mode, prod=prod, img=img, big=big, sheet=sheet, pages=pages, url=url, step=step, steps=viewer.STEPS,
                               prev_no=drawn[i - 1] if i > 0 else None, next_no_=drawn[i + 1] if i + 1 < len(drawn) else None, count=len(drawn), pos=i + 1,
                               checks=viewer.check_rows(sh["checks"]), nxt=viewer.next_step(l, sh["preview"], sh["checks"], review, asked or l.ai_waiting, mode,
@@ -1277,10 +1277,10 @@ def _panel_state(o, l, sh, mode):
     if _permitted(o, l):                                                # Kushal allowed a change after approval: open,
         return ""                                                       # whatever stage the order is at
     if l.revisions and o.stage in ("approved", "production", "completed") and not o.approval_pending:
-        return "The client has approved this drawing, so it is locked. A change now needs Kushal's permission (a change after approval)."
+        return "The client has approved this drawing, so it is locked. A change now needs Kushal's OK."
     ap = _approval_of(l.last_rev)
     if ap is not None and ap.outcome == "approved":
-        return "The client approved Rev %s on %s (%s), so it is locked. A change now needs Kushal's permission (a change after approval)." % (l.last_rev.rev, ap.on, ap.name)
+        return "The client approved Rev %s on %s (%s), so it is locked. A change now needs Kushal's OK." % (l.last_rev.rev, ap.on, ap.name)
     return ""
 
 
@@ -1608,6 +1608,14 @@ def approval_decide(kind: str, rid: int, decision: str, note: str = Form(""), us
     return RedirectResponse("/approvals?tab=%s&show=%d" % (tab, rid), status_code=303)
 
 
+def _perm_waiting(o, l):
+    """v5 N06: the open (not yet decided) request for Kushal's OK to change this client-approved product, or None."""
+    with db.Session() as s:
+        return s.scalars(select(db.ChangeRequest).where(db.ChangeRequest.kind == "after_approval", db.ChangeRequest.order_ref == o.source_ref,
+                                                        db.ChangeRequest.line_no == l.no, db.ChangeRequest.status == "asked")
+                         .order_by(db.ChangeRequest.id.desc())).first()
+
+
 @app.post("/orders/{ref}/view/{no}/permission")
 def ask_permission(ref: str, no: int, text: str = Form(...), user=User):
     """From a locked (client-approved) drawing: ask Kushal for permission to change it."""
@@ -1615,10 +1623,12 @@ def ask_permission(ref: str, no: int, text: str = Form(...), user=User):
     l = next((x for x in o.lines if x.no == no), None)
     if l is None or not text.strip():
         raise HTTPException(400, "Say what has to change")
+    if _perm_waiting(o, l) is not None:                               # v5 N06: one open request per product, never two
+        return RedirectResponse(_view_url(ref, no) + "#panel", status_code=303)
     with db.Session() as s:
         s.add(db.ChangeRequest(kind="after_approval", order_ref=ref, line_no=no, product="Product %d: %s" % (no, l.name.split("(")[0].strip()),
                                text=text.strip()[:2000], asked_by=user.name))
-        s.add(db.Message(order_id=o.id, who="desk", text="Permission asked by %s to change Product %d after client approval: %s" % (user.name, no, text.strip())))
+        s.add(db.Message(order_id=o.id, who="desk", text="Kushal's OK asked by %s to change Product %d after client approval: %s" % (user.name, no, text.strip())))
         s.commit()
     return RedirectResponse(_view_url(ref, no) + "#chat", status_code=303)
 

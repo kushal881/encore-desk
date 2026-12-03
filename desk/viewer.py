@@ -39,7 +39,7 @@ def next_step(l, shown_is_preview, checks, review, asked, mode, approved=None, a
     ready (button: mark ready to issue) | done (marked; go to issue) | redraw (button: draw again to run the checks) |
     blocked (a check failed) | confirm (a change request waits) | failed (no drawing could be made) | info."""
     if approved is not None and approved.outcome == "approved":
-        return dict(kind="info", title="Approved by the client", text="Rev %s was approved by %s on %s. The client drawing is locked; a change needs Kushal's permission."
+        return dict(kind="info", title="Approved by the client", text="Rev %s was approved by %s on %s. The client drawing is locked; a change needs Kushal's OK."
                     % (l.last_rev.rev, approved.name, approved.on))
     if mode == "prod":
         return dict(kind="info", title="Production drawing", text="Changes to construction are made on the production screen. Switch back to the client drawing to review it.")

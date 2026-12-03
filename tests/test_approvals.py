@@ -93,7 +93,7 @@ def test_change_after_client_approval():
     c.post("%s/answer-from-client/%d" % (A, rid), data={"outcome": "approved", "name": "Mr Singh", "how": "email", "on": "2026-11-27"},
            files={"proof": ("reply.eml", b"Approved", "message/rfc822")})
     v = c.get(A + "/view/2").text
-    assert "so it is locked" in v and "Ask Kushal for permission" in v and 'action="/orders/Q-2026-10-444/view/2/ai"' not in v
+    assert "so it is locked" in v and "Ask Kushal's OK to change it" in v and 'action="/orders/Q-2026-10-444/view/2/ai"' not in v
     assert c.post(A + "/view/2/permission", data={"text": "   "}).status_code == 400   # empty: say what has to change
     c.post(A + "/view/2/permission", data={"text": "Client wants 2 shelves"})
     assert c.post("/approvals/after_approval/1/approve").status_code == 403           # Sushil cannot unlock (decision 8)

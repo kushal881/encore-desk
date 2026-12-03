@@ -53,6 +53,6 @@ def test_changes_words_and_cases():
     h = page()
     assert "Changes inbox · 2 to handle" in h and "Issue and production are locked</b> until these changes are handled" in h
     assert 'aria-label="Regenerate, same revision">Redraw</button>' in h
-    assert 'aria-label="Mark cancelled and reissue">Cancel</button>' in h or "Ask admin permission" in h
+    assert 'aria-label="Mark cancelled and reissue">Cancel</button>' in h or "Ask Kushal's OK" in h
     h = page("")                                                                    # the banner on the other tabs
     assert "Odoo quotation: 2 changes to handle." in h and 'aria-label="Open Odoo quotation changes">Open</a>' in h
