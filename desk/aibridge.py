@@ -221,7 +221,7 @@ def hinge_lines(plan):
     for p in plan:
         groups.setdefault(p["crank"], []).append(p)
     return ["Soft-close hinge x%d, %s (%d shutter%s; %s)" % (
-        sum(p["n"] for p in ps), CRANKS[c] if c else "crank TO BE CONFIRMED (pick it in the Bridge box)", len(ps), "" if len(ps) == 1 else "s",
+        sum(p["n"] for p in ps), CRANKS[c] if c else "crank TO BE CONFIRMED (pick it in the AI drawing box)", len(ps), "" if len(ps) == 1 else "s",
         bridgecheck.HINGE_RULE) for c, ps in groups.items()]
 
 
@@ -438,12 +438,12 @@ def assumed(j):
 
 def _check_allowed(o, l, user):
     if not bridge._may_upload(user):
-        raise HTTPException(403, "Only designers, coordinators and administrators can ask for a bridge drawing")
+        raise HTTPException(403, "Only designers, coordinators and administrators can ask the AI to draw a product")
     if l.cancelled_at:
         raise HTTPException(400, "Product %d was cancelled" % l.no)
     why = bridge._locked(o, l)
     if why:
-        raise HTTPException(400, why + " A bridge drawing too needs a new revision first.")
+        raise HTTPException(400, why + " An AI drawing too needs a new revision first.")
 
 
 @router.post("/orders/{ref}/bridge/{no}/ai")
@@ -455,7 +455,7 @@ def start(ref: str, no: int, text: str = Form(""), user=User):
     if not text:
         raise HTTPException(400, "Say what the drawing must show, for example: a 450 wide open niche in the middle")
     if not assistant.configured():
-        raise HTTPException(400, "The AI is not switched on yet (no API key in Railway), so it cannot draw a bridge. Upload your own drawing instead.")
+        raise HTTPException(400, "The AI is not switched on yet (no API key in Railway), so it cannot draw this. Upload your own drawing instead.")
     with db.Session() as s:
         kind, _, _ = _base(s, o, l)
     edir, _ = engines.dir_for(l.engine_for)
@@ -600,7 +600,7 @@ def draw(ref: str, no: int, jid: int, user=User):
         jj.status, jj.spec, jj.files, jj.auto, jj.request_id, jj.said = "drawn", sp, files, auto, rq.id, reply["said"]
         for t_ in s.scalars(select(db.AiTurn).where(db.AiTurn.line_id == l.id, db.AiTurn.status == "trial")):
             t_.status = "undone"                                      # the bridge drawing replaced the drawing they were made on
-        s.add(db.Message(order_id=o.id, who="desk", text="Product %d: AI bridge drawing v%d by %s (%s). Engine request #%d filed. %s Before issue: %s." % (
+        s.add(db.Message(order_id=o.id, who="desk", text="Product %d: AI drawing v%d by %s (%s). Drawing improvement #%d asked for. %s Before sending: %s." % (
             no, n, user.name, reply["said"] or j.request[:120], rq.id,
             "Automatic checks passed." if bridgecheck.passed(auto) else "Automatic checks FAILED: " + "; ".join(c["note"] for c in auto if not c["ok"]) + ".",
             "the hand check ('%s')" % bridge.CHECK)))
@@ -636,9 +636,9 @@ def bom_reason(msg):
         msg += (" (The approved engine counts hinges only on its own product types, not yet on a bridge drawing with a shutter: "
                 "this needs an engine change, listed for Kushal in the engine request.)")
     elif re.search(r"names no crank|names more than one crank", msg):
-        msg += " (Pick the hinge crank in the Bridge box.)"
+        msg += " (Pick the hinge crank in the AI drawing box.)"
     elif re.search(r"no hinge is listed in its hardware list", msg):
-        msg += " (Press Add the hinges in the Bridge box.)"
+        msg += " (Press Add the hinges in the AI drawing box.)"
     return msg
 
 
@@ -756,9 +756,9 @@ def add_hinges(ref: str, no: int, name: str = Form(""), crank: str = Form(""), u
     _check_allowed(o, l, user)
     d = l.drawing
     if d is None or d.status != "preview" or not is_ai(d):
-        raise HTTPException(400, "Product %d has no AI bridge drawing to add hinges to" % no)
+        raise HTTPException(400, "Product %d has no AI drawing to add hinges to" % no)
     if getattr(l, "issued_current", False):
-        raise HTTPException(400, "This bridge drawing is issued, so it never changes. Raise a new revision first.")
+        raise HTTPException(400, "This drawing is sent, so it never changes. Raise a new revision first.")
     if getattr(l, "ai_waiting", False):
         raise HTTPException(400, "Accept or Undo the change first")
     crank, name = (crank or "").strip(), (name or "").strip()
@@ -770,7 +770,7 @@ def add_hinges(ref: str, no: int, name: str = Form(""), crank: str = Form(""), u
     names = [x["name"] for x in bridgecheck.shutters(blocks)]
     need_b = needs_bought(d)                                          # issue #142: made before the bought-in items were listed
     if not names and not need_b:
-        raise HTTPException(400, "This bridge drawing has no shutter, so it needs no hinges")
+        raise HTTPException(400, "This drawing has no shutter, so it needs no hinges")
     if name:
         if name not in names:
             raise HTTPException(400, "There is no shutter %s on this drawing" % name)
@@ -798,7 +798,7 @@ def add_hinges(ref: str, no: int, name: str = Form(""), crank: str = Form(""), u
     try:
         files = engines.draw(sp, "%d/line%d/aibridge/%d-hinges-%d" % (o.id, no, jid, int(datetime.datetime.now().timestamp() * 1000)), edir)
     except RuntimeError as e:
-        raise HTTPException(400, "The engine could not draw it again: %s" % e)
+        raise HTTPException(400, "The desk could not draw it again: %s" % e)
     bom_why = ""
     try:
         bom_n = _bom_panels(sp, o, no, jid, edir)
@@ -816,7 +816,7 @@ def add_hinges(ref: str, no: int, name: str = Form(""), crank: str = Form(""), u
         dd.spec, dd.files, dd.made_by, dd.made_at = sp, files, user.name, db.now()
         if jj:
             jj.auto, jj.spec, jj.files = auto, sp, files
-        s.add(db.Message(order_id=o.id, who="desk", text="Product %d: %s listed on the AI bridge drawing by %s: %s. %s" % (
+        s.add(db.Message(order_id=o.id, who="desk", text="Product %d: %s listed on the AI drawing by %s: %s. %s" % (
             no, "hinges and bought-in items" if names and need_b else "hinges" if names else "bought-in items", user.name,
             "; ".join((hinge_lines(plan) if names else []) + lines),
             "Bill of material made." if bom_n is not None else "Bill of material not made: " + bom_why)))

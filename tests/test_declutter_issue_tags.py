@@ -19,7 +19,10 @@ from desk.app import short_why, T
     ("the bridge drawing needs the hand check: Checked by hand (clash, sizes, true view)", "hand check"),
     ("Accept or Undo the change first", "accept or undo"),
     ("approved by the client, locked", "locked"),
-    ("it was drawn with engines v40; the approved engines are now v59. Draw the preview again before issuing", "draw again (new engines)"),
+    ("it was drawn with engines v40; the approved engines are now v59. Draw the preview again before issuing", "draw again (new version)"),
+    ("the parts the AI drew need the hand check: Checked by hand (clash, sizes, true view)", "hand check"),          # v5 N01 wording
+    ("the AI drawing failed its automatic checks: sizes. Make it again", "AI checks failed"),
+    ("it was drawn with drawing version v40; the desk now draws with v59. Draw the preview again before sending", "draw again (new version)"),
     ("a change request is waiting for yes or no", "change to confirm"),
     ("a sketch size is not ticked", "a sketch size is not ticked"),
     ("some much longer reason from a newer rule that nobody shortened yet. More", "some much longer reason…"),

@@ -244,7 +244,7 @@ def draw(ref: str, no: int, sid: int, user=User):
                 tr = s.scalars(select(db.AiTurn).where(db.AiTurn.line_id == l.id).order_by(db.AiTurn.id.desc())).first()
             turn_id = tr.id if tr else 0
             if tr is not None and tr.kind != "change":
-                err = "The engine could not draw what the sketch shows: use the Bridge box (Ask AI to draw it)."
+                err = "The desk could not draw what the sketch shows: use the AI drawing box (Ask the AI to draw it)."
         else:
             with db.Session() as s:
                 kind, _, _ = aibridge._base(s, o, l)
@@ -258,7 +258,7 @@ def draw(ref: str, no: int, sid: int, user=User):
             with db.Session() as s:
                 j = s.get(db.BridgeJob, job_id)
             if j.status != "drawn":
-                err = j.error or "The bridge drawing could not be made"
+                err = j.error or "The AI drawing could not be made"
     except HTTPException as e:
         err = str(e.detail)
     with db.Session() as s:

@@ -118,7 +118,7 @@ def test_reading_drawers_and_shutters():
 def test_storage_2_drawer_2_shutter_draws_on_the_engine():
     _need_engines()
     v = c.get(A + "/specify/1").text
-    assert "drawers and shutters (storage_combo" in v and "AI bridge" not in v
+    assert "drawers and shutters (storage_combo" in v and "a drawing improvement is asked for" not in v
     c.post(A + "/draw", data={"no": 1})
     l = _line(1)
     assert l.drawing.status == "preview", l.drawing.error
@@ -156,7 +156,7 @@ def test_what_storage_combo_cant_express_goes_to_bridge_with_request():
     c.post(A + "/draw", data={"no": 6})                         # 4 shutters in a 375 bay: shutters too narrow
     for no in (4, 6):
         l = _line(no)
-        assert l.drawing.status == "failed" and "AI bridge drawing" in l.drawing.error, l.drawing.error
+        assert l.drawing.status == "failed" and "Ask the AI to draw it" in l.drawing.error, l.drawing.error
     c.post(A + "/draw", data={"no": 4})                         # drawn again: no second request
     with db.Session() as s:
         rq = s.query(db.EngineRequest).filter_by(order_ref=REF).all()

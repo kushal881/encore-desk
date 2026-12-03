@@ -516,7 +516,7 @@ def _old_engine(l):
     want = engines.expected_label(getattr(l, "engine_for", None))
     if (d.engine_version or "") == want:
         return ""
-    return "it was drawn with engines %s; the approved engines are now %s. Draw the preview again before issuing" % (d.engine_version or "of an earlier desk", want)
+    return "it was drawn with drawing version %s; the desk now draws with %s. Draw the preview again before sending" % (d.engine_version or "of an earlier desk", want)
 
 
 def _ready(l):
@@ -541,10 +541,10 @@ def _why_not_ready(l):
     if getattr(l, "ai_waiting", False):
         return "Accept or Undo the change first"
     if bridge.is_bridge(l) and not bridge.auto_ok(l.drawing):                 # issue #95: an AI bridge drawing's automatic checks
-        return "the AI bridge drawing failed its automatic checks: %s. Make it again" % "; ".join(
-            c["note"] for c in (_bridge_auto(l) or []) if not c["ok"]) or "see the Bridge box"
+        return "the AI drawing failed its automatic checks: %s. Make it again" % "; ".join(
+            c["note"] for c in (_bridge_auto(l) or []) if not c["ok"]) or "see the AI drawing box"
     if bridge.is_bridge(l) and not bridge.checked(l.drawing):
-        return "the bridge drawing needs the hand check: %s" % bridge.CHECK
+        return "the parts the AI drew need the hand check: %s" % bridge.CHECK
     from . import sketch as _sketch                                     # issue #95 / #103: every sketch size ticked off first
     why = _sketch.blocking(l)
     if why:
@@ -568,10 +568,12 @@ def _why_not_ready(l):
 
 
 SHORT_WHY = (("approved by the client, locked", "locked"), ("Accept or Undo", "accept or undo"),
-             ("the AI bridge drawing failed", "bridge checks failed"), ("the bridge drawing needs the hand check", "hand check"),
+             ("the AI drawing failed", "AI checks failed"), ("the parts the AI drew need the hand check", "hand check"),
+             ("the AI bridge drawing failed", "AI checks failed"), ("the bridge drawing needs the hand check", "hand check"),   # old wording
              ("finishes not set", "finishes"), ("questions to answer", "questions"), ("a description line answered", "hand check"),
              ("a change request is waiting", "change to confirm"), ("it could not be drawn", "can't be drawn"),
-             ("no preview", "no preview"), ("it was drawn with engines", "draw again (new engines)"))
+             ("no preview", "no preview"), ("it was drawn with drawing version", "draw again (new version)"),
+             ("it was drawn with engines", "draw again (new version)"))                                   # old wording
 
 
 def short_why(why):
@@ -799,8 +801,8 @@ def _file_request(s, o, l, text, who):
                                                        db.EngineRequest.text == text, db.EngineRequest.status.in_(("asked", "approved"))).limit(1))
     if have is None:
         s.add(db.EngineRequest(order_ref=o.source_ref[:80], product=product, asked_by=who, text=text))
-        s.add(db.Message(order_id=o.id, who="desk", text="Product %d (%s): the approved engines cannot draw it as the quotation asks. "
-                         "An engine request was filed; make it an AI bridge drawing meanwhile. %s" % (l.no, product, text)))
+        s.add(db.Message(order_id=o.id, who="desk", text="Product %d (%s): the desk cannot draw it as the quotation asks yet. "
+                         "A drawing improvement was asked for; ask the AI to draw it meanwhile. %s" % (l.no, product, text)))
 
 
 @app.post("/orders/{ref}/draw")
@@ -1238,7 +1240,7 @@ def chat_lines(tr):
             st = ("dropped" if p_.get("dropped") else {"trial": "waiting", "accepted": "accepted", "failed": "failed", "merged": "carried"}.get(tr.status, "dropped"))
             txt = p_.get("said") or chg.compact(p_.get("values") or {})
         elif p_.get("kind") in ("cannot", "mismatch"):                  # issue #95: the engine can't, or drew something else
-            st, txt = "bridge", p_.get("answer") or "The engine cannot draw this yet"
+            st, txt = "bridge", p_.get("answer") or "This can't be drawn yet"
         else:
             st, txt = "answer", p_.get("answer") or ""
         out.append(dict(k=k, marker=p_.get("marker") or 0, text=txt, state=st, carried=bool(p_.get("carried")), typed=p_.get("typed") or ""))
@@ -1266,8 +1268,8 @@ def _panel_state(o, l, sh, mode):
         return "Construction changes are made on the production screen."
     if sh.get("engine_version") == bridge.BRIDGE or (sh.get("r") is None and bridge.is_bridge(l)):
         if bridge.info(sh["r"] if sh.get("r") is not None else l.drawing).get("ai"):      # issue #95
-            return "This is an AI bridge drawing. Ask the AI to change it in the Bridge box, or Redraw on the engine once the engine can draw it."
-        return "This is a bridge drawing made outside the engine. Changes are made outside and uploaded again as a new version (product card, Bridge drawing)."
+            return "The AI drew this drawing. Ask the AI to change it in the AI drawing box, or Redraw once the desk can draw it."
+        return "This drawing was made outside the desk. Changes are made outside and uploaded again as a new version (product card, Upload my own drawing)."
     if l.remake:
         return "This product is an exact remake of a past drawing, so it is not changed here."
     if sh["r"] is not None and not l.issued_current and l.drawing and l.drawing.status == "preview":
@@ -1314,7 +1316,7 @@ def ai_ask(ref: str, no: int, text: str = Form(""), marker: int = Form(0), use_r
     sh = _shown(l)
     why = _panel_state(o, l, sh, "client")
     if why or sh["failed"]:
-        raise HTTPException(400, why or "This drawing could not be made. Ask for an engine addition in Client conversation.")
+        raise HTTPException(400, why or "This drawing could not be made. Ask for a drawing improvement in Client conversation.")
     cache, marks, chips = {}, [], []
     for m in l.marks:
         if m.shown.split("s")[0] == sh["key"]:
@@ -1382,7 +1384,7 @@ def _compare_trial(s, tid, product, items, edir):
         if not x["matches"]:
             typed = next((it for mk, it in items if mk == x["marker"]), x["asked"])
             ps.append(dict(marker=x["marker"], typed=typed, kind="mismatch", said="", values={}, dropped=False,
-                           answer="You asked %s; the engine drew %s." % (x["asked"], x["drew"])))
+                           answer="You asked %s; the desk drew %s." % (x["asked"], x["drew"])))
     if len(ps) != len(t_.parts or []):
         t_.parts = ps
         s.commit()

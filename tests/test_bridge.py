@@ -76,7 +76,7 @@ def test_bridge_flow():
     assert "Own drawing v1" in page and "Waiting for an administrator" in page and "/bridge/drawings/%d/bom" % l.drawing.id in page
     assert c.get("/bridge/drawings/%d/bom" % l.drawing.id).content == b"PK fake workbook"
     v = c.get(A + "/view/2").text
-    assert "Hand check needed" in v and "engine checks cannot run" in v and "Draw again and check" not in v
+    assert "Hand check needed" in v and "automatic checks cannot run" in v and "Draw again and check" not in v
 
     # an AI change waiting on another product does not matter; the bridge needs the hand check before issue
     with db.Session() as s:
@@ -102,7 +102,7 @@ def test_bridge_flow():
 
     # the viewer: no AI change panel on a bridge drawing
     v = c.get(A + "/view/2").text
-    assert "bridge drawing made outside the engine" in v
+    assert "This drawing was made outside the desk" in v
 
     # Redraw previews leaves the bridge drawing alone
     c.post(A + "/draw")
@@ -180,7 +180,7 @@ def test_redraw_on_engine():
     l = line(2)
     assert not l.bridge and l.drawing.engine_version != "BRIDGE" and l.drawing.status == "preview" and not l.issued_current
     with db.Session() as s:
-        assert any("BRIDGE cleared" in m.text for m in s.query(db.Message))
+        assert any("no longer an AI or own drawing" in m.text for m in s.query(db.Message))
 
 
 def test_old_data_and_empty():
