@@ -84,7 +84,7 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
           <div class="chk"><div><div class="small">{{ c.title }}</div>{% if c.note %}<div class="small" style="color:#B91C1C">{{ c.note }}</div>{% endif %}</div>
             <span class="tag {{ 'ok' if c.state == 'pass' else 'bad' if c.state == 'fail' else 'dim' }}">{{ c.text }}</span></div>
           {% endfor %}{% endif %}
-          <div class="sub small">Engines {{ sh.engine_version or engine_version }}. The engine refuses to finish a drawing that fails a check.</div>
+          <div class="sub small">{% if (sh.engine_version or engine_version) == 'BRIDGE' %}Drawn outside the desk's checks.{% else %}Drawing version {{ sh.engine_version or engine_version }}. A drawing that fails a check is never finished.{% endif %}</div>
         </div></details>
       <details class="drop"><summary class="vbtn">Versions</summary>
         <div>
