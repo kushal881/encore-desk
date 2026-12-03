@@ -86,4 +86,4 @@ def test_more():
     assert "Waiting for decision" in h and "Approve" in h
     h = c.post("/engine-requests/1/approve", data={"note": "Needed for Achiever"}).text
     assert "Approved, to be built" in h and "Engine: Add Conference Table CT 01 to the engine" in h
-    assert "Built and in the engine" in c.post("/engine-requests/1/built").text
+    assert "Built and live" in c.post("/engine-requests/1/built").text
