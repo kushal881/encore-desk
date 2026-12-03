@@ -36,7 +36,7 @@ def test_short_why(why, short):
 def test_tag_shows_short_with_full_reason_as_tooltip():
     from types import SimpleNamespace as N
     src = T.env.loader.get_source(T.env, "issue.html")[0]
-    assert src.count('title="{{ why }}">Product {{ l.no }}: {{ short_why(why) }}') == 2
+    assert src.count('title="{{ why }}">Product {{ l.no }}: {{ short_why(why) }}') == 1     # v5 N05: shown once, under "Why not ready"
     out = T.env.from_string('{% for l, why in not_ready %}<span class="tag ask" title="{{ why }}">Product {{ l.no }}: {{ short_why(why) }}</span>{% endfor %}').render(
         not_ready=[(N(no=1), "finishes not set (laminate, fabric). Answer them in Fill in product details before issuing")])
     assert ">Product 1: finishes</span>" in out and 'title="finishes not set (laminate, fabric).' in out
