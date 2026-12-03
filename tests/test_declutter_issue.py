@@ -54,5 +54,5 @@ def test_issue_words_and_cases():
         s.add(db.AiTurn(line_id=ls[2].id, typed="1500", kind="change", status="trial"))
         s.commit()
     h = page()
-    assert "Issued drawings (1)" in h and "issued and approved" in h and "Approved by Mr Singh" in h
-    assert "Email to client</span>" in h and 'aria-label="Send email">Send</button>' in h and "> Can approve</label>" in h
+    assert "Sent before (1)" in h and "issued and approved" in h and "Approved by Mr Singh" in h
+    assert "Email to client</span>" in h and 'aria-label="Send to client">Send again</button>' in h and "> Can approve</label>" in h
