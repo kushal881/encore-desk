@@ -115,7 +115,7 @@ details.qhelp[open]>summary{border-color:#0E6B5C;color:#0E6B5C}
   {% if is_admin %}<a href="/users" class="item {{ 'on' if nav == 'users' }}">Users</a>{% endif %}
   {% if is_admin or role == 'Secondary administrator' %}<a href="/standards" class="item {{ 'on' if nav == 'standards' }}">Standards</a>{% endif %}
   {% if is_approver %}<a href="/settings" class="item {{ 'on' if nav == 'settings' }}">Settings</a>{% endif %}
-  {% if is_admin %}<a href="/engine-requests" class="item {{ 'on' if nav == 'eng' }}">Engine requests{% if requests_waiting %}<span class="count" style="margin-left:auto">{{ requests_waiting }}</span>{% endif %}</a>{% endif %}
+  {% if is_admin %}<a href="/engine-requests" class="item {{ 'on' if nav == 'eng' }}">Drawing improvements{% if requests_waiting %}<span class="count" style="margin-left:auto">{{ requests_waiting }}</span>{% endif %}</a>{% endif %}
   {% endif %}
   <a href="/guide" class="item {{ 'on' if nav == 'guide' }}">Guide</a>
   <div class="me"><div><b>{{ user }}</b><div class="sub">{{ role }}</div></div>

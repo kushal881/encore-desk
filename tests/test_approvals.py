@@ -65,7 +65,7 @@ def test_engine_requests():
     v = c.get("/approvals?tab=engine&show=2").text
     assert "push an engine- branch" in v
     assert "Engine request decided by Kushal Singhal" in c.get(A + "/work").text
-    assert "Sent to engine work" in c.get("/engine-requests").text                   # the older list knows the new state
+    assert "Being built" in c.get("/engine-requests").text                   # the older list knows the new state
     c.post("/engine-requests/2/built")
     with db.Session() as s:
         assert s.get(db.EngineRequest, 2).status == "built"

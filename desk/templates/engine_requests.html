@@ -1,22 +1,23 @@
 {% extends "base.html" %}{% set nav = 'eng' %}
-{% block title %}Engine requests · Encore drawing desk{% endblock %}
+{% block title %}Drawing improvements · Encore drawing desk{% endblock %}
 {% block body %}
 <div class="page">
   <div class="card">
-    <div style="font-weight:600">Ask for an engine addition or change</div>
-    <div class="sub">Use this when the engine cannot draw a product or a detail. The administrator decides. Nothing changes in any drawing until the addition is built and approved.</div>
+    <h1 style="margin:0 0 6px;font-size:22px">Drawing improvements</h1>
+    <div style="font-weight:600">Ask for a drawing improvement</div>
+    <div class="sub">Use this when the desk cannot draw a product or a detail. The administrator decides. Nothing changes in any drawing until the improvement is built and approved.</div>
     <form class="row" method="post" action="/engine-requests">
-      <label class="sr" for="t">What should the engine be able to draw</label>
+      <label class="sr" for="t">What should the desk be able to draw</label>
       <input type="text" id="t" name="text" required placeholder="For example: conference table with a wire box in the centre">
       <button class="primary">Send request</button>
     </form>
   </div>
   {% if bridges %}
   <div class="card" id="bridges">
-    <div style="font-weight:600">Bridge products waiting for the engine ({{ bridges|length }})</div>
-    <div class="sub small">Drawings made outside the engine and issued by hand. Once the engine can draw them, use Redraw on the engine on the product card.</div>
-    <div class="scroll"><table><tr><th>Project</th><th>Product</th><th>Engine request</th></tr>
-      {% for b in bridges %}<tr><td><a href="/orders/{{ b.ref }}/work#bridge{{ b.no }}">{{ b.ref }}</a></td><td>Product {{ b.no }} · {{ b.name }} <span class="tag bad">BRIDGE</span></td>
+    <div style="font-weight:600">Products the AI drew, waiting for an improvement ({{ bridges|length }})</div>
+    <div class="sub small">Drawn by the AI or uploaded, and checked by hand. Once the desk can draw them, use Redraw on the product card.</div>
+    <div class="scroll"><table><tr><th>Project</th><th>Product</th><th>Improvement</th></tr>
+      {% for b in bridges %}<tr><td><a href="/orders/{{ b.ref }}/work#bridge{{ b.no }}">{{ b.ref }}</a></td><td>Product {{ b.no }} · {{ b.name }} <span class="tag info">AI drew parts</span></td>
         <td>{% if b.request %}#{{ b.request }} · {{ b.request_status }} · {{ b.request_text[:80] }}{% else %}none{% endif %}</td></tr>{% endfor %}
     </table></div>
   </div>
@@ -30,7 +31,7 @@
       <tr>
         <td><b>{{ r.text }}</b>{% if r.product %}<div class="sub small">Product: {{ r.product }}</div>{% endif %}{% if r.order_ref %}<div class="sub small">Order <a href="/orders/{{ r.order_ref }}">{{ r.order_ref }}</a></div>{% endif %}</td>
         <td class="small">{{ r.asked_by }}<div class="sub">{{ r.asked_at|when }}</div></td>
-        <td><span class="tag {{ {'asked':'ask','approved':'info','engine_work':'info','built':'ok','declined':'dim'}[r.status] }}">{{ {'asked':'Waiting for decision','approved':'Approved' ~ (', this client only' if r.option == 'A' else ', to be built'),'engine_work':'Sent to engine work','built':'Built and in the engine','declined':'Declined'}[r.status] }}</span>
+        <td><span class="tag {{ {'asked':'ask','approved':'info','engine_work':'info','built':'ok','declined':'dim'}[r.status] }}">{{ {'asked':'Waiting for decision','approved':'Approved' ~ (', this client only' if r.option == 'A' else ', to be built'),'engine_work':'Being built','built':'Built and live','declined':'Declined'}[r.status] }}</span>
           {% if r.decided_by %}<div class="sub small">{{ r.decided_by }}, {{ r.decided_at|when }}</div>{% endif %}</td>
         <td style="min-width:260px">
           {% if is_admin and r.status == 'asked' %}

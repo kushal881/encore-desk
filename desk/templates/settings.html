@@ -4,7 +4,26 @@
 {# Settings (issue #128): administrators only. Email check: is email set up, send a test email, the last 10 send results. #}
 <div class="page">
   <h1 style="margin:0;font-size:22px">Settings</h1>
-  <div class="sub">For the administrators.</div>
+  {# v5 N03 (mockup v5): one page of tiles; each opens its page. Tiles a role may not open are not shown. #}
+  <nav class="tiles" id="settings-tiles" aria-label="Settings">
+    {% if is_admin %}<a class="tile card" href="/users" style="flex:1 1 200px"><div style="font-weight:600">Users and roles</div><div class="sub small">{{ n_users }} user{{ 's' if n_users != 1 }}</div></a>{% endif %}
+    <a class="tile card" href="/standards" style="flex:1 1 200px"><div style="font-weight:600">Standards</div><div class="sub small">Sizes, limits, clearances</div></a>
+    {% if is_admin %}<a class="tile card" href="/engine-requests" style="flex:1 1 200px"><div style="font-weight:600">Drawing improvements</div><div class="sub small">{{ n_impr }} waiting</div></a>{% endif %}
+    <a class="tile card" href="/approvals" style="flex:1 1 200px"><div style="font-weight:600">Approvals log</div><div class="sub small">Who approved what</div></a>
+    <a class="tile card" href="#odoo" style="flex:1 1 200px"><div style="font-weight:600">Odoo connection</div><div class="sub small">{{ 'Connected' if odoo.on else 'Not connected' }}</div></a>
+    <a class="tile card" href="#email" style="flex:1 1 200px"><div style="font-weight:600">Email check</div><div class="sub small">{{ 'Email is set up' if mail_on else 'Email is not set up' }}</div></a>
+    <a class="tile card" href="/guide" style="flex:1 1 200px"><div style="font-weight:600">Guide</div><div class="sub small">How the desk works</div></a>
+  </nav>
+
+  <div class="card" id="odoo" style="gap:8px">
+    <div style="font-weight:600;font-size:17px">Odoo connection</div>
+    <div class="small">Status: {% if odoo.on %}<span class="tag ok" id="odoo-state">Connected</span>{% else %}<span class="tag bad" id="odoo-state">Not connected</span>{% endif %}</div>
+    {% if odoo.on %}<div class="small">Odoo: {{ odoo.host or '—' }}{% if odoo.db %} · database {{ odoo.db }}{% endif %}</div>
+    {% if odoo.status %}<div class="sub small" id="odoo-status">{{ odoo.status }}</div>{% endif %}
+    {% else %}<div class="sub small">The desk uses its sample quotations until ODOO_URL and ODOO_KEY are set in Railway.</div>{% endif %}
+    <div class="small">Reads: quotations, customers, contacts, addresses, invoices and payments.</div>
+    <div class="small">Never writes: quotations and customers are made only in Odoo.</div>
+  </div>
 
   <div class="card" id="email" style="gap:10px">
     <div style="font-weight:600;font-size:17px">Email check</div>

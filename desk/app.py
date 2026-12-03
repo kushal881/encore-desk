@@ -6,7 +6,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from fastapi.responses import HTMLResponse, RedirectResponse, FileResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import select
+from sqlalchemy import select, func
 from . import finishcheck
 from . import db, spec, engines, finishes, auth, viewer, parts, assistant, specify, issuing, storage, portal, changes as chg
 import datetime, secrets, io, re
@@ -1770,7 +1770,13 @@ def _settings_user(user):
 def settings_page(request: Request, result: str = "", to: str = "", user=User):
     """Email check: is SMTP_PASSWORD set, send a test email, the last 10 send results."""
     _settings_user(user)
-    return T.TemplateResponse(request, "settings.html", ctx(user, nav="settings", mail_on=issuing.configured(), sender=issuing.sender(),
+    with db.Session() as s:                                               # v5 N03: the tiles' counts
+        n_users = s.scalar(select(func.count(db.User.id))) or 0
+        n_impr = s.scalar(select(func.count(db.EngineRequest.id)).where(db.EngineRequest.status == "asked")) or 0
+    odoo = dict(on=ODOO.configured, host=(ODOO.url.split("://", 1)[-1] if ODOO.url else ""), db=ODOO.db,
+                status=(ODOO.status() if ODOO.configured else ""))
+    return T.TemplateResponse(request, "settings.html", ctx(user, nav="settings", n_users=n_users, n_impr=n_impr, odoo=odoo,
+                              mail_on=issuing.configured(), sender=issuing.sender(),
                               smtp_user=os.environ.get("SMTP_USER", issuing.COMPANY), smtp_host=os.environ.get("SMTP_HOST", "smtp.gmail.com"),
                               sends=issuing.recent(10), result=result[:400], to=to[:200]))
 
