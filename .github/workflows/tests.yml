@@ -66,8 +66,9 @@ jobs:
 
       - name: Install the browser for the screen and click tests (v5 N15)
         run: |
-          pip install playwright==1.55.0
-          python -m playwright install --with-deps chromium
+          pip install playwright==1.63.0
+          # the runner's Ubuntu may be newer than Playwright knows: then use the Ubuntu 24.04 build (Chrome's libraries are on the runner)
+          python -m playwright install --with-deps chromium || PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 python -m playwright install chromium
 
       - name: Run all tests
         env:
