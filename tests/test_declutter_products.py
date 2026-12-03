@@ -48,5 +48,5 @@ def test_products_tab_words_and_cases():
     h = c.get(A + "/products").text
     for w in OLD:
         assert w not in h, w
-    assert chip(h, "ai") and ">Approved<" in h and "AI change waiting" in h
+    assert chip(h, "review") and not chip(h, "ai") and ">Approved<" in h and "AI change waiting" in h   # v5 N01: counted under To check
     assert 'class="pick" value="1"' not in h                                    # approved: shown, never ticked

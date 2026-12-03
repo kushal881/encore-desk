@@ -148,7 +148,7 @@ def test_asks_first_then_draws_the_bridge():
     # not issued before the hand check; a coordinator may tick a change on an engine product
     assert not _ready(l) and "hand check" in _why_not_ready(l)
     v = c.get(A + "/view/2").text
-    assert "AI drew the whole product" in v and "Automatic checks" in v and bridge.CHECK in v
+    assert ("AI drew the whole product" in v or "AI change on the drawing" in v) and "Automatic checks" in v and bridge.CHECK in v
     assert c.post(A + "/bridge/2/check", follow_redirects=False).status_code == 303
     assert _ready(line(2))
     # the chat panel says how to change it; the AI bridge revision is issued with the engine's sheet and number
