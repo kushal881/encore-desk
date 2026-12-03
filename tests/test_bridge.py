@@ -140,7 +140,7 @@ def test_bridge_flow():
         assert ps.engine_version == "BRIDGE" and "BRIDGE - made outside the engine, check manually" in text_of(ps.files[0]["pdf"])
     assert "Parts of this drawing were drawn by the AI" in c.get(A + "/production/2").text
     r = c.post(A + "/production/2/ai", data={"text": "add a shelf"}, follow_redirects=False)
-    assert "bridge" in r.headers["location"].lower()
+    assert "made%20outside%20the%20desk" in r.headers["location"].lower()
     c.post(A + "/bom")
     with db.Session() as s:
         msg = s.query(db.Message).filter(db.Message.order_id == oid).order_by(db.Message.id.desc()).first().text
