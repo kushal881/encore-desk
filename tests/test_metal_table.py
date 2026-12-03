@@ -138,7 +138,7 @@ def test_deep_tables_wait_for_the_engine_or_refuse_plainly(monkeypatch):
     monkeypatch.setattr(spec, "knows", lambda d, o: False)
     with pytest.raises(spec.CannotDraw) as e:
         _build(description=DESC.replace("L1500 D750", "L1800 D1500"))
-    assert "deeper than 1200" in str(e.value) and "bridge drawing" in str(e.value)
+    assert "deeper than 1200" in str(e.value) and "ask the AI to draw it" in str(e.value)
     monkeypatch.setattr(spec, "knows", lambda d, o: True)
     m = _build(description=DESC.replace("L1500 D750", "L3600 D1500"))["model"]
     assert (m["beams"], m["joint_y"], m["cross_beams_split"], m["cross_beams"], m["support_legs"]) == (3, [750], True, [1800], [1800])
@@ -184,7 +184,7 @@ def test_unknown_metal_frame_refused_plainly():
     with pytest.raises(spec.CannotDraw) as e:
         _build("Office Table", "Size : L1500 D750 H750\nFrame : 60x30 MS H leg powder coated")
     assert '"60x30 MS H leg powder coated"' in str(e.value) and "not drawn with panel legs" in str(e.value)
-    assert "bridge drawing" in str(e.value)
+    assert "ask the AI to draw it" in str(e.value)
 
 
 def test_panel_leg_desk_unchanged():
