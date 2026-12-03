@@ -40,7 +40,7 @@
     </div>
   {% elif sr.status == 'confirmed' %}
     <div class="small"><b>Confirmed list</b><ul style="margin:2px 0 0;padding-left:18px">{% for x in sr.lines %}<li>{{ x.text }}</li>{% endfor %}</ul></div>
-    <div class="small sub">{{ 'The engine knows this product: the AI changes its product file and the engine draws it (Accept or Undo as usual).' if sr.engine else 'The engine cannot draw all of it: it becomes an AI bridge drawing (checked before issue).' }}</div>
+    <div class="small sub">{{ 'The desk knows this product: the AI changes its details and the desk redraws it (Accept or Undo as usual).' if sr.engine else 'The desk cannot draw all of it: the AI draws the rest, checked before sending.' }}</div>
     <div style="display:flex;gap:6px"><form method="post" action="/orders/{{ o.source_ref }}/sketch/{{ l.no }}/job/{{ sr.id }}/draw"><button class="vbtn pri">Draw it</button></form>
       <form method="post" action="/orders/{{ o.source_ref }}/sketch/{{ l.no }}/job/{{ sr.id }}/cancel"><button class="vbtn">Cancel</button></form></div>
   {% elif sr.status == 'failed' %}
@@ -50,7 +50,7 @@
       {% if sk.ref %}<img src="/references/{{ sk.ref.id }}/thumb" alt="The client's sketch" style="width:100%;aspect-ratio:1.3;object-fit:contain;background:#fff;border-radius:6px">{% endif %}
       <img src="{{ src }}/sheet?page=0" alt="The drawing" style="width:100%;aspect-ratio:1.3;object-fit:contain;background:#fff;border-radius:6px">
     </div>
-    <div class="small"><b>Every size from the sketch</b> ({{ 'the AI change waiting for Accept' if sr.route == 'engine' else 'the bridge drawing' }})</div>
+    <div class="small"><b>Every size from the sketch</b> ({{ 'the AI change waiting for Accept' if sr.route == 'engine' else 'the AI drawing' }})</div>
     {% for k in sk.sized %}{% set t = sr.ticks.get(k|string) %}
     <div class="small" style="display:flex;gap:6px;align-items:center">
       <span class="tag {{ 'ok' if t else 'bad' }}">{{ '✓' if t else 'Not found' }}</span>

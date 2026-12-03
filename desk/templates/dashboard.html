@@ -11,8 +11,8 @@
     {% for k, n, t in (('active', count.active, 'Active projects'), ('pending', count.pending, 'Drawings pending'), ('with_client', count.with_client, 'With client'), ('approved', count.approved, 'Approved'), ('production', count.production, 'In production')) %}
     <a class="tile {{ 'on' if focus == k }}" href="/?focus={{ k }}#drawings" aria-label="{{ n }} {{ t }}. Show the drawings."><div class="n">{{ n }}</div><div class="sub">{{ t }}</div></a>
     {% endfor %}
-    {% if is_admin %}<a class="tile" href="/engine-requests"><div class="n">{{ requests_waiting }}</div><div class="sub">Engine requests</div></a>{% endif %}
-    {% if bridges %}<a class="tile" href="/engine-requests#bridges"><div class="n">{{ bridges }}</div><div class="sub">Bridge drawings</div></a>{% endif %}
+    {% if is_admin %}<a class="tile" href="/engine-requests"><div class="n">{{ requests_waiting }}</div><div class="sub">Drawing improvements</div></a>{% endif %}
+    {% if bridges %}<a class="tile" href="/engine-requests#bridges"><div class="n">{{ bridges }}</div><div class="sub">AI drawings to check</div></a>{% endif %}
   </div>
   {% if layouts %}
   <div class="card" id="layouts">

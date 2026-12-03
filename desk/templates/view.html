@@ -57,7 +57,7 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
         <div style="width:min(520px,90vw);max-height:65vh;overflow:auto;padding:8px">
           <label class="sr" for="swq">Find a product</label>
           <input type="search" id="swq" placeholder="Type a name, number or area" autocomplete="off" style="flex:0 0 auto;min-height:38px">
-          <div style="display:flex;flex-wrap:wrap;gap:4px">{% for k, lab in (('all', 'All'), ('review', 'To check'), ('ai', 'AI waiting'), ('bridge', 'Bridge'), ('ready', 'Ready')) %}<button type="button" class="vbtn" data-swf="{{ k }}" aria-pressed="{{ 'true' if k == 'all' else 'false' }}" style="min-height:28px;padding:0 8px;font-size:12px">{{ lab }} {{ prows|selectattr('key', 'equalto', k)|list|length if k != 'all' and k != 'bridge' else (prows|selectattr('bridge')|list|length if k == 'bridge' else prows|rejectattr('key', 'equalto', 'nodrawing')|list|length) }}</button>{% endfor %}</div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px">{% for k, lab in (('all', 'All'), ('review', 'To check'), ('ready', 'Ready')) %}<button type="button" class="vbtn" data-swf="{{ k }}" aria-pressed="{{ 'true' if k == 'all' else 'false' }}" style="min-height:28px;padding:0 8px;font-size:12px">{{ lab }} {{ prows|selectattr('key', 'in', ['review', 'ai', 'failed'])|list|length if k == 'review' else (prows|selectattr('key', 'equalto', k)|list|length if k != 'all' else prows|rejectattr('key', 'equalto', 'nodrawing')|list|length) }}</button>{% endfor %}</div>
           <div id="swlist" role="listbox" aria-label="Products">
           {% for r in prows if r.key != 'nodrawing' %}<a role="option" href="{{ r.url }}" data-st="{{ r.key }}" data-bridge="{{ 1 if r.bridge else 0 }}" data-text="{{ (r.no ~ ' ' ~ r.name ~ ' ' ~ r.areas)|lower }}" style="display:flex;gap:8px;align-items:center;padding:7px 8px;border-radius:8px;text-decoration:none;color:#17191C;{% if r.no == l.no %}background:#F4FAF8;font-weight:600{% endif %}">
             <b style="width:30px">{{ r.no }}</b><span style="flex-grow:1;min-width:0">{{ r.name }}<span class="sub small" style="display:block">{{ r.areas }} · qty {{ '%g'|format(r.qty) }}</span></span><span class="tag {{ r.cls }}">{{ r.text }}</span></a>{% endfor %}
@@ -74,11 +74,11 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
       </nav>
     </div>
     <div class="vbar">
-      <details class="drop" id="checks"><summary class="vbtn">{% if sh.engine_version == 'BRIDGE' %}<span class="tag bad">BRIDGE</span>{% elif checks and not (checks|rejectattr('state', 'equalto', 'pass')|list) %}<span class="tag ok">&#10003; Checks</span>{% else %}<span class="tag {{ 'bad' if checks|selectattr('state', 'equalto', 'fail')|list else 'dim' }}">Checks</span>{% endif %}</summary>
+      <details class="drop" id="checks"><summary class="vbtn">{% if sh.engine_version == 'BRIDGE' %}<span class="tag info">AI drew parts</span>{% elif checks and not (checks|rejectattr('state', 'equalto', 'pass')|list) %}<span class="tag ok">&#10003; Checks</span>{% else %}<span class="tag {{ 'bad' if checks|selectattr('state', 'equalto', 'fail')|list else 'dim' }}">Checks</span>{% endif %}</summary>
         <div>
           <b>Automatic checks</b>
           {% if sh.engine_version == 'BRIDGE' %}{% set b = (sh.r.spec if sh.r else l.drawing.spec).bridge or {} %}
-          <div class="chk"><div class="small"><b>BRIDGE</b>: made outside the engine, so the engine checks cannot run.</div><span class="tag bad">BRIDGE</span></div>
+          <div class="chk"><div class="small"><b>The AI drew parts of this drawing:</b> check them by hand before sending.</div><span class="tag info">AI drew parts</span></div>
           <div class="chk"><div class="small">Checked by hand (clash, sizes, true view)</div><span class="tag {{ 'ok' if b.checked_by else 'ask' }}">{{ 'By ' ~ b.checked_by if b.checked_by else 'Waiting' }}</span></div>
           {% else %}{% for c in checks %}
           <div class="chk"><div><div class="small">{{ c.title }}</div>{% if c.note %}<div class="small" style="color:#B91C1C">{{ c.note }}</div>{% endif %}</div>
@@ -198,7 +198,7 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
         <button class="send" aria-label="Send">&uarr;</button>
       </div>
     </form>
-    <div class="sub small" style="padding:0 12px 8px">The AI only changes values in the product file; the locked engine does all drawing.{% if not ai_on %} The AI is not switched on yet: size, shelf, screen and raceway changes work, and the hinge side of pedestals and director-table side units; questions need the API key.{% endif %}</div>
+    <div class="sub small" style="padding:0 12px 8px">The AI changes the product's details and the desk redraws it; you Accept or Undo.{% if not ai_on %} The AI is not switched on yet: size, shelf, screen and raceway changes work, and the hinge side of pedestals and director-table side units; questions need the API key.{% endif %}</div>
     {% endif %}
   </section>
 </div>
@@ -221,7 +221,7 @@ window.addEventListener('pointerup',function(){d=null;sh.classList.remove('drag'
 <script>
 (function(){var d=document.getElementById('psw');if(!d)return;var q=document.getElementById('swq'),f='all',items=[].slice.call(document.querySelectorAll('#swlist a')),cur=-1;   /* issue #84: the product switcher */
 function vis(){return items.filter(function(a){return a.style.display!=='none'})}
-function show(){var v=q.value.toLowerCase().trim();items.forEach(function(a){var k=a.getAttribute('data-st');a.style.display=((f==='all'||k===f||(f==='bridge'&&a.getAttribute('data-bridge')==='1'))&&(!v||a.getAttribute('data-text').indexOf(v)>=0))?'flex':'none';a.style.outline='';});
+function show(){var v=q.value.toLowerCase().trim();items.forEach(function(a){var k=a.getAttribute('data-st');a.style.display=((f==='all'||k===f||(f==='review'&&(k==='ai'||k==='failed')))&&(!v||a.getAttribute('data-text').indexOf(v)>=0))?'flex':'none';a.style.outline='';});
   cur=-1;document.getElementById('swcount').textContent=vis().length+' of '+items.length+' products · up/down move · Enter opens';}
 d.addEventListener('toggle',function(){if(d.open){show();q.focus();}});q.addEventListener('input',show);
 document.querySelectorAll('[data-swf]').forEach(function(b){b.addEventListener('click',function(){f=b.getAttribute('data-swf');document.querySelectorAll('[data-swf]').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')});show();});});

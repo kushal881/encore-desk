@@ -44,7 +44,7 @@
         <span class="hide-s sub small">{{ r.areas or '—' }}</span>
         <span class="hide-s">{{ '%g'|format(r.qty) }}</span>
         <span class="hide-s sub small">{{ r.by }}</span>
-        <span><span class="tag {{ r.cls }}">{{ r.text }}</span>{% if r.bridge %} <span class="tag bad">BRIDGE</span>{% endif %}</span>
+        <span><span class="tag {{ r.cls }}">{{ r.text }}</span>{% if r.bridge %} <span class="tag info" title="Parts drawn by the AI: check them before sending">AI drew parts</span>{% endif %}</span>
       </div>
       {% set l = lines.get(r.no) if r.key != 'nodrawing' else none %}
       {% set open = (l.questions|selectattr('answer', 'equalto', '')|list) if l and not l.remake and r.key != 'cancelled' else [] %}
@@ -81,7 +81,7 @@
 <script>
 (function(){
 var rows=[].slice.call(document.querySelectorAll('.prow[data-key]')),q=document.getElementById('pq'),f='all',picks=[].slice.call(document.querySelectorAll('.pick'));
-function show(){var v=q.value.toLowerCase().trim(),n=0;rows.forEach(function(r){var k=r.getAttribute('data-key'),ok=(f==='all'||k===f||(f==='bridge'&&r.getAttribute('data-bridge')==='1'))&&(!v||r.getAttribute('data-text').indexOf(v)>=0);r.style.display=ok?'':'none';var x=r.nextElementSibling;if(x&&x.classList.contains('pqs'))x.style.display=ok?'':'none';if(ok)n++;});
+function show(){var v=q.value.toLowerCase().trim(),n=0;rows.forEach(function(r){var k=r.getAttribute('data-key'),ok=(f==='all'||k===f||(f==='review'&&(k==='ai'||k==='failed')))&&(!v||r.getAttribute('data-text').indexOf(v)>=0);r.style.display=ok?'':'none';var x=r.nextElementSibling;if(x&&x.classList.contains('pqs'))x.style.display=ok?'':'none';if(ok)n++;});
   document.querySelectorAll('.pgrp').forEach(function(g){g.style.display=[].some.call(g.querySelectorAll('.prow'),function(r){return r.style.display!=='none'})?'':'none';});
   document.getElementById('pnone').style.display=n?'none':'block';}
 q.addEventListener('input',show);

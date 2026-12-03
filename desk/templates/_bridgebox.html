@@ -5,8 +5,8 @@
     <ul style="margin:2px 0 0;padding-left:18px">{% for a in items[3:] %}<li>{{ a }}</li>{% endfor %}</ul></details>{% endif %}</div>{% endmacro %}
 {% if bx and bx.show and mode == 'client' %}
 <div id="bridgebox" style="margin:10px 12px 0;border:1px solid #E7B98A;background:#FFF9F2;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;flex:0 0 auto;max-height:70%;overflow-y:auto">
-  <div style="display:flex;align-items:center;gap:8px"><b style="flex-grow:1">Bridge</b>
-    {% if bx.is_ai %}<span class="tag" style="background:#FBEFE3;color:#9A4508">AI bridge drawing · {{ 'change on the engine drawing' if bx.kind == 'change' else 'whole product' }}</span>{% endif %}</div>
+  <div style="display:flex;align-items:center;gap:8px"><b style="flex-grow:1">AI drawing</b>
+    {% if bx.is_ai %}<span class="tag" style="background:#FBEFE3;color:#9A4508">{{ 'AI change on the drawing' if bx.kind == 'change' else 'AI drew the whole product' }}</span>{% endif %}</div>
   {% set j = bx.job %}
   {% if j and j.status in ('asking', 'ready') %}
     <div class="small"><b>You asked:</b> {{ j.request }}</div>
@@ -28,11 +28,11 @@
     <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
       {% if bx.open %}<span class="small sub" style="flex-grow:1">{{ bx.open|length }} question{{ 's' if bx.open|length != 1 }} open: it draws when they are answered.</span>
       <form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/ai/{{ j.id }}/assume"><button class="vbtn">Go with your assumptions</button></form>
-      {% else %}<form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/ai/{{ j.id }}/draw"><button class="vbtn pri">Draw the bridge drawing</button></form>{% endif %}
+      {% else %}<form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/ai/{{ j.id }}/draw"><button class="vbtn pri">Draw it</button></form>{% endif %}
       <form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/ai/{{ j.id }}/cancel"><button class="vbtn">Cancel</button></form>
     </div>
   {% else %}
-    {% if j and j.status == 'failed' %}<div class="small" style="color:#B91C1C">The last bridge drawing could not be made: {{ j.error }}</div>{% endif %}
+    {% if j and j.status == 'failed' %}<div class="small" style="color:#B91C1C">The last AI drawing could not be made: {{ j.error }}</div>{% endif %}
     {% if bx.is_ai %}
       {% if bx.assumed %}{{ folded("Assumed:", bx.assumed) }}{% endif %}
       <div class="small" style="font-weight:600">Automatic checks</div>
@@ -48,7 +48,7 @@
         </form>{% endif %}
         {% endfor %}
         {% if not hg.ask %}
-        <div class="small">{% if hg.hinges is not defined or hg.hinges %}The shutters' hinges{% if hg.bought %} and the bought-in items (glass, LED, supports ...){% endif %} are not on this bridge drawing's hardware list yet (it was made before the desk listed them), so the bill of material stops.{% else %}The bought-in items (glass, LED, supports ...) are not on their parts' hardware lists yet (the drawing was made before the desk listed them), so the bill of material leaves them out.{% endif %}</div>
+        <div class="small">{% if hg.hinges is not defined or hg.hinges %}The shutters' hinges{% if hg.bought %} and the bought-in items (glass, LED, supports ...){% endif %} are not on this drawing's hardware list yet (it was made before the desk listed them), so the bill of material stops.{% else %}The bought-in items (glass, LED, supports ...) are not on their parts' hardware lists yet (the drawing was made before the desk listed them), so the bill of material leaves them out.{% endif %}</div>
         {% if hg.may %}<form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/hinges"><button class="vbtn pri" style="min-height:28px">{{ hg.label or 'Add the hinges' }}</button></form>{% endif %}
         {% endif %}
         {% if not hg.may %}<div class="small sub">{{ hg.why }}</div>{% endif %}
@@ -58,10 +58,10 @@
         {% elif bx.may_tick and bx.auto_ok %}<form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/check"><button class="vbtn pri" style="min-height:28px">{{ bridge_check }}</button></form>
         {% else %}<span class="sub">{{ 'Waiting for the hand check' if bx.auto_ok else 'Make it again: an automatic check failed' }}{% if bx.kind == 'new' and not bx.may_tick %} (an administrator ticks a whole new product){% endif %}.</span>{% endif %}
       </div>
-    {% elif bx.failed %}<div class="small">The engine could not draw this product. The AI can draw it as a bridge drawing, or you upload your own.</div>{% endif %}
+    {% elif bx.failed %}<div class="small">This product could not be drawn. The AI can draw it, or you upload your own drawing.</div>{% endif %}
     {% if bx.ai_on and not bx.locked %}
     <form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/ai" style="display:flex;flex-direction:column;gap:6px">
-      <label class="small" for="bridgetext" style="font-weight:600">{{ 'Ask the AI to change the bridge drawing' if bx.is_ai else 'Ask AI to draw it' }}</label>
+      <label class="small" for="bridgetext" style="font-weight:600">{{ 'Ask the AI to change this drawing' if bx.is_ai else 'Ask the AI to draw it' }}</label>
       <textarea id="bridgetext" name="text" rows="2" style="font:inherit;padding:8px 10px;border:1px solid #D6D3CA;border-radius:10px" placeholder="What the drawing must show, for example: a 450 wide open niche in the middle"></textarea>
       <div><button class="vbtn pri">Ask AI to draw it</button></div>
     </form>

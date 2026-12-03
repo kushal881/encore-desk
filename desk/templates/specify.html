@@ -91,13 +91,13 @@
 
     {% if cannot %}
     <div class="card" style="border-color:#B91C1C">
-      <div style="font-weight:600;color:#B91C1C">The engine can't build this yet</div>
+      <div style="font-weight:600;color:#B91C1C">This can't be drawn yet</div>
       <div class="small">{{ cannot }}</div>
       <form method="post" action="/engine-requests" style="display:flex;flex-direction:column;gap:6px">
         <input type="hidden" name="order_ref" value="{{ o.source_ref }}"><input type="hidden" name="product" value="Product {{ l.no }}: {{ l.name.split('(')[0] }}">
         <label for="er" class="small">What is needed?</label>
         <textarea id="er" name="text" rows="2" required style="font:inherit;padding:8px 10px;border:1px solid #D6D3CA;border-radius:10px">{{ l.name }}</textarea>
-        <div><button class="primary" aria-label="Request engine change">Request</button></div>
+        <div><button class="primary" aria-label="Ask for a drawing improvement">Ask for it</button></div>
       </form>
     </div>
     {% elif summary %}

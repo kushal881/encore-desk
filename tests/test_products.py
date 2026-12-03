@@ -107,7 +107,7 @@ def test_switcher_on_drawing_page():
     v = c.get("%s/view/%d" % (A, no)).text
     assert 'id="psw"' in v and 'id="swq"' in v and "Find a product" in v
     assert v.count('role="option"') == len([l for l in o.lines if l.drawing or l.revisions])
-    assert 'data-swf="ai"' in v and 'data-swf="ready"' in v
+    assert 'data-swf="review"' in v and 'data-swf="ready"' in v and 'data-swf="ai"' not in v and 'data-swf="bridge"' not in v   # v5 N01
 
 
 if __name__ == "__main__":
