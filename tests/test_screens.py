@@ -9,7 +9,7 @@
 - Phone (390 x 844): the client portal sign-in and drawing pages have no sideways scrolling.
 Standing cases (CLAUDE.md): old data (a bridge drawing uploaded by an earlier desk), an AI change waiting, an approved /
 locked drawing, and an empty value (a line with no drawing) are each opened. Skips itself when Playwright or its
-browser is missing. Drawing a preview needs ENGINES_DIR; without it the drawing pages are skipped."""
+browser is missing (in GitHub Actions it fails instead). Drawing a preview needs ENGINES_DIR; without it the drawing pages are skipped."""
 import os, sys, tempfile, re, socket, threading, time
 os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(tempfile.mkdtemp(), "t.sqlite3")
 os.environ["FILES_DIR"] = tempfile.mkdtemp()
@@ -18,7 +18,11 @@ os.environ.setdefault("SECRET_KEY", "screen-tests")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pytest
 
-pw = pytest.importorskip("playwright.sync_api")
+REQUIRED = os.environ.get("SCREEN_TESTS_REQUIRED") == "1"      # set in GitHub Actions: there a missing browser fails
+if REQUIRED:
+    import playwright.sync_api as pw
+else:
+    pw = pytest.importorskip("playwright.sync_api")
 import uvicorn
 from fastapi.testclient import TestClient
 from desk.app import app, load
@@ -63,6 +67,8 @@ def browser():
         p = pw.sync_playwright().start()
         b = p.chromium.launch()
     except Exception as e:                                         # no browser on this machine
+        if REQUIRED:
+            raise
         pytest.skip("Chromium for Playwright is not installed: %s" % str(e).splitlines()[0])
     yield b
     b.close(); p.stop()

@@ -74,6 +74,7 @@ jobs:
           ENGINES_DIR: ${{ github.workspace }}/approved_engines
           TEST_ENGINES_SRC: ${{ github.workspace }}/approved_engines
           TEST_POSTGRES_URL: postgresql://postgres:test@localhost:5432/desk_test
+          SCREEN_TESTS_REQUIRED: "1"
         run: python tests/run_all.py
 
   image:
