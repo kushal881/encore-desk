@@ -43,7 +43,7 @@ def _setup():
 
 
 def test_chips_have_no_ai_or_bridge_words():
-    assert [k for k, _ in CHIPS] == ["all", "review", "ready", "nodrawing"]
+    assert "ai" not in [k for k, _ in CHIPS] and "bridge" not in [k for k, _ in CHIPS]
     assert all(lab not in ("AI waiting", "Bridge") for _, lab in CHIPS)
 
 

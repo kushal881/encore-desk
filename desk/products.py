@@ -63,15 +63,18 @@ def groups_of(rows):
     return [(a, seen[a], sum(1 for r in seen[a] if r["key"] == "ready")) for a in areas]
 
 
-CHIPS = (("all", "All"), ("review", "To check"), ("ready", "Ready"), ("nodrawing", "No drawing"))
+CHIPS = (("all", "All"), ("review", "To check"), ("questions", "Questions"), ("ready", "Ready"), ("issued", "Sent"), ("approved", "Approved"),
+         ("nodrawing", "No drawing"))                  # v5 N04 (mockup v5): the Products list filters
 TO_CHECK = ("review", "ai", "failed")                  # v5 N01: one "To check" chip, no AI / bridge words
+CHIP_OF = dict({k: "review" for k in TO_CHECK}, changes="approved")   # v5 N04: "Changes asked" sits with Approved
+PER_PAGE = 25
 
 
 def counts(rows):
     c = {k: 0 for k, _ in CHIPS}
     c["all"] = len(rows)
     for r in rows:
-        k = "review" if r["key"] in TO_CHECK else r["key"]
+        k = CHIP_OF.get(r["key"], r["key"])
         if k in c:
             c[k] += 1
     return c
@@ -83,5 +86,8 @@ def products(request: Request, ref: str, user=User):
     rows = rows_for(o)
     from .qbeside import attach                                     # issue #130: questions beside their product
     attach(o, user)
+    from .quotes import open_changes                                 # v5 N04: the yellow "Odoo quotation changed" notice
+    changed = open_changes(o.id)
     return T.TemplateResponse(request, "products.html", ctx(user, o=o, tab="products", rows=rows, lines={l.no: l for l in o.lines}, groups=groups_of(rows), counts=counts(rows), chips=CHIPS,
+                                                             chip_of=CHIP_OF, per_page=PER_PAGE, changed=changed,
                                                              folder_no=o.client.folder_no or ""))
