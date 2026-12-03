@@ -89,7 +89,7 @@ def test_production(monkeypatch):
     # a design change without the AI key (the desk's own rules): refused, the RevB route is offered
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     h = c.post(P + "/ai", data={"text": "make it 600 deep"}).text
-    assert "changes the approved design" in h and "Ask admin permission" in h
+    assert "changes the approved design" in h and "Ask Kushal's OK" in h
     # a model change the engine shows on the client drawing too: refused after drawing and comparing
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     monkeypatch.setattr(assistant, "_call", lambda system, user: dict(kind="change", said="Drawer channel 400 -> 350", answer="",
