@@ -24,10 +24,15 @@
 @media (max-width:820px){.pqs{padding-left:12px}}
 @media (max-width:820px){.prow{grid-template-columns:28px 32px minmax(0,1fr) auto}.prow .hide-s{display:none}}
 </style>
+{% if changed %}<div class="card" id="odoo-changed" role="status" style="margin:12px 24px 0;border-color:#F2B441;background:#FFFBF0;display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+  <span style="flex-grow:1"><b>The Odoo quotation changed</b> <span class="sub">· {{ changed|length }} change{{ 's' if changed|length != 1 }} to handle</span></span>
+  <a class="btn primary" href="/orders/{{ o.source_ref }}/changes">See the changes</a></div>{% endif %}
 <div class="ptools">
   <label class="sr" for="pq">Search products</label>
   <input type="search" id="pq" placeholder="Search {{ rows|length }} products" style="flex:0 1 340px;min-height:38px" autocomplete="off">
   {% for k, label in chips if k == 'all' or counts[k] %}<button type="button" class="pchipf" data-f="{{ k }}" aria-pressed="{{ 'true' if k == 'all' else 'false' }}">{{ label }} <span class="c">{{ counts[k] }}</span></button>{% endfor %}
+  <span style="flex-grow:1"></span>
+  <a class="btn primary" id="psend" href="/orders/{{ o.source_ref }}/issue">Send to client</a>
 </div>
 <form method="post" action="/orders/{{ o.source_ref }}/issue" id="pform" data-confirm="Issue the ticked drawings that are ready?\nAn issued drawing is never changed. A later change makes a new revision." data-yes="Yes, issue">
   <input type="hidden" name="back" value="issue"><input type="hidden" name="nos" id="pnos">
@@ -37,7 +42,7 @@
     <details class="pgrp" open>
       <summary><span>{{ area }} · {{ rs|length }} product{{ 's' if rs|length != 1 }}</span><span class="sub small" style="font-weight:400">{{ ready }} ready</span></summary>
       {% for r in rs %}
-      <div class="prow" role="row"{% if r.key != 'nodrawing' %} id="product-{{ r.no }}"{% endif %} data-key="{{ r.key }}" data-bridge="{{ 1 if r.bridge else 0 }}" data-text="{{ (r.no ~ ' ' ~ r.name ~ ' ' ~ r.areas)|lower }}">
+      <div class="prow" role="row"{% if r.key != 'nodrawing' %} id="product-{{ r.no }}"{% endif %} data-key="{{ r.key }}" data-f="{{ chip_of.get(r.key, r.key) }}" data-bridge="{{ 1 if r.bridge else 0 }}" data-text="{{ (r.no ~ ' ' ~ r.name ~ ' ' ~ r.areas)|lower }}">
         <span>{% if r.pick %}<input type="checkbox" class="pick" value="{{ r.no }}" data-ready="{{ 1 if r.issuable else 0 }}" aria-label="Tick Product {{ r.no }}" style="width:18px;min-height:18px">{% endif %}</span>
         <b>{{ r.no if r.no else '' }}</b>
         <span style="min-width:0"><a href="{{ r.url }}">{{ ('Product %d · '|format(r.no)) if r.no and r.key != 'nodrawing' else '' }}{{ r.name }}</a></span>
@@ -66,6 +71,12 @@
     </details>
     {% endfor %}
     <div id="pnone" class="sub small" style="display:none;padding:14px">No product matches.</div>
+    <div class="pager" id="ppager" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;padding:8px 12px;border-top:1px solid #F0EEE8">
+      <span class="sub small" id="prange"></span>
+      <button type="button" class="sm" id="pprev" aria-label="Previous page">&lsaquo;</button>
+      <span class="sub small" id="ppage"></span>
+      <button type="button" class="sm" id="pnext" aria-label="Next page">&rsaquo;</button>
+    </div>
   </div>
   <div class="pbulk" aria-live="polite">
     <b id="pcount">0 selected</b>
@@ -73,19 +84,26 @@
     <span style="flex-grow:1"></span>
     <a class="btn" id="popen" href="#" style="pointer-events:none;opacity:.5">Review</a>
     {% if not folder_no %}<label class="sr" for="pfold">Server folder number</label><input id="pfold" name="folder_no" inputmode="numeric" placeholder="Folder no." style="width:110px;min-height:38px">{% endif %}
-    <button class="primary" id="pissue" disabled>Issue 0</button>{{ help("Tick products, then Issue. Only drawings that are Ready to issue are issued. An issued drawing is never changed: a later change makes a new revision. Review opens the first ticked drawing.", "About issuing") }}
+    <button class="primary" id="pissue" disabled>Issue 0</button>{{ help("Tick products, then Issue. Only Ready drawings are issued. An issued drawing is never changed: a later change makes a new revision. Review opens the first ticked drawing.", "About issuing") }}
   </div>
 </form>
 {# issue #130: the answer forms of the questions shown in the list above (outside the issue form; see _qbeside.html) #}
 {% for l in o.lines if not l.remake %}{{ qb.detached_forms(o, l.questions|selectattr('answer', 'equalto', '')|list, 'products') }}{% endfor %}
 <script>
 (function(){
-var rows=[].slice.call(document.querySelectorAll('.prow[data-key]')),q=document.getElementById('pq'),f='all',picks=[].slice.call(document.querySelectorAll('.pick'));
-function show(){var v=q.value.toLowerCase().trim(),n=0;rows.forEach(function(r){var k=r.getAttribute('data-key'),ok=(f==='all'||k===f||(f==='review'&&(k==='ai'||k==='failed')))&&(!v||r.getAttribute('data-text').indexOf(v)>=0);r.style.display=ok?'':'none';var x=r.nextElementSibling;if(x&&x.classList.contains('pqs'))x.style.display=ok?'':'none';if(ok)n++;});
+var rows=[].slice.call(document.querySelectorAll('.prow[data-key]')),q=document.getElementById('pq'),f='all',pg=0,PER={{ per_page }},picks=[].slice.call(document.querySelectorAll('.pick'));
+function show(){var v=q.value.toLowerCase().trim(),hit=[];rows.forEach(function(r){var ok=(f==='all'||r.getAttribute('data-f')===f)&&(!v||r.getAttribute('data-text').indexOf(v)>=0);if(ok)hit.push(r);r.style.display='none';var x=r.nextElementSibling;if(x&&x.classList.contains('pqs'))x.style.display='none';});
+  var pages=Math.max(1,Math.ceil(hit.length/PER));pg=Math.min(pg,pages-1);var a=pg*PER,b=Math.min(hit.length,a+PER);           /* v5 N04: 25 a page */
+  hit.slice(a,b).forEach(function(r){r.style.display='';var x=r.nextElementSibling;if(x&&x.classList.contains('pqs'))x.style.display='';});
   document.querySelectorAll('.pgrp').forEach(function(g){g.style.display=[].some.call(g.querySelectorAll('.prow'),function(r){return r.style.display!=='none'})?'':'none';});
-  document.getElementById('pnone').style.display=n?'none':'block';}
-q.addEventListener('input',show);
-document.querySelectorAll('.pchipf').forEach(function(b){b.addEventListener('click',function(){f=b.getAttribute('data-f');document.querySelectorAll('.pchipf').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')});show();});});
+  document.getElementById('pnone').style.display=hit.length?'none':'block';
+  document.getElementById('prange').textContent=(hit.length?a+1:0)+'–'+b+' of '+hit.length;document.getElementById('ppage').textContent='Page '+(pg+1)+' of '+pages;
+  document.getElementById('pprev').disabled=pg===0;document.getElementById('pnext').disabled=pg>=pages-1;document.getElementById('ppager').style.display=hit.length>PER?'flex':'none';}
+q.addEventListener('input',function(){pg=0;show();});
+document.getElementById('pprev').addEventListener('click',function(){pg=Math.max(0,pg-1);show();});
+document.getElementById('pnext').addEventListener('click',function(){pg++;show();});
+document.querySelectorAll('.pchipf').forEach(function(b){b.addEventListener('click',function(){f=b.getAttribute('data-f');pg=0;document.querySelectorAll('.pchipf').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')});show();});});
+show();
 function count(){var sel=picks.filter(function(p){return p.checked}),rd=sel.filter(function(p){return p.getAttribute('data-ready')==='1'});
   document.getElementById('pcount').textContent=sel.length+' selected'+(sel.length&&rd.length<sel.length?' ('+rd.length+' ready)':'');
   var b=document.getElementById('pissue');b.textContent='Issue '+rd.length;b.disabled=!rd.length;document.getElementById('pnos').value=rd.map(function(p){return p.value}).join(' ');
