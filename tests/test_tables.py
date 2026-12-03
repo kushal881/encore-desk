@@ -46,7 +46,7 @@ def _build(name, description="", answers=None):
 def test_conference_tables_are_refused_plainly():
     with pytest.raises(spec.CannotDraw) as e:
         _build("Vertex Conference Table L3600 D1200 H750")
-    assert "no approved starter template" in str(e.value) and "engine addition" in str(e.value)
+    assert "no approved starter template" in str(e.value) and "drawing improvement" in str(e.value)
 
 
 @pytest.mark.parametrize("name, description, answers, check", [

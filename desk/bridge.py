@@ -176,7 +176,7 @@ def upload(ref: str, no: int, pdf: UploadFile = File(None), dxf: UploadFile = Fi
            request_id: int = Form(0), request_text: str = Form(""), user=User):
     """Uploads a bridge drawing (a new version replaces the last; it needs the hand-check tick again)."""
     if not _may_upload(user):
-        raise HTTPException(403, "Only designers, coordinators and administrators can upload a bridge drawing")
+        raise HTTPException(403, "Only designers, coordinators and administrators can upload their own drawing")
     o, l = _line(ref, no)
     if l.cancelled_at:
         raise HTTPException(400, "Product %d was cancelled" % no)
@@ -184,7 +184,7 @@ def upload(ref: str, no: int, pdf: UploadFile = File(None), dxf: UploadFile = Fi
     if why:
         raise HTTPException(400, why)
     if pdf is None or not (pdf.filename or "").lower().endswith(".pdf"):
-        raise HTTPException(400, "Choose the bridge drawing as a PDF file")
+        raise HTTPException(400, "Choose the drawing as a PDF file")
     if dxf is not None and dxf.filename and not dxf.filename.lower().endswith(".dxf"):
         raise HTTPException(400, "The DXF file must end in .dxf")
     product = l.name.split("(")[0].strip()
@@ -194,7 +194,7 @@ def upload(ref: str, no: int, pdf: UploadFile = File(None), dxf: UploadFile = Fi
             rq = None
         text = " ".join((request_text or "").split())
         if rq is None and not text:
-            raise HTTPException(400, "A bridge drawing needs an engine request: pick this product's request or describe what the engine should learn")
+            raise HTTPException(400, "An own drawing needs a drawing improvement: pick this product's or describe what the desk should learn")
         if rq is None:
             rq = db.EngineRequest(order_ref=ref[:80], product=product, text=text[:2000], asked_by=user.name)
             s.add(rq); s.flush()
@@ -221,8 +221,8 @@ def upload(ref: str, no: int, pdf: UploadFile = File(None), dxf: UploadFile = Fi
         d.spec = dict(bridge=dict(upload=n, request=rq.id, by=user.name, at=db.now().isoformat(), checked_by="", checked_at="",
                                   files=sorted(k for k in files if k in ("pdf", "dxf", "bom"))),
                       item=dict(product_name=product, qty=int(l.qty or 0)))
-        s.add(db.Message(order_id=o.id, who="desk", text="Bridge drawing v%d uploaded for Product %d by %s (made outside the engine; engine request #%d). "
-                         "An administrator must tick '%s' before it can be issued." % (n, no, user.name, rq.id, CHECK)))
+        s.add(db.Message(order_id=o.id, who="desk", text="Own drawing v%d uploaded for Product %d by %s (made outside the desk; drawing improvement #%d). "
+                         "An administrator must tick '%s' before it can be sent." % (n, no, user.name, rq.id, CHECK)))
         s.commit()
     return RedirectResponse("/orders/%s/work#bridge%d" % (ref, no), status_code=303)
 
@@ -232,11 +232,11 @@ def hand_check(ref: str, no: int, user=User):
     """The administrator's tick: the bridge drawing was checked by hand, since the engine checks cannot run on it."""
     o, l = _line(ref, no)
     if not is_bridge(l):
-        raise HTTPException(400, "Product %d has no bridge drawing" % no)
+        raise HTTPException(400, "Product %d has no AI or own drawing" % no)
     if not may_tick(user, l.drawing):
         raise HTTPException(403, "Only an administrator can tick the hand check" + (" of a whole new product" if info(l.drawing).get("ai") else ""))
     if not auto_ok(l.drawing):
-        raise HTTPException(400, "The automatic checks of this bridge drawing failed: make it again before the hand check")
+        raise HTTPException(400, "The automatic checks of this drawing failed: make it again before the hand check")
     with db.Session() as s:
         d = s.get(db.OrderLine, l.id).drawing
         b = info(d)
@@ -244,7 +244,7 @@ def hand_check(ref: str, no: int, user=User):
             raise HTTPException(400, "Already checked by %s" % b["checked_by"])
         b.update(checked_by=user.name, checked_at=db.now().isoformat())
         d.spec = dict(d.spec, bridge=b)
-        s.add(db.Message(order_id=o.id, who="desk", text="Bridge drawing v%s of Product %d: '%s' ticked by %s." % (b.get("upload"), no, CHECK, user.name)))
+        s.add(db.Message(order_id=o.id, who="desk", text="Drawing v%s of Product %d: '%s' ticked by %s." % (b.get("upload"), no, CHECK, user.name)))
         s.commit()
     return RedirectResponse("/orders/%s/work#bridge%d" % (ref, no), status_code=303)
 
@@ -260,7 +260,7 @@ def redraw(request: Request, ref: str, no: int, confirm: str = Form(""), user=Us
     from .app import make_spec
     o, l = _line(ref, no)
     if not is_bridge(l):
-        raise HTTPException(400, "Product %d has no bridge drawing" % no)
+        raise HTTPException(400, "Product %d has no AI or own drawing" % no)
     open_q = sum(1 for q in l.questions if not q.answer)
     if open_q:
         raise HTTPException(400, "Answer the questions of Product %d on Specify first" % no)
@@ -281,7 +281,7 @@ def redraw(request: Request, ref: str, no: int, confirm: str = Form(""), user=Us
                 from .aibridge import compare_page
                 return compare_page(request, user, o, l, ver)
         except (spec_mod.CannotDraw, RuntimeError) as e:
-            s.add(db.Message(order_id=o.id, who="desk", text="Product %d: the engine (%s) still cannot draw it, so the bridge drawing stays. %s" % (no, ver, str(e)[:300])))
+            s.add(db.Message(order_id=o.id, who="desk", text="Product %d: the desk (%s) still cannot draw it, so the current drawing stays. %s" % (no, ver, str(e)[:300])))
             s.commit()
             return RedirectResponse("/orders/%s/work#bridge%d" % (ref, no), status_code=303)
         d = s.get(db.OrderLine, l.id).drawing
@@ -289,7 +289,7 @@ def redraw(request: Request, ref: str, no: int, confirm: str = Form(""), user=Us
         if l.last_rev is not None:                                        # issued products stay on their version unless moved on purpose
             s.add(db.Change(line_id=l.id, typed="Redraw on the engine", understood="drawn on the engine %s instead of the bridge drawing" % ver,
                             values={"use_engine": ver}, status="confirmed", by=user.name))
-        s.add(db.Message(order_id=o.id, who="desk", text="Product %d redrawn on the engine (%s) by %s: BRIDGE cleared.%s" % (
+        s.add(db.Message(order_id=o.id, who="desk", text="Product %d redrawn on the desk (%s) by %s: no longer an AI or own drawing.%s" % (
             no, ver, user.name, " Issue it as the next revision; send it to the client for approval if it differs from the approved drawing." if l.last_rev else "")))
         s.commit()
     return RedirectResponse("/orders/%s/view/%d" % (ref, no), status_code=303)

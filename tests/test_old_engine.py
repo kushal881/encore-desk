@@ -47,7 +47,7 @@ def test_older_engine_blocks_issue_until_drawn_again():
         pytest.skip("ENGINES_DIR not set")
     set_version(3, "v9")
     l = line(3)
-    assert not _ready(l) and "drawn with engines v9" in _why_not_ready(l) and "Draw the preview again" in _why_not_ready(l)
+    assert not _ready(l) and "drawn with drawing version v9" in _why_not_ready(l) and "Draw the preview again" in _why_not_ready(l)
     r = c.post(A + "/issue", data={"folder_no": "6", "nos": "3", "back": "issue"})
     with db.Session() as s:
         assert not s.query(db.Revision).join(db.OrderLine).filter(db.OrderLine.no == 3).count()
@@ -74,7 +74,7 @@ def test_product_kept_on_its_engines_is_exempt(monkeypatch):
     l = line(3); l.engine_for = "v11"
     assert _old_engine(l) == ""
     l.engine_for = None
-    assert "now %s" % engines.version_label() in _old_engine(l)
+    assert "now draws with %s" % engines.version_label() in _old_engine(l)
     monkeypatch.setenv("ENGINES_DIR", engines.ENGINES_DIR)
     c.post(A + "/draw", data={"no": "3"})
 

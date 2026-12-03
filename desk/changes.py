@@ -48,7 +48,7 @@ def understand(text, family):
     if m and family == "workstation":
         v["raceway_L"] = int(m.group(1)); said.append("raceway %d long" % v["raceway_L"])
     if not v:
-        return None, "I could not turn this into a change the engine can draw. If it is a new kind of detail, it needs an engine addition; you can ask for one below."
+        return None, "I could not turn this into a change the desk can draw. If it is a new kind of detail, it needs a drawing improvement; you can ask for one below."
     return v, "; ".join(said)
 
 
