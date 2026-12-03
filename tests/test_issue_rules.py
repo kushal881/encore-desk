@@ -101,7 +101,7 @@ def test_issue_rules(monkeypatch):
     v = c.get(A + "/view/1").text
     assert "Rev A" in v and "Preview, not issued" not in v and "Current preview</a>" not in v
     v = c.get(A + "/issue").text
-    assert "issued and approved" in v and "changed since, not issued" not in v.split("Issued drawings")[1].split("Combined PDF")[0].split("Product 2")[0]
+    assert "issued and approved" in v and "changed since, not issued" not in v.split("Sent before")[1].split("Combined PDF")[0].split("Product 2")[0]
 
 
 def test_issued_before_the_fix():
@@ -119,12 +119,12 @@ def test_issued_before_the_fix():
         l2.drawing.made_at = r2.issued_at - datetime.timedelta(hours=1); s.commit()
     v = c.get(A + "/view/2").text
     assert "Rev A" in v and "Preview, not issued" not in v and "Current preview</a>" not in v
-    iss = c.get(A + "/issue").text.split("Issued drawings")[1].split("Combined PDF")[0]
+    iss = c.get(A + "/issue").text.split("Sent before")[1].split("Combined PDF")[0]
     assert "Product 2" in iss and "changed since, not issued" not in iss
     with db.Session() as s:                                    # a change confirmed after the issue: it is listed as changed
         l2 = s.query(db.OrderLine).filter_by(no=2).one()
         s.add(db.Change(line_id=l2.id, typed="Product 2: 2 shelves", values={"model.shelves": 2}, status="confirmed", by="Sushil Singhal")); s.commit()
-    iss = c.get(A + "/issue").text.split("Issued drawings")[1].split("Combined PDF")[0]
+    iss = c.get(A + "/issue").text.split("Sent before")[1].split("Combined PDF")[0]
     assert "changed since, not issued" in iss
 
 

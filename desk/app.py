@@ -1857,6 +1857,34 @@ def email_send(request: Request, ref: str, kind: str = Form("first"), to: str = 
     return _back(ref, log.error)
 
 
+@app.post("/orders/{ref}/send")
+def send_to_client(request: Request, ref: str, folder_no: str = Form(""), nos: str = Form(""), kind: str = Form("first"),
+                   to: str = Form(""), cc: str = Form(""), subject: str = Form(""), body: str = Form(""), attach: str = Form(""),
+                   can_set: str = Form(""), can_approve: str = Form(""), auto_body: str = Form(""), user=User):
+    """v5 N05, Send to client: ONE button. The drawings ticked are issued (a new revision where one was sent before) and the
+    issued set is emailed to the client in the same step. Nothing ticked: the drawings already issued are emailed again."""
+    try:
+        to_ = issuing.emails(to)
+    except ValueError as x:
+        return _back(ref, str(x))
+    if not to_ or not subject.strip() or not body.strip():
+        return _back(ref, "Fill in To, Subject and Message.")
+    if nos.strip() == "none":
+        return _back(ref, "Tick at least one drawing to send.")
+    if re.findall(r"\d+", nos):
+        try:
+            issue(ref, folder_no=folder_no, nos=nos, back="issue", user=user)
+        except HTTPException as x:
+            return _back(ref, str(x.detail))
+        if auto_body and body.strip() == auto_body.strip():          # message not edited: list the numbers just given
+            o = load(ref)
+            revs = ["%s Rev %s" % (r.number, r.rev) for _, r in _current(o)]
+            kind = "revised" if any(r.rev != "A" for _, r in _current(o)) else kind
+            subject, body = issuing.fill(kind, o.source_ref, o.client.name, (o.client.contact or "").split(",")[0].strip(), revs, user.name)
+    return email_send(request, ref, kind=kind, to=to, cc=cc, subject=subject, body=body, attach=attach, can_set=can_set,
+                      can_approve=can_approve, user=user)
+
+
 @app.post("/orders/{ref}/answer-from-client/{rid}")
 async def client_answer(request: Request, ref: str, rid: int, user=User):
     """Records the client's answer on one issued drawing, given by email or phone: approved, or changes asked.
