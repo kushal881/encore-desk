@@ -64,11 +64,18 @@ jobs:
           pip install -r requirements.txt pytest
           if [ -f approved_engines/tool/requirements.txt ]; then pip install -r approved_engines/tool/requirements.txt; fi
 
+      - name: Install the browser for the screen and click tests (v5 N15)
+        run: |
+          pip install playwright==1.63.0
+          # the runner's Ubuntu may be newer than Playwright knows: then use the Ubuntu 24.04 build (Chrome's libraries are on the runner)
+          python -m playwright install --with-deps chromium || PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 python -m playwright install chromium
+
       - name: Run all tests
         env:
           ENGINES_DIR: ${{ github.workspace }}/approved_engines
           TEST_ENGINES_SRC: ${{ github.workspace }}/approved_engines
           TEST_POSTGRES_URL: postgresql://postgres:test@localhost:5432/desk_test
+          SCREEN_TESTS_REQUIRED: "1"
         run: python tests/run_all.py
 
   image:
