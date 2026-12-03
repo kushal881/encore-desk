@@ -64,6 +64,11 @@ jobs:
           pip install -r requirements.txt pytest
           if [ -f approved_engines/tool/requirements.txt ]; then pip install -r approved_engines/tool/requirements.txt; fi
 
+      - name: Install the browser for the screen and click tests (v5 N15)
+        run: |
+          pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
+
       - name: Run all tests
         env:
           ENGINES_DIR: ${{ github.workspace }}/approved_engines
