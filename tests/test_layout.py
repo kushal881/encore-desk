@@ -32,7 +32,8 @@ def test_staff_layout():
 def test_admin_layout():
     c.post("/logout"); c.post("/login/dev/1")                                    # Kushal, the administrator
     h = c.get("/").text
-    assert MENU_ENGINE in h and "<div class=\"sub\">Drawing improvements</div>" in h
+    assert "<div class=\"sub\">Drawing improvements</div>" in h                  # the dashboard tile
+    assert 'href="/engine-requests"' in c.get("/settings").text                 # v5 N09: from Settings, not the side panel
     assert 'class="item on"' in h                                                # Dashboard marked as the current page
     h = c.get("/engine-requests").text
     assert 'class="sidenav"' in h and "Back to the previous page" in h
