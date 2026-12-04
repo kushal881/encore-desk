@@ -23,6 +23,14 @@
     {% else %}<div class="sub small">The desk uses its sample quotations until ODOO_URL and ODOO_KEY are set in Railway.</div>{% endif %}
     <div class="small">Reads: quotations, customers, contacts, addresses, invoices and payments.</div>
     <div class="small">Never writes: quotations and customers are made only in Odoo.</div>
+    <div id="odoo-sync" style="display:flex;flex-direction:column;gap:6px;border-top:1px solid #EEECE6;padding-top:8px;margin-top:4px">
+      <div style="font-weight:600">Clients, contacts and addresses</div>
+      <div class="small">Copied from Odoo{% if odoo.minutes %} every {{ odoo.minutes }} minutes{% endif %}: {{ odoo.n_clients }} clients, {{ odoo.n_contacts }} contacts, {{ odoo.n_addresses }} addresses. Add or change them in Odoo; they appear here after the next sync.</div>
+      {% if odoo.sync %}<div class="small" id="odoo-sync-last">Last sync {{ odoo.sync.at|when }}{% if odoo.sync.by %} by {{ odoo.sync.by }}{% endif %}:
+        {% if odoo.sync.ok %}<span>{{ odoo.sync.text }}</span>{% else %}<span class="tag bad">Not done</span> {{ odoo.sync.text }}{% endif %}</div>
+      {% else %}<div class="sub small" id="odoo-sync-last">Not synced yet.</div>{% endif %}
+      <form method="post" action="/settings/odoo-sync"><button class="sm">Sync now</button></form>
+    </div>
   </div>
 
   <div class="card" id="email" style="gap:10px">
