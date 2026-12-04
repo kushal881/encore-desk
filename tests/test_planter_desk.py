@@ -86,3 +86,27 @@ def test_old_data_ai_waiting_and_issued():
     l = NS(name=P19[0], description=P19[1], qty=1)
     sp = spec.build(engines.ENGINES_DIR, ORDER, l, read_line(*P19), {"style": "Straight", "plants": "Live"}, 1, changes={"L": 900}, finish=GREY)
     assert sp["model"]["type"] == "planter_storage" and sp["model"]["L"] == 900
+
+
+def test_new_planter_standard_keys():
+    """Desk #177 (Kushal 3-Dec-2026): every new planter storage is sent with planter_on_storage and continuous_ends.
+    Artificial plants keep their own plants value (the engine keeps the particle-board top); an empty plants answer still
+    asks; a planter already issued is remade from its own issued spec and is never given the new keys."""
+    _need()
+    for answers in ({"style": "Straight", "plants": "Live"}, {"style": "Curved ends", "plants": "Artificial"}):
+        m = _build(*P19, answers=answers)["model"]
+        assert m["planter_on_storage"] is True and m["continuous_ends"] is True
+    m = _build(*P19, answers={"style": "Curved ends", "plants": "Artificial"})["model"]
+    assert m["plants"] == "artificial" and m["style"] == "curved"
+    with pytest.raises(spec.CannotDraw) as e:                            # empty plants answer: still asked, never guessed
+        _build(*P19, answers={"style": "Curved ends", "plants": ""})
+    assert "artificial or live plants" in str(e.value)
+    issued = _build(*P19, answers={"style": "Curved ends", "plants": "Live"})
+    for k in ("planter_on_storage", "continuous_ends"):                  # as it was sent before 3 Dec
+        issued["model"].pop(k)
+    again = spec.remake(ORDER, NS(name=P19[0], description=P19[1], qty=1, no=1), issued, 1)
+    assert "planter_on_storage" not in again["model"] and "continuous_ends" not in again["model"]
+    # an AI change waiting / confirmed change on a new planter keeps the standard
+    l = NS(name=P19[0], description=P19[1], qty=1)
+    sp = spec.build(engines.ENGINES_DIR, ORDER, l, read_line(*P19), {"style": "Straight", "plants": "Live"}, 1, changes={"L": 900}, finish=GREY)
+    assert sp["model"]["L"] == 900 and sp["model"]["planter_on_storage"] is True
