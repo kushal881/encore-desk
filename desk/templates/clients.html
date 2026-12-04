@@ -12,7 +12,7 @@
     <div class="scroll"><table>
       <tr><th>Client</th><th>GSTIN</th><th style="text-align:right">Quotations</th><th style="text-align:right">Contacts</th><th></th></tr>
       {% for r in rows %}
-      <tr><td><b>{{ r.name }}</b>{% if not r.odoo %} <span class="tag dim" title="Made on the desk from a quotation; matched to Odoo at the next sync">desk only</span>{% endif %}</td>
+      <tr><td><a href="/clients/{{ r.id }}"><b>{{ r.name }}</b></a>{% if not r.odoo %} <span class="tag dim" title="Made on the desk from a quotation; matched to Odoo at the next sync">desk only</span>{% endif %}</td>
         <td class="sub small">{{ r.gst or '—' }}</td><td style="text-align:right">{{ r.quotations }}</td><td style="text-align:right">{{ r.contacts }}</td>
         <td style="text-align:right"><a class="btn" style="padding:4px 12px" href="/projects?show=All&q={{ r.name|urlencode }}" aria-label="Open the quotations of {{ r.name }}">Quotations</a></td></tr>
       {% else %}
