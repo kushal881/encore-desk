@@ -391,13 +391,38 @@ def whole_frame(engines_dir):
     return knows(engines_dir, "u_joint_any_size")
 
 
+# The MS sections the engine's "ms_section" knows (engines #58): True = the light welded 45 deg frame (C and loop legs only).
+MS_WELDED = {"50x50": False, "40x40": False, "50x25": False, "40x20": False, "25x25": True, "20x20": True}
+
+
+def ms_section_for(fr, m, engines_dir):
+    """E58: the "ms_section" to send for the quotation's pipe, or "" to keep setting the members one by one (an engine without
+    the option, a pipe size it does not know, no pipe given). A welded section on a leg other than C or loop stops plainly."""
+    if not (fr and fr.get("pipe")) or not knows(engines_dir, "ms_section"):
+        return ""
+    lo, hi = sorted(int(v) for v in fr["pipe"])
+    key = "%dx%d" % (hi, lo)
+    if key not in MS_WELDED:
+        return ""
+    if MS_WELDED[key] and m.get("leg", "loop") not in ("loop", "c"):
+        raise CannotDraw("The quotation asks for a %d x %d MS frame. That light frame is welded at 45 degrees and is made only with C or "
+                         "loop legs, not with this leg." % (hi, lo))
+    return key
+
+
 def _metal_table(spec, m, L, D, H, fields, fr, name, description, finish, engines_dir=None):
     """A desk / office table on a metal frame, on the approved workstation leg (C, loop or tilted): the leg's approved design, with
     the pipe size and powder-coating colour the quotation gives (values in this product's file only; the engine draws it and
     its checks still apply). No pin-up screen, raceway or grommet unless the quotation asks for them."""
     tt = _mm(fields.get("table top") or fields.get("top"), m.get("top_t", 25))
     m.update(top_t=tt, frame_L=L - 20, frame_D=D - 20, frame_H=H - tt)
-    if fr.get("pipe"):                                                 # Kushal 1-Dec-2026: the whole frame in the quotation's pipe
+    sec = ms_section_for(fr, m, engines_dir)
+    if sec:                                                            # E58 (engines #58): one setting, every frame member in it
+        m["ms_section"] = sec
+        m["pipe"] = sorted(int(v) for v in fr["pipe"])                 # legs, as before (the engine sizes every other member)
+        if L <= 1200 and D <= 600 and not MS_WELDED[sec]:
+            m["two_beams"] = True                                      # as below: small tables take two beams
+    elif fr.get("pipe"):                                               # Kushal 1-Dec-2026: the whole frame in the quotation's pipe
         lo, hi = fr["pipe"]
         m["pipe"] = [lo, hi]                                           # legs
         if whole_frame(engines_dir):                                   # beams too, with their U-bracket joints (engine option)
@@ -427,7 +452,8 @@ def _metal_table(spec, m, L, D, H, fields, fr, name, description, finish, engine
                     if f.source == "estimate":
                         sw["use"] += " (colour indicative)"
     spec["frame_read"] = dict(text=fr.get("text", ""), leg=fr.get("leg", ""), pipe=list(fr["pipe"]) if fr.get("pipe") else None,
-                              coat=fr.get("coat", ""), whole_frame=bool(fr.get("pipe")) and whole_frame(engines_dir))
+                              coat=fr.get("coat", ""), whole_frame=bool(sec) or (bool(fr.get("pipe")) and whole_frame(engines_dir)),
+                              ms_section=sec)
 
 
 def _metal_edge(spec, m, edge):

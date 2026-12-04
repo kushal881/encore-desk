@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Purchase · Encore drawing desk{% endblock %}
+{% block body %}
+{# v5 N14 (mockup v5, Purchase): quotations with bought-out items. Read only. #}
+<div class="page">
+  <h1 style="margin:0;font-size:22px">Purchase</h1>
+  <form method="get" action="/purchase"><input type="search" name="q" value="{{ q }}" placeholder="Search quotation, job order or client" aria-label="Search purchase" style="width:100%"></form>
+  <div class="card">
+    <div class="scroll"><table>
+      <tr><th>Quotation</th><th>Job order</th><th>Client</th><th style="text-align:right">Bought-out items</th></tr>
+      {% for r in rows %}
+      <tr><td style="white-space:nowrap"><a href="/purchase/{{ r.ref }}"><b>{{ r.ref }}</b></a></td><td>{{ r.job or '—' }}</td><td>{{ r.client }}</td>
+        <td style="text-align:right">{{ r.lines }} line{{ 's' if r.lines != 1 }} · qty {{ r.qty }}</td></tr>
+      {% else %}
+      <tr><td colspan="4" class="sub" style="text-align:center;padding:20px">{% if q %}No quotations match "{{ q }}".{% else %}No bought-out items on any active quotation.{% endif %}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% if pages > 1 %}<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;padding-top:8px">
+      {% set qs = '&q=' ~ (q|urlencode) if q else '' %}
+      <span class="sub">{{ page * per + 1 }}–{{ [found, page * per + per]|min }} of {{ found }}</span>
+      <a class="btn sm" aria-label="First page" href="?page=0{{ qs }}">«</a><a class="btn sm" aria-label="Previous page" href="?page={{ [page - 1, 0]|max }}{{ qs }}">‹</a>
+      <span class="sub">Page {{ page + 1 }} of {{ pages }}</span>
+      <a class="btn sm" aria-label="Next page" href="?page={{ [page + 1, pages - 1]|min }}{{ qs }}">›</a><a class="btn sm" aria-label="Last page" href="?page={{ pages - 1 }}{{ qs }}">»</a></div>{% endif %}
+  </div>
+  <div class="sub small">Bought-out items are the quotation lines with the Odoo route Buy (not Manufacture), and every chair. Services, installation and transport are not listed.</div>
+</div>
+{% endblock %}
