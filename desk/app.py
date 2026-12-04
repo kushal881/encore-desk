@@ -395,6 +395,24 @@ def timeline(o):
     return [e for _, _, e in sorted(ev, key=lambda x: (x[0].replace(tzinfo=None), x[1]))]
 
 
+DESIGN_STAGES = ("drawing", "issued")                                  # v5 N09: "In design" = not yet sent to the client
+
+
+def design_count():
+    """v5 N09: quotations on the desk in design (stage drawing or issued, not archived): the count beside Design in the side
+    panel, the same rule as the dashboard's In design tile. 0 on any error (a count never stops a page)."""
+    try:
+        from types import SimpleNamespace as _NS
+        with db.Session() as s:
+            live = {i for (i,) in s.execute(select(db.Order.id).where(db.Order.archived_at.is_(None)))}
+            steps = {}
+            for oid, kind in s.execute(select(db.Step.order_id, db.Step.kind).order_by(db.Step.id)):
+                steps.setdefault(oid, []).append(_NS(kind=kind))
+        return sum(1 for oid in live if stage_of(steps.get(oid, []))[0] in DESIGN_STAGES)
+    except Exception:                                                  # noqa: BLE001
+        return 0
+
+
 def ctx(user, **kw):
     with db.Session() as s:
         waiting = len(s.scalars(select(db.EngineRequest).where(db.EngineRequest.status == "asked")).all())
@@ -412,19 +430,28 @@ def ctx(user, **kw):
     newer = engines.NEWER if user.role == "admin" else ""                # a newer approved engine version: administrators only
     kw.setdefault("engines_newer", newer)
     kw.setdefault("engines_popup", bool(newer) and (getattr(user, "engines_dismissed", "") or "") != newer)
+    kw.setdefault("design_open", design_count())                     # v5 N09: the count beside Design in the side panel
     return dict(user=user.name, role=auth.ROLES.get(user.role, user.role) if lv != "admin2" else "Secondary administrator", is_admin=user.role == "admin",
                 sees_production=auth.sees_production(user), sees_client=auth.sees_client(user), is_production=user.role == "production",
                 is_approver=lv in ("admin", "admin2"), approvals_waiting=waiting + ch_waiting, my_tasks=tasks, engine_version=engines.version(), requests_waiting=waiting, **kw)
 
 
+# v5 N09: the dashboard's tiles count quotations by stage (mockup v5); a tile lists that stage's drawings below.
+TILES = (("design", "In design"), ("client", "With client"), ("waiting", "Waiting order"), ("making", "In production"))
+TILE_STAGES = dict(design=DESIGN_STAGES, client=("sent",), waiting=("approved",), making=("production",))
+STEPS_PER_PAGE = 25
+
+
 @app.get("/", response_class=HTMLResponse)
-def home(request: Request, show: str = "active", focus: str = "", tour: int = 0, user=User):
+def home(request: Request, show: str = "active", focus: str = "", tour: int = 0, np: int = 0, user=User):
     """The dashboard: every project the desk holds, where each stands, and what is waiting."""
     if user.role == "production":                                       # production's own home page
         return RedirectResponse("/production", status_code=303)
     mysteps = []
-    rows, items, count = [], [], dict(active=0, pending=0, with_client=0, approved=0, production=0, completed=0)
-    titles = dict(active="All drawings of active projects", pending="Drawings pending", with_client="Drawings with client", approved="Drawings approved", production="Drawings in production")
+    rows, items, count = [], [], dict(active=0, pending=0, with_client=0, approved=0, production=0, completed=0, design=0, client=0, waiting=0, making=0)
+    titles = dict(active="All drawings of active projects", pending="Drawings pending", with_client="Drawings with client", approved="Drawings approved", production="Drawings in production",
+                  design="Drawings of quotations in design", client="Drawings of quotations with the client",
+                  waiting="Drawings of quotations waiting for the order", making="Drawings of quotations in production")   # old links (pending, approved ...) keep working
     focus = focus if focus in titles else ""
     with db.Session() as s:
         for o in s.scalars(select(db.Order).order_by(db.Order.id.desc())):
@@ -443,10 +470,14 @@ def home(request: Request, show: str = "active", focus: str = "", tour: int = 0,
                 count["with_client"] += st in ("issued", "sent")
                 count["approved"] += st == "approved"
                 count["production"] += st == "production"
+                for k, sts in TILE_STAGES.items():                       # v5 N09: quotations by stage
+                    if st in sts:
+                        count[k] += 1
             if st != "completed":
                 for l in o.lines:
                     r = l.revisions[-1] if l.revisions else None
-                    hit = dict(active=True, pending=r is None, with_client=bool(r) and st in ("issued", "sent"), approved=bool(r) and st == "approved", production=bool(r) and st == "production").get(focus, False)
+                    hit = dict(active=True, pending=r is None, with_client=bool(r) and st in ("issued", "sent"), approved=bool(r) and st == "approved", production=bool(r) and st == "production",
+                               **{k: st in sts for k, sts in TILE_STAGES.items()}).get(focus, False)
                     if hit:
                         can_view = bool(r) or bool(l.drawing and l.drawing.status == "preview")
                         state = "%s Rev %s" % (r.number, r.rev) if r else "Could not be drawn" if l.drawing and l.drawing.status == "failed" else "Preview, not issued" if l.drawing else "Not drawn yet"
@@ -478,7 +509,10 @@ def home(request: Request, show: str = "active", focus: str = "", tour: int = 0,
     with db.Session() as s:
         bridges = len(bridge.open_bridges(s)) if auth.level(user) in ("admin", "admin2") else 0
     from .layoutapprove import needs as _layout_needs               # issues #102 / #103: layouts to approve, site sizes missing
-    return T.TemplateResponse(request, "dashboard.html", ctx(user, layouts=_layout_needs(user), bridges=bridges, tour_tags=for_desk(user, bool(tour)), mysteps=mysteps[:12], rows=rows, count=count, show=show, samples=samples, odoo=odoo, odoo_on=ODOO.configured, quotes=quotes, stage_note=ODOO.stage_note, focus=focus, items=items, focus_title=titles.get(focus, ""),
+    steps_pages = max(1, -(-len(mysteps) // STEPS_PER_PAGE))             # v5 N09: Your next steps, 25 a page
+    np = min(max(0, np), steps_pages - 1)
+    return T.TemplateResponse(request, "dashboard.html", ctx(user, layouts=_layout_needs(user), bridges=bridges, tour_tags=for_desk(user, bool(tour)), mysteps=mysteps[np * STEPS_PER_PAGE:(np + 1) * STEPS_PER_PAGE], steps_total=len(mysteps),
+                                                                  np=np, steps_pages=steps_pages, tiles=TILES, rows=rows, count=count, show=show, samples=samples, odoo=odoo, odoo_on=ODOO.configured, quotes=quotes, stage_note=ODOO.stage_note, focus=focus, items=items, focus_title=titles.get(focus, ""),
                                                                   hide_back=not focus and show == "active"))
 
 
@@ -2870,6 +2904,8 @@ from . import references                                              # issue #7
 app.include_router(references.router)
 from . import odoosync                                                # v5 N08: Odoo clients, contacts, addresses (read only)
 app.include_router(odoosync.router)
+from . import clientlist                                              # v5 N09: the Clients section
+app.include_router(clientlist.router)
 
 
 from . import bridge                                                  # issue #73: bridge products (drawings made outside the engine)

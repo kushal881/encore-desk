@@ -26,7 +26,7 @@ def test_dashboard_labels_empty():
     c.post("/login/dev/3")                                                        # a coordinator, nothing on the desk yet
     h = c.get("/").text
     words_ok(h)
-    for t in ("Drawings pending", "With client", "Approved", "In production", "No active projects.", "Start a new project", "Samples:"):
+    for t in ("In design", "With client", "Waiting order", "In production", "No active projects.", "Start a new project", "Samples:"):   # v5 N09 tiles
         assert t in h, t
     assert '<a class="btn" href="/new" style="padding:8px 16px;font-weight:600">Start</a>' in h
     assert 'class="qhelp"' in h and 'aria-label="About new projects"' in h          # the explanation sits behind "?"

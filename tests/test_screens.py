@@ -153,7 +153,7 @@ def _sideways(page):
 
 
 def _screens(cases):
-    out = ["/", "/projects", A, A + "/work", A + "/products", A + "/files", A + "/issue", A + "/changes", "/settings", "/approvals"]
+    out = ["/", "/projects", A, A + "/work", A + "/products", A + "/files", A + "/issue", A + "/changes", "/settings", "/approvals", "/clients"]
     for k in ("drawn", "approved", "old_bridge", "ai_waiting"):
         if k in cases:
             out += [A + "/view/%d" % cases[k]]
