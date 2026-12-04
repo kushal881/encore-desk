@@ -76,3 +76,74 @@ def part_at(parts, x, y, pad=0.004):
     _, _, _, q = max(hits, key=lambda h: (h[1], h[0], h[2]))
     name = plain_name(q["part"])
     return dict(part=q["part"], view=q["view"], name=name, where="%s (%s)" % (name, VIEWS.get(q["view"], q["view"])))
+
+
+# ---- v5 N17: where a question's pin goes on the sheet (the other direction: question -> part -> spot) ----------------------
+# question key -> the engine part names it is about (regular expressions on the part name). The first that is on the sheet wins.
+# None = the product as a whole (its outline in the view).
+TOPICS = {
+    "size": None, "note": None, "family": None, "style": None,
+    "drawers": [r"(unit_b\d+_)?drawer_front", r"drawer\d*_box_front", r"(unit_b\d+_)?d\d+_"],
+    "shelves": [r"(unit_b\d+_)?shelf"],
+    "hinge": [r"(unit_b\d+_)?shutter"],
+    "handles": [r"(unit_b\d+_)?handle"],
+    "unit": [r"unit_b\d+_", r"unit_"],
+    "plants": [r"planter_wall", r"planter"],
+    "base_run": [r"(unit_)?b\d+_", r"base"],
+    "wall_run": [r"(unit_)?w\d+_", r"wall"],
+}
+PIN_VIEWS = ("front", "iso", "side", "top")
+GROUPS = {"base_run": "Base units", "wall_run": "Wall units", "unit": "Side unit"}   # these point at the whole group of parts
+
+
+def _centre(boxes):
+    x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    x1, y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+    return round((x0 + x1) / 2, 4), round((y0 + y1) / 2, 4)
+
+
+def _clear_spot(parts, q):
+    """A point on part q that reads back as q (not a handle or lock drawn over its middle): the middle first, then points
+    a quarter and a third in from its edges. -> (x, y)."""
+    b, own = q["box"], plain_name(q["part"]).split(" (")[0]
+    for fx, fy in ((.5, .5), (.25, .5), (.75, .5), (.5, .25), (.5, .75), (.25, .25), (.75, .25), (.25, .75), (.75, .75), (.33, .5), (.67, .5)):
+        x, y = round(b[0] + (b[2] - b[0]) * fx, 4), round(b[1] + (b[3] - b[1]) * fy, 4)
+        hit = part_at(parts, x, y)
+        if hit and hit["name"].split(" (")[0] == own:
+            return x, y
+    return _centre([b])
+
+
+def pin_spot(parts, key):
+    """Where the pin for question `key` goes on sheet 1: the middle of the parts it is about, in the front view (else
+    isometric, side, top); for a question about the whole product, the middle of the product. Parts drawn solid are
+    preferred to dashed ones. -> dict(x, y, view, part, name) as fractions of the sheet from its top-left corner (the same
+    way markers are kept; hidden = the part is drawn dashed there, behind another), or None: no part map (a drawing made before it), an unknown question, or nothing of it on the sheet."""
+    if not parts or not key:
+        return None
+    key = str(key).split(":")[0].strip().lower()
+    if key not in TOPICS:
+        return None
+    seen = [q for q in parts if q.get("kind") not in SKIP and q.get("box")]
+    pats = TOPICS[key]
+    for view in PIN_VIEWS:
+        here = [q for q in seen if q.get("view") == view]
+        if not here:
+            continue
+        if pats is None:
+            hit = [q for q in here if not q.get("hidden")] or here
+            x, y = _centre([q["box"] for q in hit])
+            return dict(x=x, y=y, view=view, part="", hidden=False, name="The product (%s)" % VIEWS.get(view, view))
+        for pat in pats:
+            hit = [q for q in here if re.match(pat, q["part"])]
+            if not hit:
+                continue
+            solid = [q for q in hit if not q.get("hidden")] or hit
+            if key in GROUPS:
+                x, y = _centre([q["box"] for q in solid])
+                return dict(x=x, y=y, view=view, part="", hidden=False, name="%s (%s)" % (GROUPS[key], VIEWS.get(view, view)))
+            # one pin for the group, on its first member (the first drawer, the first shutter ...), not between two
+            first = min(solid, key=lambda q: (q["box"][1], q["box"][0]))
+            x, y = _clear_spot(parts, first)
+            return dict(x=x, y=y, view=view, part=first["part"], hidden=bool(first.get("hidden")), name="%s (%s)" % (plain_name(first["part"]), VIEWS.get(view, view)))
+    return None
