@@ -118,6 +118,10 @@ def _planter(spec, m, L, D, H, name, description, answers):
     keep = {k: m[k] for k in ("t", "back_t", "gap", "top_rgb", "edgeband", "edgeband_rgb") if k in m}
     m.clear()
     m.update(type="planter_storage", L=L, D=D, H=H, style=style, plants=plants, **keep)
+    # Kushal 3-Dec-2026 (desk #177, engines proposal #88): the standard for every new planter storage. The storage top is the
+    # planter bottom (no separate planter base; HDHMR for live plants) and, on curved planters, each end is one continuous
+    # flexi wall from the base to the planter top. Issued drawings keep the drawing they were sent with (never redrawn).
+    m.update(planter_on_storage=True, continuous_ends=True)
     if re.search(r"\bm\.?s\.?\s*frame|metal\s+frame", "%s %s" % (name, description), re.I):
         m["base"] = "ms_frame"
     spec["hardware"] = [dict(id="HW-01", desc="Soft-close hinge, 2 per shutter", image=None)]
