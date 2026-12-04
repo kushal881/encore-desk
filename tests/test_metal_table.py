@@ -22,6 +22,19 @@ DESC = ("Size : L1500 D750 H750\nFrame : 40x40mm MS C leg Powder Coated\nPowder 
 WHITE = lambda text, kind: NS(hex="#EEEEEA", source="estimate")
 
 
+def eff(m):
+    """The frame as the engine draws it: with E58's "ms_section" the engine fills in every member's size itself."""
+    if not m.get("ms_section"):
+        return m
+    import importlib.util
+    sp_ = importlib.util.spec_from_file_location("ed_for_test", os.path.join(engines.ENGINES_DIR, "tool", "encore_drawing.py"))
+    ed = importlib.util.module_from_spec(sp_)
+    sys.path.insert(0, os.path.join(engines.ENGINES_DIR, "tool"))
+    sp_.loader.exec_module(ed)
+    return {k: (sorted(v) if k == "pipe" and isinstance(v, (list, tuple)) else list(v) if isinstance(v, tuple) else v)
+            for k, v in ed.ms_section_model(dict(m, pipe=tuple(m.get("pipe", (25, 50))))).items()}
+
+
 def _build(name=NAME, description=DESC, answers=None):
     l = NS(name=name, description=description, qty=2)
     return spec.build(engines.ENGINES_DIR, ORDER, l, read_line(name, description), answers or {}, 1, finish=WHITE)
@@ -51,7 +64,8 @@ def test_built_on_the_approved_c_leg():
     if not engines.ENGINES_DIR:
         pytest.skip("ENGINES_DIR not set")
     sp = _build()
-    m = sp["model"]
+    m = eff(sp["model"])
+    assert sp["model"].get("ms_section") == ("40x40" if spec.knows(engines.ENGINES_DIR, "ms_section") else None)   # E58
     assert (m["type"], m["leg"], m["pipe"], m["L"], m["D"], m["H"], m["top_t"], m["frame_H"]) == ("workstation_loop", "c", [40, 40], 1500, 750, 750, 25, 725)
     assert not any(k in m for k in ("screen", "raceway", "grommet"))                    # an office table: none asked
     sw = {x["use"].split(" (")[0]: x["code"] for x in sp["swatches"]}
@@ -72,6 +86,7 @@ def test_whole_frame_only_on_an_engine_that_joints_any_beam(monkeypatch):
     ("u_joint_any_size", encore-engines branch engine-beam-joint-any-size); an older version keeps the 50 x 25 beams and joints."""
     if not engines.ENGINES_DIR:
         pytest.skip("ENGINES_DIR not set")
+    monkeypatch.setattr(spec, "ms_section_for", lambda fr, m, d: "")          # an engine version before "ms_section" (E58)
     monkeypatch.setattr(spec, "whole_frame", lambda d: False)
     m = _build()["model"]
     assert m["pipe"] == [40, 40] and not any(k in m for k in ("rail", "zee_beam", "u_joint_any_size", "two_beams"))
@@ -118,7 +133,8 @@ def test_large_tables_no_size_limit(size, cross, legs, joints):
         pytest.skip("ENGINES_DIR not set")
     m = _build(description=DESC.replace("L1500 D750", size))["model"]
     assert (m.get("cross_beams"), m.get("support_legs"), m.get("joints")) == (cross, legs, joints)
-    assert m["beam_section"] == ([40, 40] if spec.whole_frame(engines.ENGINES_DIR) else [50, 50]) and "two_beams" not in m
+    whole = m.get("ms_section") or spec.whole_frame(engines.ENGINES_DIR)
+    assert eff(m)["beam_section"] == ([40, 40] if whole else [50, 50]) and "two_beams" not in m
     sp = _build(description=DESC.replace("L1500 D750", size))
     files = engines.draw(sp, "metal/large%s" % size[1:5])
     assert all(c["ok"] for c in files["checks"]), files["checks"]

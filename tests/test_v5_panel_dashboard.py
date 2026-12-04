@@ -51,7 +51,7 @@ def test_empty_desk():
 
 def test_side_panel_per_role():
     as_(1)                                                                       # administrator
-    assert panel(c.get("/").text) == ["Dashboard", "Clients", "Design", "Production", "Settings"]
+    assert panel(c.get("/").text) == ["Dashboard", "Clients", "Design", "Production", "Purchase", "Settings"]
     s = c.get("/settings").text
     assert all('href="%s"' % u in s for u in ("/users", "/standards", "/engine-requests", "/approvals", "/guide"))
     p = c.get("/projects").text

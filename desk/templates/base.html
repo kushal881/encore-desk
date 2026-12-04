@@ -107,11 +107,12 @@ details.qhelp[open]>summary{border-color:#0E6B5C;color:#0E6B5C}
   <a href="/guide" class="item {{ 'on' if nav == 'guide' }}">Guide</a>
   {% else %}
   {# v5 N09 (mockup v5): Dashboard, Clients, Design, Production, Settings. Users, Standards, Approvals, Drawing improvements and the
-     Guide open from Settings; New project and Past orders / Remake from Design. Purchase joins with N14. #}
+     Guide open from Settings; New project and Past orders / Remake from Design. Purchase (N14) after Production. #}
   <a href="/" class="item {{ 'on' if nav == 'dash' }}">Dashboard</a>
   <a href="/clients" class="item {{ 'on' if nav == 'clients' }}">Clients</a>
   <a href="/projects" class="item {{ 'on' if nav in ('projects', 'new') }}">Design{% if design_open %}<span class="count" style="margin-left:auto" title="Quotations in design">{{ design_open }}</span>{% endif %}</a>
   {% if sees_production %}<a href="/production" class="item {{ 'on' if nav == 'production' }}">Production</a>{% endif %}
+  <a href="/purchase" class="item {{ 'on' if nav == 'purchase' }}">Purchase{% if purchase_open %}<span class="count" style="margin-left:auto" title="Quotations with bought-out items">{{ purchase_open }}</span>{% endif %}</a>
   {% if is_approver %}<a href="/settings" class="item {{ 'on' if nav in ('settings', 'users', 'standards', 'appr', 'eng', 'guide') }}">Settings{% if approvals_waiting %}<span class="count" style="margin-left:auto" title="Approvals waiting">{{ approvals_waiting }}</span>{% endif %}</a>
   {% else %}<a href="/guide" class="item {{ 'on' if nav == 'guide' }}">Guide</a>{% endif %}
   {% if not is_admin %}<a href="/my-requests" class="item {{ 'on' if nav == 'mine' }}">My requests{% if my_tasks %}<span class="count" style="margin-left:auto">{{ my_tasks }}</span>{% endif %}</a>{% endif %}
