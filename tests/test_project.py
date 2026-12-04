@@ -58,7 +58,7 @@ def test_project():
         assert sorted(m.no for m in s.query(db.Mark)) == [1, 2]                # numbers run on from the highest one in use
     # dashboard numbers open their drawings
     d = c.get("/").text
-    assert 'href="/?focus=pending#drawings"' in d and "Drawings pending (" not in d
+    assert 'href="/?focus=design#drawings"' in d and "Drawings pending (" not in d             # v5 N09 tile; old links below still work
     d = c.get("/?focus=pending").text
     assert "Drawings pending (3)" in d and d.count(A + "/view/") >= 3 and "Preview, not issued" in d
     c.post(A + "/issue", data={"folder_no": "6"})

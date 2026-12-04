@@ -8,8 +8,9 @@
     <a class="btn primary" style="padding:6px 14px" href="{{ '/guide/directors' if is_approver else '/guide' }}">Open</a>
     <form method="post" action="/guide/dismiss"><button class="sm" aria-label="Hide this card">Hide</button></form></div>{% endif %}
   <div class="tiles">
-    {% for k, n, t in (('active', count.active, 'Active projects'), ('pending', count.pending, 'Drawings pending'), ('with_client', count.with_client, 'With client'), ('approved', count.approved, 'Approved'), ('production', count.production, 'In production')) %}
-    <a class="tile {{ 'on' if focus == k }}" href="/?focus={{ k }}#drawings" aria-label="{{ n }} {{ t }}. Show the drawings."><div class="n">{{ n }}</div><div class="sub">{{ t }}</div></a>
+    {# v5 N09 (mockup v5): quotations by stage; a tile lists that stage's drawings below #}
+    {% for k, t in tiles %}{% set n = count[k] %}
+    <a class="tile {{ 'on' if focus == k }}" href="/?focus={{ k }}#drawings" aria-label="{{ n }} quotation{{ 's' if n != 1 }} {{ t }}. Show their drawings."><div class="n">{{ n }}</div><div class="sub">{{ t }}</div></a>
     {% endfor %}
     {% if is_admin %}<a class="tile" href="/engine-requests"><div class="n">{{ requests_waiting }}</div><div class="sub">Drawing improvements</div></a>{% endif %}
     {% if bridges %}<a class="tile" href="/engine-requests#bridges"><div class="n">{{ bridges }}</div><div class="sub">AI drawings to check</div></a>{% endif %}
@@ -22,13 +23,22 @@
       <a class="btn" style="padding:4px 12px" href="{{ x.url }}">Open</a></div>{% endfor %}
   </div>
   {% endif %}
-  {% if mysteps and show != 'completed' %}
+  {% if steps_total and show != 'completed' %}
   <div class="card" id="mysteps">
-    <div style="font-weight:600">My next steps</div>
-    {% for m in mysteps %}<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;{% if not loop.first %}border-top:1px solid #F1EFE9;padding-top:6px{% endif %}">
-      <span class="tag {{ 'bad' if m.state == 'blocked' else 'ask' }}">Step {{ m.no }}/{{ m.total }}</span>
-      <span style="flex:1 1 260px"><b>{{ m.client }}</b> <span class="sub small">{{ m.ref }}</span> · {{ m.title }}{% if m.state == 'blocked' %}<span class="small" style="display:block;color:#B91C1C">{{ m.block }}</span>{% endif %}</span>
-      <a class="btn" style="padding:4px 12px" href="{{ m.url }}">{{ m.label }}</a></div>{% endfor %}
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><div style="font-weight:600;flex-grow:1">Your next steps</div><span class="sub">{{ steps_total }}</span></div>
+    <div class="scroll"><table>
+      <tr><th>Client</th><th>Quotation</th><th>Next</th><th></th></tr>
+      {% for m in mysteps %}
+      <tr><td>{{ m.client }}</td><td style="white-space:nowrap"><a href="/orders/{{ m.ref }}">{{ m.ref }}</a></td>
+        <td>{{ m.title }} <span class="sub small">· step {{ m.no }} of {{ m.total }}</span>{% if m.state == 'blocked' %}<span class="small" style="display:block;color:#B91C1C">{{ m.block }}</span>{% endif %}</td>
+        <td style="text-align:right"><a class="btn" style="padding:4px 12px" href="{{ m.url }}">{{ m.label }}</a></td></tr>
+      {% endfor %}
+    </table></div>
+    {% if steps_pages > 1 %}<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;padding-top:8px">
+      <span class="sub">{{ np * 25 + 1 }}–{{ [steps_total, np * 25 + 25]|min }} of {{ steps_total }}</span>
+      <a class="btn sm" aria-label="First page" href="/?np=0#mysteps">«</a><a class="btn sm" aria-label="Previous page" href="/?np={{ [np - 1, 0]|max }}#mysteps">‹</a>
+      <span class="sub">Page {{ np + 1 }} of {{ steps_pages }}</span>
+      <a class="btn sm" aria-label="Next page" href="/?np={{ [np + 1, steps_pages - 1]|min }}#mysteps">›</a><a class="btn sm" aria-label="Last page" href="/?np={{ steps_pages - 1 }}#mysteps">»</a></div>{% endif %}
   </div>
   {% endif %}
   {% if focus %}

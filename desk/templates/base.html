@@ -104,21 +104,19 @@ details.qhelp[open]>summary{border-color:#0E6B5C;color:#0E6B5C}
 <nav class="sidenav" aria-label="Main">
   <a class="brand" href="/"><img src="/static/encore-logo.png" alt="Encore Prime logo"><span><b style="display:block;font-size:15px">Encore Prime</b><span class="sub small">Drawing desk</span></span></a>
   {% if is_production %}<a href="/production" class="item {{ 'on' if nav == 'production' }}">Production{% if my_tasks %}<span class="count" style="margin-left:auto">{{ my_tasks }}</span>{% endif %}</a>
+  <a href="/guide" class="item {{ 'on' if nav == 'guide' }}">Guide</a>
   {% else %}
+  {# v5 N09 (mockup v5): Dashboard, Clients, Design, Production, Settings. Users, Standards, Approvals, Drawing improvements and the
+     Guide open from Settings; New project and Past orders / Remake from Design. Purchase (N14) after Production. #}
   <a href="/" class="item {{ 'on' if nav == 'dash' }}">Dashboard</a>
-  <a href="/new" class="item {{ 'on' if nav == 'new' }}">New project</a>
-  <a href="/new#remake" class="item">Past orders / Remake</a>
-  <a href="/projects" class="item {{ 'on' if nav == 'projects' }}">Projects</a>
+  <a href="/clients" class="item {{ 'on' if nav == 'clients' }}">Clients</a>
+  <a href="/projects" class="item {{ 'on' if nav in ('projects', 'new') }}">Design{% if design_open %}<span class="count" style="margin-left:auto" title="Quotations in design">{{ design_open }}</span>{% endif %}</a>
   {% if sees_production %}<a href="/production" class="item {{ 'on' if nav == 'production' }}">Production</a>{% endif %}
   <a href="/purchase" class="item {{ 'on' if nav == 'purchase' }}">Purchase{% if purchase_open %}<span class="count" style="margin-left:auto" title="Quotations with bought-out items">{{ purchase_open }}</span>{% endif %}</a>
+  {% if is_approver %}<a href="/settings" class="item {{ 'on' if nav in ('settings', 'users', 'standards', 'appr', 'eng', 'guide') }}">Settings{% if approvals_waiting %}<span class="count" style="margin-left:auto" title="Approvals waiting">{{ approvals_waiting }}</span>{% endif %}</a>
+  {% else %}<a href="/guide" class="item {{ 'on' if nav == 'guide' }}">Guide</a>{% endif %}
   {% if not is_admin %}<a href="/my-requests" class="item {{ 'on' if nav == 'mine' }}">My requests{% if my_tasks %}<span class="count" style="margin-left:auto">{{ my_tasks }}</span>{% endif %}</a>{% endif %}
-  {% if is_approver %}<a href="/approvals" class="item {{ 'on' if nav == 'appr' }}">Approvals{% if approvals_waiting %}<span class="count" style="margin-left:auto">{{ approvals_waiting }}</span>{% endif %}</a>{% endif %}
-  {% if is_admin %}<a href="/users" class="item {{ 'on' if nav == 'users' }}">Users</a>{% endif %}
-  {% if is_admin or role == 'Secondary administrator' %}<a href="/standards" class="item {{ 'on' if nav == 'standards' }}">Standards</a>{% endif %}
-  {% if is_approver %}<a href="/settings" class="item {{ 'on' if nav == 'settings' }}">Settings</a>{% endif %}
-  {% if is_admin %}<a href="/engine-requests" class="item {{ 'on' if nav == 'eng' }}">Drawing improvements{% if requests_waiting %}<span class="count" style="margin-left:auto">{{ requests_waiting }}</span>{% endif %}</a>{% endif %}
   {% endif %}
-  <a href="/guide" class="item {{ 'on' if nav == 'guide' }}">Guide</a>
   <div class="me"><div><b>{{ user }}</b><div class="sub">{{ role }}</div></div>
     <form method="post" action="/logout"><button class="sm">Sign out</button></form></div>
 </nav>

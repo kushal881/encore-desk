@@ -33,7 +33,7 @@ def test_users():
         assert 'href="/users"' not in c.get("/").text
     as_(1)
     h = c.get("/users").text
-    assert "Users &amp; roles" in h and "Secondary administrator" in h and "Sushil Singhal" in h and 'href="/users"' in h
+    assert "Users &amp; roles" in h and "Secondary administrator" in h and "Sushil Singhal" in h and 'href="/users"' in c.get("/settings").text   # v5 N09: from Settings
     # add: empty name, wrong domain, duplicate refused; a good one is added and logged
     assert "Enter the person" in c.post("/users/add", data={"email": "twinkle@encoreprimefurniture.com", "name": "  "}).text
     assert "must be an @encoreprimefurniture.com address" in c.post("/users/add", data={"email": "twinkle@gmail.com", "name": "Twinkle"}).text

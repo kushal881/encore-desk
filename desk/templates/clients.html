@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Clients · Encore drawing desk{% endblock %}
+{% block body %}
+{# v5 N09 (mockup v5, Clients): read only, kept in step with Odoo (N08). The full client page comes with N10. #}
+<div class="page">
+  <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+    <h1 style="margin:0;font-size:22px;flex-grow:1">Clients</h1>
+    <span class="sub small" id="clients-sync">{% if sync %}Kept in step with Odoo · last sync {{ sync.at|when }}{% if not sync.ok %} (not done: see Settings){% endif %}{% else %}Not synced with Odoo yet{% endif %}</span>
+  </div>
+  <form method="get" action="/clients"><input type="search" name="q" value="{{ q }}" placeholder="Search company, contact, email or GSTIN" aria-label="Search clients" style="width:100%"></form>
+  <div class="card">
+    <div class="scroll"><table>
+      <tr><th>Client</th><th>GSTIN</th><th style="text-align:right">Quotations</th><th style="text-align:right">Contacts</th><th></th></tr>
+      {% for r in rows %}
+      <tr><td><b>{{ r.name }}</b>{% if not r.odoo %} <span class="tag dim" title="Made on the desk from a quotation; matched to Odoo at the next sync">desk only</span>{% endif %}</td>
+        <td class="sub small">{{ r.gst or '—' }}</td><td style="text-align:right">{{ r.quotations }}</td><td style="text-align:right">{{ r.contacts }}</td>
+        <td style="text-align:right"><a class="btn" style="padding:4px 12px" href="/projects?show=All&q={{ r.name|urlencode }}" aria-label="Open the quotations of {{ r.name }}">Quotations</a></td></tr>
+      {% else %}
+      <tr><td colspan="5" class="sub" style="text-align:center;padding:20px">{% if q %}No clients match "{{ q }}".{% else %}No clients yet. They come from Odoo.{% endif %}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% if pages > 1 %}<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;padding-top:8px">
+      {% set qs = '&q=' ~ (q|urlencode) if q else '' %}
+      <span class="sub">{{ page * per + 1 }}–{{ [found, page * per + per]|min }} of {{ found }}</span>
+      <a class="btn sm" aria-label="First page" href="?page=0{{ qs }}">«</a><a class="btn sm" aria-label="Previous page" href="?page={{ [page - 1, 0]|max }}{{ qs }}">‹</a>
+      <span class="sub">Page {{ page + 1 }} of {{ pages }}</span>
+      <a class="btn sm" aria-label="Next page" href="?page={{ [page + 1, pages - 1]|min }}{{ qs }}">›</a><a class="btn sm" aria-label="Last page" href="?page={{ pages - 1 }}{{ qs }}">»</a></div>{% endif %}
+  </div>
+  <div class="sub small">Clients, contacts and addresses are added or changed in Odoo only.</div>
+</div>
+{% endblock %}
