@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}{{ c.name }} · Clients{% endblock %}
+{% block body %}
+{# v5 N10 (mockup v5, Client): Quotations, Details, Contacts, Addresses. Read from the desk's Odoo copy (N08); nothing is
+   written to Odoo. Setting portal access per contact waits for Kushal's decision (desk #191). #}
+<div class="page">
+  <div class="sub small"><a href="/clients">Clients</a> › {{ c.name }}</div>
+  <div class="card" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px">
+    <div style="flex-grow:1"><h1 style="margin:0;font-size:20px">{{ c.name }}</h1>
+      <div class="sub">{% if c.gst %}GSTIN {{ c.gst }} · {% endif %}{{ quots|length }} quotation{{ 's' if quots|length != 1 }} · {{ 'kept in step with Odoo' if c.odoo_id else 'made on the desk from a quotation; matched to Odoo at the next sync' }}</div></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px">{% for k, t, cl in chips %}{% if counts[k] %}<span class="tag {{ cl }}">{{ counts[k] }} {{ t|lower }}</span>{% endif %}{% endfor %}</div>
+  </div>
+  <div class="tabs" role="tablist" style="display:flex;flex-wrap:wrap;gap:6px">
+    {% for t in tabs %}<a role="tab" class="tab {{ 'on' if tab == t }}" aria-selected="{{ 'true' if tab == t else 'false' }}" href="/clients/{{ c.id }}?tab={{ t }}">{{ t }}</a>{% endfor %}
+  </div>
+
+  {% if tab == 'Quotations' %}
+  <div class="card">
+    <form method="get" action="/clients/{{ c.id }}"><input type="hidden" name="f" value="{{ f }}">
+      <input type="search" name="q" value="{{ q }}" placeholder="Search quotation number or site" aria-label="Search quotations" style="width:100%"></form>
+    <div style="display:flex;flex-wrap:wrap;gap:6px">
+      <a class="chip {{ 'on' if not f }}" href="/clients/{{ c.id }}?q={{ q|urlencode }}">All {{ quots|length }}</a>
+      {% for k, t, cl in chips %}<a class="chip {{ 'on' if f == k }}" href="/clients/{{ c.id }}?f={{ k }}&q={{ q|urlencode }}">{{ t }} {{ counts[k] }}</a>{% endfor %}
+    </div>
+    <div class="scroll"><table>
+      <tr><th>Quotation</th><th>Delivery site</th><th style="text-align:right">Products</th><th>Stage</th><th>Updated</th></tr>
+      {% for x in rows %}
+      <tr><td style="white-space:nowrap"><a href="/orders/{{ x.ref }}"><b>{{ x.ref }}</b></a></td><td class="small">{{ x.site or '—' }}</td>
+        <td style="text-align:right">{{ x.products }}</td><td><span class="tag {{ labels[x.stage][1] }}">{{ labels[x.stage][0] }}</span></td>
+        <td class="sub small" style="white-space:nowrap">{{ (x.updated|when)[:11] }}</td></tr>
+      {% else %}
+      <tr><td colspan="5" class="sub" style="text-align:center;padding:20px">{% if q or f %}No quotation matches.{% else %}No quotations on the desk for this client yet.{% endif %}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% if pages > 1 %}<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end">
+      {% set qs = '&f=' ~ f ~ '&q=' ~ (q|urlencode) %}
+      <span class="sub">{{ page * per + 1 }}–{{ [found, page * per + per]|min }} of {{ found }}</span>
+      <a class="btn sm" aria-label="First page" href="?page=0{{ qs }}">«</a><a class="btn sm" aria-label="Previous page" href="?page={{ [page - 1, 0]|max }}{{ qs }}">‹</a>
+      <span class="sub">Page {{ page + 1 }} of {{ pages }}</span>
+      <a class="btn sm" aria-label="Next page" href="?page={{ [page + 1, pages - 1]|min }}{{ qs }}">›</a><a class="btn sm" aria-label="Last page" href="?page={{ pages - 1 }}{{ qs }}">»</a></div>{% endif %}
+  </div>
+
+  {% elif tab == 'Details' %}
+  <div class="card">
+    <div class="scroll"><table>
+      {% for k, v in (('Company name', c.name), ('GSTIN', c.gst), ('Phone', c.phone), ('Email', c.email), ('Folder number in drawing numbers', c.folder), ('Odoo customer number', c.odoo_id or '')) %}
+      <tr><td class="sub" style="width:220px">{{ k }}</td><td>{{ v or '—' }}</td></tr>{% endfor %}
+      <tr><td class="sub">Last copied from Odoo</td><td>{{ c.synced|when if c.synced else 'Not yet' }}</td></tr>
+    </table></div>
+    <div class="sub small">Read from Odoo. Change it in Odoo; the desk follows at the next sync.</div>
+  </div>
+
+  {% elif tab == 'Contacts' %}
+  <div class="card">
+    <div class="scroll"><table>
+      <tr><th>Name</th><th>Job position</th><th>Email</th><th>Phone</th><th>Portal</th></tr>
+      {% for x in contacts %}
+      <tr><td>{{ x.name }}</td><td class="small">{{ x.job or '—' }}</td><td class="small">{{ x.email or '—' }}</td>
+        <td class="small" style="white-space:nowrap">{{ x.phone or '—' }}{% if x.mobile %}<div class="sub">{{ x.mobile }}</div>{% endif %}</td>
+        <td class="small">{% if x.approve %}<span class="tag ok">Can approve</span> <span class="sub">{{ x.approve|join(', ') }}</span>{% endif %}
+          {% if x.view %}<div><span class="tag info">View only</span> <span class="sub">{{ x.view|join(', ') }}</span></div>{% endif %}
+          {% if not x.approve and not x.view %}<span class="tag dim">No access</span>{% endif %}</td></tr>
+      {% else %}
+      <tr><td colspan="5" class="sub" style="text-align:center;padding:20px">No contacts from Odoo yet.</td></tr>
+      {% endfor %}
+    </table></div>
+    <div class="sub small">Names, phones and emails come from Odoo. Portal access is given per quotation on Send to client.</div>
+  </div>
+
+  {% else %}
+  <div class="card">
+    <div class="scroll"><table>
+      <tr><th>Type</th><th>Address</th><th style="text-align:right">Quotations</th></tr>
+      {% for a in addrs %}
+      <tr><td><span class="tag {{ 'info' if a.kind == 'delivery' else 'ok' if a.kind == 'invoice' else 'dim' }}">{{ {'main': 'Main', 'delivery': 'Delivery', 'invoice': 'Invoice'}.get(a.kind, 'Other') }}</span></td>
+        <td class="small"><b>{{ a.name }}</b>{% if a.text %}<div>{{ a.text }}</div>{% endif %}</td><td style="text-align:right">{{ a.quotations }}</td></tr>
+      {% else %}
+      <tr><td colspan="3" class="sub" style="text-align:center;padding:20px">No addresses from Odoo yet.</td></tr>
+      {% endfor %}
+    </table></div>
+    <div class="sub small">From Odoo. Each quotation uses its own delivery and invoice address.</div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
