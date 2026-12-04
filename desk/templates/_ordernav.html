@@ -3,6 +3,7 @@
   <b>{{ o.source_ref }}</b> <span class="sub crumbname" title="{{ o.client.name }}">{{ o.client.name }}</span>
   <span style="flex-grow:1;flex-shrink:1;min-width:0"></span>
   <a class="tab {{ 'on' if tab == 'overview' }}" href="/orders/{{ o.source_ref }}">Order summary</a>
+  <a class="tab {{ 'on' if tab == 'files' }}" href="/orders/{{ o.source_ref }}/files" {% if tab == 'files' %}aria-current="page"{% endif %}>Files</a>
   {% if has_layout(o) %}<a class="tab {{ 'on' if tab == 'layout' }}" href="/orders/{{ o.source_ref }}/layout">Layout</a>{% endif %}
   <a class="tab {{ 'on' if (tab or '')[:1] == 'p' }}" href="/orders/{{ o.source_ref }}/products" {% if (tab or '')[:1] == 'p' %}aria-current="page"{% endif %}>Products and drawings</a>
   <a class="tab {{ 'on' if tab == 'specify' }}" href="/orders/{{ o.source_ref }}/specify">Fill in product details</a>

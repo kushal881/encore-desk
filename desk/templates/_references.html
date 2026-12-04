@@ -11,7 +11,7 @@
     <div style="border:1px solid #E3E1DA;border-radius:8px;padding:6px;min-width:0">
       <a href="/references/{{ r.id }}" target="_blank" rel="noopener">
         {% if r.thumb %}<img src="/references/{{ r.id }}/thumb" alt="Client reference: {{ r.name }}" loading="lazy" style="width:100%;aspect-ratio:1.3;object-fit:contain;background:#FAFAF7;border-radius:4px">
-        {% else %}<div style="aspect-ratio:1.3;display:flex;align-items:center;justify-content:center;background:#F1EFE9;border-radius:4px;font-weight:600">{{ {'cad':'DXF / DWG','photo':'Photo (HEIC)','pdf':'PDF','image':'Picture'}[r.kind] }}</div>{% endif %}
+        {% else %}<div style="aspect-ratio:1.3;display:flex;align-items:center;justify-content:center;background:#F1EFE9;border-radius:4px;font-weight:600">{{ {'cad':'DXF / DWG','photo':'Photo (HEIC)','pdf':'PDF','image':'Picture','sheet':'Excel'}[r.kind] }}</div>{% endif %}
       </a>
       <div class="small" style="overflow-wrap:anywhere"><b>{{ 'Product %d'|format(r.line_no) if r.line_no else 'Whole order' }}</b> · {{ r.name }}</div>
       {% if r.note %}<div class="sub small">{{ r.note }}</div>{% endif %}
@@ -34,8 +34,8 @@
     <form method="post" action="/orders/{{ o.source_ref }}/references" enctype="multipart/form-data" class="refup" style="display:flex;flex-direction:column;gap:6px;margin-top:6px">
       <style>.refup > *,.refup > input[type=text],.refup > select{flex:0 0 auto}</style>
       <input type="hidden" name="back" value="{{ back }}">
-      <label class="small" for="rf{{ line_no }}">Photo, PDF, DXF or DWG (25 MB at most)</label>
-      <input type="file" id="rf{{ line_no }}" name="file" accept=".jpg,.jpeg,.png,.heic,.heif,.pdf,.dxf,.dwg,image/*" required>
+      <label class="small" for="rf{{ line_no }}">Photo, PDF, DXF, DWG or Excel (25 MB at most)</label>
+      <input type="file" id="rf{{ line_no }}" name="file" accept=".jpg,.jpeg,.png,.heic,.heif,.pdf,.dxf,.dwg,.xlsx,.xls,.csv,image/*" required>
       <label class="small" for="rn{{ line_no }}">Note</label>
       <input class="sm" type="text" id="rn{{ line_no }}" name="note" placeholder="For example: client hand sketch, kitchen wall A">
       <label class="small" for="rl{{ line_no }}">For</label>
