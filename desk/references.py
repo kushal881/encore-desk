@@ -13,14 +13,15 @@ the project so the designer answers questions and checks the drawing against the
 Routes are kept here, apart from app.py; app.py includes this router at its end."""
 import base64, io, os, re
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from . import auth, db, engines, storage
-from .app import T, User
+from .app import T, User, ctx, load
 
 router = APIRouter()
 MAX_MB = 25
-KINDS = {".jpg": "image", ".jpeg": "image", ".png": "image", ".heic": "photo", ".heif": "photo", ".pdf": "pdf", ".dxf": "cad", ".dwg": "cad"}
+KINDS = {".jpg": "image", ".jpeg": "image", ".png": "image", ".heic": "photo", ".heif": "photo", ".pdf": "pdf", ".dxf": "cad", ".dwg": "cad",
+         ".xlsx": "sheet", ".xls": "sheet", ".csv": "sheet"}                # v5 N07: a client's BOQ or room list
 UPLOADERS = ("admin", "admin2", "drawing", "coordinator", "sales")
 
 
@@ -99,7 +100,7 @@ def add(order, line_no, name, data, note, by, source="desk", show_client=False, 
     """Saves one reference file. -> the Reference, or raises HTTPException with the reason in plain words."""
     kind = kind_of(name)
     if not kind:
-        raise HTTPException(400, "This file type cannot be kept as a reference. Use a photo (jpg, png, heic), a PDF, or a DXF / DWG drawing.")
+        raise HTTPException(400, "This file type cannot be kept as a reference. Use a photo (jpg, png, heic), a PDF, a DXF / DWG drawing or an Excel sheet.")
     if not data:
         raise HTTPException(400, "The file is empty")
     if len(data) > MAX_MB * 1024 * 1024:
@@ -136,6 +137,38 @@ def _back(back, ref):
     return back if (back or "").startswith("/orders/%s" % ref) else "/orders/%s#references" % ref
 
 
+FILES_PER_PAGE = 10
+
+
+def type_of(r):
+    """The Type column: the file's ending in capitals (DWG, PDF, JPG, XLSX); "File" when it has none."""
+    ext = os.path.splitext(r.name or "")[1].lstrip(".").upper()
+    return ext or "File"
+
+
+def files_rows(order_id, role, q="", page=0, per=FILES_PER_PAGE):
+    """v5 N07, Files tab: the quotation's client files, newest first, searched by name, note or product.
+    -> (rows on this page, number found, page shown, number of pages)."""
+    rows = list(reversed(listed(order_id, production=role in ("production", auth.ROLES["production"]))))
+    q = " ".join((q or "").lower().split())
+    if q:
+        rows = [r for r in rows if q in " ".join([r.name or "", r.note or "", type_of(r), r.by or "",
+                                                     "product %d" % r.line_no if r.line_no else "whole quotation"]).lower()]
+    pages = max(1, -(-len(rows) // per))
+    page = min(max(0, page), pages - 1)
+    return rows[page * per:(page + 1) * per], len(rows), page, pages
+
+
+@router.get("/orders/{ref}/files", response_class=HTMLResponse)
+def files_tab(request: Request, ref: str, q: str = "", page: int = 0, user=User):
+    """v5 N07: every file the client gave us for this quotation in one table: upload, list, open."""
+    o = load(ref)
+    c = ctx(user, o=o, tab="files")
+    rows, found, page, pages = files_rows(o.id, c["role"], q, page)
+    return T.TemplateResponse(request, "files.html", dict(c, rows=rows, found=found, page=page, pages=pages, q=q, per=FILES_PER_PAGE,
+                                                          type_of=type_of, can_upload=may_upload(user)))
+
+
 @router.post("/orders/{ref}/references")
 async def upload(ref: str, file: UploadFile = File(None), note: str = Form(""), line_no: int = Form(0), show_client: str = Form(""),
                  for_production: str = Form(""), back: str = Form(""), user=User):
@@ -166,7 +199,7 @@ def _get(rid, user):
 @router.get("/references/{rid}")
 def open_file(request: Request, rid: int, download: int = 0, user=User):
     r = _get(rid, user)
-    return storage.serve(request, r.path, r.name, download=bool(download) or r.kind in ("cad", "photo"), who=user.name, order_id=r.order_id)
+    return storage.serve(request, r.path, r.name, download=bool(download) or r.kind in ("cad", "photo", "sheet"), who=user.name, order_id=r.order_id)
 
 
 @router.get("/references/{rid}/thumb")

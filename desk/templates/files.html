@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Files · {{ o.source_ref }}{% endblock %}
+{% block crumb %}{% endblock %}
+{% block body %}
+{% include "_ordernav.html" %}
+{# v5 N07, Files tab (mockup v5, quotation → Files): every file the client gave us for this quotation. Upload, list, open.
+   The files are the client references of issue #72: same store, same rules (production sees only "for production"). #}
+<style>
+.ftab{margin:12px 24px 24px;background:#fff;border:1px solid #E3E1DA;border-radius:12px;padding:14px 16px}
+.ftab table{width:100%;border-collapse:collapse}
+.ftab th{font-size:12px;font-weight:600;color:#5B5F66;text-align:left;padding:8px 10px;border-bottom:1px solid #E3E1DA;white-space:nowrap}
+.ftab td{padding:9px 10px;border-bottom:1px solid #F1EFE9;vertical-align:middle;overflow-wrap:anywhere}
+.fpager{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding-top:10px}
+.fup{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding:12px;border:1px solid #E3E1DA;border-radius:10px;background:#FAF9F6;max-width:520px}
+@media (max-width:820px){.ftab{margin:12px 14px 24px}.ftab .hide-s{display:none}}
+</style>
+<div class="ftab" id="files">
+  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+    <div style="font-size:16px;font-weight:600;flex-grow:1">Files</div>
+    {% if can_upload %}<button class="primary sm" type="button" aria-expanded="false" aria-controls="fupform"
+      onclick="const f=document.getElementById('fupform');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden)">Upload</button>{% endif %}
+  </div>
+  {% if can_upload %}
+  <form id="fupform" hidden method="post" action="/orders/{{ o.source_ref }}/references" enctype="multipart/form-data" class="fup">
+    <input type="hidden" name="back" value="/orders/{{ o.source_ref }}/files">
+    <label class="small" for="ff">DWG, DXF, PDF, photos or Excel, 25 MB at most. They stay with this quotation.</label>
+    <input type="file" id="ff" name="file" accept=".jpg,.jpeg,.png,.heic,.heif,.pdf,.dxf,.dwg,.xlsx,.xls,.csv,image/*" required>
+    <label class="small" for="fn">Note (optional)</label>
+    <input type="text" id="fn" name="note" placeholder="For example: floor plan, ground floor">
+    <label class="small" for="fl">For</label>
+    <select id="fl" name="line_no">
+      <option value="0" selected>The whole quotation</option>
+      {% for l in o.lines %}<option value="{{ l.no }}">Product {{ l.no }} · {{ l.name.split('(')[0] }}</option>{% endfor %}
+    </select>
+    <label class="small"><input type="checkbox" name="for_production" value="1"> for production</label>
+    <label class="small"><input type="checkbox" name="show_client" value="1"> show to client on the portal</label>
+    <div><button class="primary sm">Upload</button></div>
+  </form>
+  {% endif %}
+  <form method="get" action="/orders/{{ o.source_ref }}/files" style="margin-top:10px">
+    <input type="search" name="q" value="{{ q }}" placeholder="Search files by name, note or product" aria-label="Search files" style="width:100%">
+  </form>
+  <div style="overflow-x:auto;margin-top:8px">
+  <table>
+    <tr><th>File</th><th>Type</th><th class="hide-s">For</th><th class="hide-s">Uploaded by</th><th>Date</th><th></th></tr>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.name }}{% if r.note %}<div class="sub small">{{ r.note }}</div>{% endif %}</td>
+      <td>{{ type_of(r) }}</td>
+      <td class="hide-s">{{ 'Product %d'|format(r.line_no) if r.line_no else 'Whole quotation' }}</td>
+      <td class="hide-s">{{ r.by or '—' }}{% if r.source == 'portal' %} <span class="tag info">client</span>{% endif %}</td>
+      <td style="white-space:nowrap">{{ (r.at|when)[:11] if r.at else '—' }}</td>
+      <td><a href="/references/{{ r.id }}" target="_blank" rel="noopener" aria-label="Open {{ r.name }}">Open</a></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="sub" style="text-align:center;padding:20px">{% if q %}No files match "{{ q }}".{% else %}No files from the client yet.{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  </div>
+  {% if found %}
+  <div class="fpager">
+    <span class="sub">{{ page * per + 1 }}–{{ [found, page * per + per]|min }} of {{ found }}</span>
+    {% if pages > 1 %}
+    {% set qs = '&q=' ~ (q|urlencode) if q else '' %}
+    <a class="btn sm" aria-label="First page" href="?page=0{{ qs }}">«</a>
+    <a class="btn sm" aria-label="Previous page" href="?page={{ [page - 1, 0]|max }}{{ qs }}">‹</a>
+    <span class="sub">Page {{ page + 1 }} of {{ pages }}</span>
+    <a class="btn sm" aria-label="Next page" href="?page={{ [page + 1, pages - 1]|min }}{{ qs }}">›</a>
+    <a class="btn sm" aria-label="Last page" href="?page={{ pages - 1 }}{{ qs }}">»</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
