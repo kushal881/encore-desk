@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Purchase · {{ q.ref }}{% endblock %}
+{% block body %}
+<div class="page">
+  <div class="sub small"><a href="/purchase">Purchase</a> › {{ q.ref }}</div>
+  <div class="card" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px">
+    <div style="flex-grow:1"><h1 style="margin:0;font-size:20px">{{ q.ref }}{% if q.job %} · {{ q.job }}{% endif %}</h1>
+      <div class="sub">{{ q.client }} · {{ items|length }} bought-out item{{ 's' if items|length != 1 }}{% if q.archived %} · taken off the active lists{% endif %}</div></div>
+    <a class="btn" href="/orders/{{ q.ref }}">Open the quotation</a>
+  </div>
+  <div class="card">
+    <div class="scroll"><table>
+      <tr><th>Product</th><th>Description</th><th style="text-align:right">Qty</th></tr>
+      {% for i in items %}
+      <tr><td>{{ i.product }}</td><td class="small">{{ i.description or '—' }}</td><td style="text-align:right">{{ i.qty }}</td></tr>
+      {% else %}
+      <tr><td colspan="3" class="sub" style="text-align:center;padding:20px">No bought-out items on this quotation.</td></tr>
+      {% endfor %}
+    </table></div>
+  </div>
+</div>
+{% endblock %}

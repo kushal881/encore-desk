@@ -412,6 +412,9 @@ def ctx(user, **kw):
     newer = engines.NEWER if user.role == "admin" else ""                # a newer approved engine version: administrators only
     kw.setdefault("engines_newer", newer)
     kw.setdefault("engines_popup", bool(newer) and (getattr(user, "engines_dismissed", "") or "") != newer)
+    if "purchase_open" not in kw:                                       # v5 N14: the count beside Purchase
+        from .purchase import count as _pc
+        kw["purchase_open"] = _pc() if user.role != "production" else 0
     return dict(user=user.name, role=auth.ROLES.get(user.role, user.role) if lv != "admin2" else "Secondary administrator", is_admin=user.role == "admin",
                 sees_production=auth.sees_production(user), sees_client=auth.sees_client(user), is_production=user.role == "production",
                 is_approver=lv in ("admin", "admin2"), approvals_waiting=waiting + ch_waiting, my_tasks=tasks, engine_version=engines.version(), requests_waiting=waiting, **kw)
@@ -2870,6 +2873,8 @@ from . import references                                              # issue #7
 app.include_router(references.router)
 from . import odoosync                                                # v5 N08: Odoo clients, contacts, addresses (read only)
 app.include_router(odoosync.router)
+from . import purchase                                                # v5 N14: Purchase
+app.include_router(purchase.router)
 
 
 from . import bridge                                                  # issue #73: bridge products (drawings made outside the engine)
