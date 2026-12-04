@@ -232,6 +232,45 @@ class OdooSource:
         data = rows[0].get("image_1024") if rows else None
         return base64.b64decode(data) if data else None
 
+    # ---- v5 N08: clients, contacts and addresses (read only) -------------------------------------------------------
+    PARTNER_FIELDS = ["name", "type", "function", "email", "phone", "mobile", "street", "street2", "city", "zip", "state_id",
+                      "active", "parent_id", "commercial_partner_id", "is_company", "vat"]
+
+    def _partners(self, domain):
+        """res.partner rows, archived ones included (so the desk can mark them removed). Newer Odoo versions dropped some
+        fields (mobile): asked again without a field Odoo does not know."""
+        fields = list(self.PARTNER_FIELDS)
+        for _ in range(3):
+            try:
+                return self.call("res.partner", "search_read", domain=domain + [["active", "in", [True, False]]], fields=fields)
+            except OdooError as e:
+                bad = next((f for f in fields if f in str(e) and f not in ("name", "type", "active", "commercial_partner_id")), None)
+                if not bad:
+                    raise
+                fields.remove(bad)
+        raise OdooError("Odoo did not accept the contact fields")
+
+    def clients(self):
+        """Every client company with a quotation or order in Odoo, with its people and addresses.
+        -> [dict(company=row, children=[rows])]; rows as Odoo gives them (many2one fields as [id, name] or False)."""
+        orders = self.call("sale.order", "search_read", domain=[["state", "!=", "cancel"]], fields=["partner_id"])
+        pids = sorted({o["partner_id"][0] for o in orders if o.get("partner_id")})
+        if not pids:
+            return []
+        heads = self.call("res.partner", "read", ids=pids, fields=["commercial_partner_id"])
+        cids = sorted({(h.get("commercial_partner_id") or [h["id"]])[0] for h in heads})
+        rows = self._partners([["commercial_partner_id", "in", cids]])
+        out = {cid: dict(company=None, children=[]) for cid in cids}
+        for r in rows:
+            cp = (r.get("commercial_partner_id") or [r["id"]])[0]
+            if cp not in out:
+                continue
+            if r["id"] == cp:
+                out[cp]["company"] = r
+            else:
+                out[cp]["children"].append(r)
+        return [v for v in out.values() if v["company"]]
+
     def status(self):
         """A short line for the administrator. Checked at most once a minute."""
         if time.time() - self._status[0] > 60:

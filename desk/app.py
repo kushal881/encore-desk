@@ -1787,6 +1787,11 @@ def settings_page(request: Request, result: str = "", to: str = "", user=User):
         n_impr = s.scalar(select(func.count(db.EngineRequest.id)).where(db.EngineRequest.status == "asked")) or 0
     odoo = dict(on=ODOO.configured, host=(ODOO.url.split("://", 1)[-1] if ODOO.url else ""), db=ODOO.db,
                 status=(ODOO.status() if ODOO.configured else ""))
+    from .odoosync import last_run, MINUTES                            # v5 N08: the client sync
+    with db.Session() as s:
+        odoo.update(sync=last_run(), minutes=MINUTES, n_clients=s.scalar(select(func.count(db.Client.id)).where(db.Client.odoo_id.is_not(None))) or 0,
+                    n_contacts=s.scalar(select(func.count(db.ClientContact.id)).where(db.ClientContact.removed_at.is_(None))) or 0,
+                    n_addresses=s.scalar(select(func.count(db.ClientAddress.id)).where(db.ClientAddress.removed_at.is_(None))) or 0)
     return T.TemplateResponse(request, "settings.html", ctx(user, nav="settings", n_users=n_users, n_impr=n_impr, odoo=odoo,
                               mail_on=issuing.configured(), sender=issuing.sender(),
                               smtp_user=os.environ.get("SMTP_USER", issuing.COMPANY), smtp_host=os.environ.get("SMTP_HOST", "smtp.gmail.com"),
@@ -2863,6 +2868,8 @@ app.include_router(_tour)
 
 from . import references                                              # issue #72: client references
 app.include_router(references.router)
+from . import odoosync                                                # v5 N08: Odoo clients, contacts, addresses (read only)
+app.include_router(odoosync.router)
 
 
 from . import bridge                                                  # issue #73: bridge products (drawings made outside the engine)

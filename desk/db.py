@@ -99,6 +99,52 @@ class Client(Base):
     name: Mapped[str] = mapped_column(String(200), unique=True)
     contact: Mapped[str] = mapped_column(String(200), default="")
     folder_no: Mapped[str] = mapped_column(String(10), default="")     # the client's folder number in drawing numbers
+    # v5 N08: a read-only copy of the Odoo client (company), refreshed by the sync. Never written back to Odoo.
+    odoo_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    gst: Mapped[str] = mapped_column(String(40), default="")
+    phone: Mapped[str] = mapped_column(String(80), default="")
+    email: Mapped[str] = mapped_column(String(200), default="")
+    synced_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ClientContact(Base):
+    """v5 N08: a person at a client, copied from Odoo (res.partner of type contact). Read only on the desk: added and edited
+    in Odoo only. Archived or removed in Odoo -> removed_at set; never deleted here (portal access may point at it)."""
+    __tablename__ = "client_contact"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("client.id"), index=True)
+    odoo_id: Mapped[int] = mapped_column(Integer, index=True)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    job: Mapped[str] = mapped_column(String(200), default="")
+    email: Mapped[str] = mapped_column(String(200), default="")
+    phone: Mapped[str] = mapped_column(String(80), default="")
+    mobile: Mapped[str] = mapped_column(String(80), default="")
+    removed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    synced_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ClientAddress(Base):
+    """v5 N08: a client's address, copied from Odoo: the company's own (main) and its delivery / invoice / other addresses.
+    Read only on the desk. Archived or removed in Odoo -> removed_at set; never deleted here."""
+    __tablename__ = "client_address"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("client.id"), index=True)
+    odoo_id: Mapped[int] = mapped_column(Integer, index=True)
+    kind: Mapped[str] = mapped_column(String(20), default="other")        # main | delivery | invoice | other
+    name: Mapped[str] = mapped_column(String(200), default="")
+    text: Mapped[str] = mapped_column(Text, default="")                   # one line: street, street 2, city, PIN, state
+    removed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    synced_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class SyncRun(Base):
+    """v5 N08: one run of the Odoo client sync (every 15 minutes, or Sync now): when, who, and what it found, in plain words."""
+    __tablename__ = "sync_run"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    by: Mapped[str] = mapped_column(String(120), default="")              # "" = the 15-minute timer
+    ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    text: Mapped[str] = mapped_column(Text, default="")
 
 
 class Order(Base):
