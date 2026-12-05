@@ -36,6 +36,9 @@ MAIL = []
 # Screens rebuilt for mockup v5 whose main action must be inside the first 700 px: (path, CSS selector of the action).
 # Each v5 screen PR adds its screen here.
 MUST_FIT = []
+# The same for screens of one product: (path with {no}, case from data(), selector).
+MUST_FIT_CASES = [(A + "/view/{no}", "drawn", "#next"), (A + "/view/{no}", "drawn", "#sendform .send"),   # v5 N18: drawing + chat
+                  (A + "/view/{no}", "ai_waiting", "#next")]
 
 # Buttons whose words mean they save, send or delete something: never pressed by the click test.
 SAVES = re.compile(r"(send|save|issue|approve|reject|delete|remove|upload|draw|redraw|accept|undo|archive|release|make|"
@@ -172,7 +175,7 @@ def test_main_screens_fit_1024_without_errors(server, browser, data):
         assert _sideways(page) <= 1, "%s scrolls sideways at %dpx by %dpx" % (path, W, _sideways(page))
         assert not errors, (path, errors)
         report.append("%-40s page height %5dpx" % (path, page.evaluate("document.documentElement.scrollHeight")))
-    for path, sel in MUST_FIT:
+    for path, sel in MUST_FIT + [(p.format(no=data[k]), sel) for p, k, sel in MUST_FIT_CASES if k in data]:
         _open(page, server + path, errors)
         box = page.locator(sel).first.bounding_box()
         assert box and box["y"] + box["height"] <= H, "%s: %s is below the first %dpx" % (path, sel, H)

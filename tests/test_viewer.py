@@ -115,7 +115,7 @@ def test_viewer_page():
     # mark ready: only the drawing shown, only when the checks pass
     assert c.post(A + "/view/2/ready", data={"shown": "d1"}).status_code == 400
     h = c.post(A + "/view/2/ready", data={"shown": key}).text
-    assert "Ready to send" in h and "Marked by Sushil Singhal." in h and "Go to issue" in h
+    assert "Ready to send" in h and "Marked by Sushil Singhal." in h and "Send to client" in h
     w = c.get(A + "/work").text
     assert 'class="tag ok">Ready</span>' in w and "marked ready to issue by Sushil Singhal" in w
 
