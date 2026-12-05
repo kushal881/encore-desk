@@ -61,7 +61,9 @@ def test_kitchen_spec_and_drawing():
     assert [w["w"] for w in m["wall"]["modules"]] == [600, 800, 800, 800]
     assert m["handles_base"] and not m["handles_wall"]
     assert m["accessories"][0] == dict(item="Cutlery tray", qty=2, module="base 2") and len(m["accessories"]) == 3
-    assert sp["item"]["product_code"] == "3000 x 580 x 840 + wall units 3000 x 350 x 600" and sp["item"]["serial"] == "04"
+    D = m["base"]["D"]                                                   # 560 from engines v68 on (Kushal 4-Dec-2026), 580 before
+    assert D in (560, 580)
+    assert sp["item"]["product_code"] == "3000 x %d x 840 + wall units 3000 x 350 x 600" % D and sp["item"]["serial"] == "04"
     assert sp["swatches"][0]["code"] == "FROSTY WHITE"
     files = engines.draw(sp, "test/kitchen-desk")
     assert os.path.exists(files["pdf"]) and files.get("pages", 1) >= 1
@@ -69,7 +71,7 @@ def test_kitchen_spec_and_drawing():
     line2 = NS(name="Modular kitchen", description="Laminate: FROSTY WHITE", qty=1)
     sp2 = spec.build(engines.ENGINES_DIR, _order(), line2, read_line(line2.name, line2.description),
                      dict(base_run="600 sink, 800, 800, 800", wall_run="None", handles="None"), 5)
-    assert sp2["model"]["wall"]["modules"] == [] and not sp2["model"]["handles_base"] and sp2["item"]["product_code"] == "3000 x 580 x 840"
+    assert sp2["model"]["wall"]["modules"] == [] and not sp2["model"]["handles_base"] and sp2["item"]["product_code"] == "3000 x %d x 840" % D
     assert not sp2["model"]["accessories"] and not any(n.startswith("Accessories") for n in sp2["notes"])
 
 
