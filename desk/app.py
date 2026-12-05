@@ -3025,6 +3025,8 @@ from .quotepage import router as _quotepage                          # v5 N11: t
 app.include_router(_quotepage)
 from .prodsets import router as _prodsets                            # v5 N23: the Production tab and production sets
 app.include_router(_prodsets)
+from .cutedit import router as _cutedit                              # v5 N27: the cutting layout editor
+app.include_router(_cutedit)
 from . import portalmsg as _portalmsg, ordering as _ordering          # v5 N21 portal Messages, N22 Order and payments
 app.include_router(_portalmsg.router)
 app.include_router(_ordering.router)
