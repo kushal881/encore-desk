@@ -287,6 +287,7 @@ def load(ref):
             s.add(db.QuoteVersion(order_id=o.id, n=1, lines=snapshot(src), why="first read")); s.commit()
             _fetch_photos(s, src)
             issuing.from_source(o.id, getattr(src, "client_emails", []))     # issue #131: the client's emails can sign in at once
+            issuing.client_defaults(o.id)                                    # v5 N10: access set per contact on the client page
         s.refresh(o)
         _ = o.not_drawn, o.added
         changed = False
