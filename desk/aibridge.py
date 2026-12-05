@@ -549,6 +549,8 @@ def draw(ref: str, no: int, jid: int, user=User):
         per, _, assumed_hw, _ = bought_in(blocks, base, reply, j.request)    # issue #142: bought-in items on each part's own list
         blocks = put_bought(blocks, per)
         sp["model"] = dict(type="blocks", blocks=blocks)
+        if has_panel_build(edir) and panel_build_ok(blocks):          # v5 N25 (#193): boards built as panels: joints, drilling, cutting
+            sp["model"]["panel_build"] = True
         sizes = [x for x in reply["sizes"]] + [float(a) for _, a in answers if a.replace(".", "", 1).isdigit()]
         if has_block_dims(edir):                                      # engine #50 (v30): a dimension line for every size given
             dims = bridgecheck.dims_for(blocks, sizes, base)
@@ -560,7 +562,13 @@ def draw(ref: str, no: int, jid: int, user=User):
         sp["hardware"] = bridge_hardware(sp.get("hardware") or [], blocks, reply, base, plan=plan, request=j.request)
         key = "%d/line%d/aibridge/%d" % (o.id, no, jid)
         try:
-            files = engines.draw(sp, key, edir)
+            try:
+                files = engines.draw(sp, key, edir)
+            except RuntimeError as e:
+                if "parts list" not in str(e).lower() or not sp["model"].pop("panel_build", None):
+                    raise
+                log.warning("AI bridge %s Product %d request %d: drawn without panel build (%s)", ref, no, jid, e)
+                files = engines.draw(sp, key, edir)                   # the parts list did not suit the panel rules: drawn as before
         except RuntimeError as e:
             if "dimension" not in str(e).lower() or not sp["model"].pop("dims", None):
                 raise
@@ -592,7 +600,8 @@ def draw(ref: str, no: int, jid: int, user=User):
         n = int(bridge.info(d).get("upload") or 0) + 1 if d.engine_version == bridge.BRIDGE else 1
         sp["bridge"] = dict(upload=n, request=rq.id, by=user.name, at=db.now().isoformat(), checked_by="", checked_at="", files=["pdf", "dxf", "bom"],
                             ai=jid, kind=kind, assumed=assumed(j) + assumed_hw, auto_ok=bridgecheck.passed(auto), said=reply["said"],
-                            bom_error=bom_why, sizes=sizes, crank_hint=hint, cranks=chosen, bought=True)
+                            bom_error=bom_why, sizes=sizes, crank_hint=hint, cranks=chosen, bought=True,
+                            panel_build=bool(sp["model"].get("panel_build")))
         if bom_n is not None:
             _bom_file(files, o, no, jid)
         d.engine_version, d.status, d.error, d.made_by, d.made_at, d.spec, d.files = bridge.BRIDGE, "preview", "", user.name, db.now(), sp, files
@@ -619,6 +628,33 @@ def _carried_cranks(d, blocks):
     was = {b["name"]: [round(v) for v in b["box"]] for b in (d.spec.get("model") or {}).get("blocks") or []}
     now = {b["name"]: [round(v) for v in b["box"]] for b in blocks}
     return {k: v for k, v in (bridge.info(d).get("cranks") or {}).items() if v in CRANKS and k in now and was.get(k) == now[k]}
+
+
+def has_panel_build(edir):
+    """True when the approved engines build a blocks parts list as panels (engine proposal engine-parts-list-boards, desk #193):
+    joints, hinges by crank, drilling and cutting list found from the boards, as on an engine product."""
+    try:
+        return "def panel_blocks(" in open(os.path.join(edir or engines.ENGINES_DIR or "", "tool", "encore_drawing.py"), encoding="utf-8").read()
+    except OSError:
+        return False
+
+
+def panel_build_ok(blocks):
+    """The AI's parts list can go through the panel rules: at least two boards, each a plain box 3 to 40 mm thick, every part
+    named once. Anything else (a solid wood top, an outline, a name used twice) is drawn as before, so nothing stops."""
+    names = [b.get("name") for b in blocks or []]
+    if len(set(names)) != len(names):
+        return False
+    boards = [b for b in blocks or [] if (b.get("mat") or "board") == "board"]
+    if len(boards) < 2:
+        return False
+    for b in boards:
+        if b.get("poly") or not b.get("box") or len(b["box"]) != 6:
+            return False
+        x0, y0, z0, x1, y1, z1 = b["box"]
+        if not 3 <= min(abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)) <= 40:
+            return False
+    return True
 
 
 def has_block_dims(edir):

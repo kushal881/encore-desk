@@ -1262,7 +1262,7 @@ def _bridge_box(o, l, sh, turns, user):
     return dict(show=True, job=j, open=aibridge.open_questions(j) if j else [], assumed=b.get("assumed") or [], auto=_bridge_auto(l) if is_ai else [],
                 auto_ok=bridge.auto_ok(d) if d is not None else True, is_ai=is_ai, kind=b.get("kind", ""), failed=sh.get("failed"),
                 checked=b.get("checked_by", ""), may_tick=bridge.may_tick(user, d) if d is not None else False, ai_on=assistant.configured(),
-                locked=bool(bridge._locked(o, l)),
+                locked=bool(bridge._locked(o, l)), panel_build=bool(b.get("panel_build")) if is_ai else False,   # v5 N25 (#193)
                 hardware=sorted([h.get("desc") or "" for h in (d.spec or {}).get("hardware") or []], key=lambda x: "hinge" not in x.lower()) if is_ai else [],
                 hinges=aibridge.hinge_box(o, l, sh, user) if is_ai else None)   # issue #135: hinge lines first; the hinge fix
 

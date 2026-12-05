@@ -682,3 +682,54 @@ def test_old_bridge_drawing_without_hinges_gets_them_in_one_click():
     with db.Session() as s:
         o = s.query(db.Order).filter_by(source_ref="Q-2026-10-444").one()
         assert any("hinges listed on the AI drawing" in m.text for m in o.messages)
+
+
+# ---- v5 N25 (desk #193): the AI's parts list built as boards, when the approved engines can -------------------------------
+
+def test_parts_list_built_as_boards_and_falls_back(monkeypatch):
+    """When the approved engines build a parts list as panels, the AI drawing asks for it (joints, drilling, cutting list) and
+    the box says "Built as boards". If the engine refuses that parts list, it is drawn exactly as before; nothing stops."""
+    skip()
+    from desk import aibridge
+    monkeypatch.setattr(aibridge, "has_panel_build", lambda edir: True)
+    j = _pedestal_request("glass shelf in place of the shutter")
+    real, seen = engines.draw, []
+    def draw_(sp, key, edir=None):
+        seen.append(bool(sp["model"].get("panel_build")))
+        if sp["model"].get("panel_build") and len(seen) == 1:
+            raise RuntimeError("parts list: shelf1 is 0 mm thick")
+        return real(sp, key, edir)
+    monkeypatch.setattr(engines, "draw", draw_)
+    STATE["draw"] = dict(said="Glass", remove=["shutter", "handle_shutter"], set=[], hardware=[], sizes=[],
+                         add=[dict(name="glass_shelf", box=[18, 40, 250, 382, 400, 258], mat="acc")])
+    c.post("%s/bridge/3/ai/%d/draw" % (A, j.id))
+    j = job()
+    assert j.status == "drawn", j.error
+    assert seen == [True, False] and not line(3).drawing.spec["model"].get("panel_build")
+    assert "Built as boards" not in c.get(A + "/view/3").text
+    # second time the engine takes it: kept on the drawing and said in the box
+    j = _pedestal_request("glass shelf again")
+    seen.clear(); seen.append("x")                                    # no refusal this time
+    c.post("%s/bridge/3/ai/%d/draw" % (A, j.id))
+    assert job().status == "drawn", job().error
+    d = line(3).drawing
+    assert d.spec["model"].get("panel_build") is True and d.spec["bridge"]["panel_build"] is True
+    assert "Built as boards" in c.get(A + "/view/3").text
+
+
+def test_parts_list_rules_for_boards():
+    """Only a plain board parts list goes through the panel rules; old engines (no panel build) never get it."""
+    from desk import aibridge
+    b = lambda n, box, **k: dict(name=n, box=box, **k)
+    ok = [b("side_L", [0, 0, 0, 18, 450, 700]), b("side_R", [382, 0, 0, 400, 450, 700]), b("handle", [10, 0, 10, 20, 5, 30], mat="acc")]
+    assert aibridge.panel_build_ok(ok)
+    assert not aibridge.panel_build_ok(ok[:1] + ok[2:])                                 # one board only
+    assert not aibridge.panel_build_ok(ok + [b("top", [0, 0, 700, 400, 450, 760])])     # a 60 mm solid top
+    assert not aibridge.panel_build_ok(ok + [b("side_L", [0, 0, 0, 18, 450, 700])])     # a name used twice
+    assert not aibridge.panel_build_ok(ok + [dict(name="swing", poly=[[0, 0], [1, 1]], z=[0, 0])])
+    assert not aibridge.panel_build_ok([]) and not aibridge.panel_build_ok(None)
+    d = tempfile.mkdtemp(); os.makedirs(os.path.join(d, "tool"))
+    open(os.path.join(d, "tool", "encore_drawing.py"), "w").write("def build_blocks(m):\n    pass\n")
+    assert not aibridge.has_panel_build(d) and not aibridge.has_panel_build(os.path.join(d, "missing"))
+    open(os.path.join(d, "tool", "encore_drawing.py"), "a").write("def panel_blocks(m):\n    pass\n")
+    assert aibridge.has_panel_build(d)

@@ -37,6 +37,7 @@
       {% if bx.assumed %}{{ folded("Assumed:", bx.assumed) }}{% endif %}
       <div class="small" style="font-weight:600">Automatic checks</div>
       {% for c in bx.auto %}<div class="small" style="display:flex;gap:6px"><span class="tag {{ 'ok' if c.ok else 'bad' }}">{{ 'Pass' if c.ok else 'Fail' }}</span><span>{{ c.title }}{% if c.note %}: {{ c.note }}{% endif %}</span></div>{% endfor %}
+      {% if bx.panel_build %}<div class="small"><span class="tag ok">Built as boards</span> joints, drilling and cutting list made for production, as on a standard product.</div>{% endif %}
       {% if bx.hardware %}{{ folded("Hardware list:", bx.hardware) }}{% endif %}
       {% set hg = bx.hinges %}{# issue #135: each shutter's hinges, with the crank #}
       {% if hg %}<div id="bridgehinges" style="border-top:1px solid #F1E2D0;padding-top:6px;display:flex;flex-direction:column;gap:6px">
