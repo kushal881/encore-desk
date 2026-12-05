@@ -50,7 +50,7 @@ def test_old_order_and_empty_counts():
     n = check_tabs()
     assert 'class="count"' not in n
     assert GUIDE_STEPS[0] == "Client conversation" and "Questions" not in GUIDE_STEPS
-    assert 'aria-current="step"><span class="dot">2</span>Draw' in n                 # the 7-step bar: in design = Draw
+    assert 'aria-current="step"><span class="dot">3</span>Draw' in n                 # the 8-step bar (v5: Layout is step 2): in design = Draw
 
 
 def test_page_titles():

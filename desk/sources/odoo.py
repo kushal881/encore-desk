@@ -232,6 +232,20 @@ class OdooSource:
         data = rows[0].get("image_1024") if rows else None
         return base64.b64decode(data) if data else None
 
+    # ---- v5 N28: Product library (read only) ------------------------------------------------------------------
+    def library(self, limit=2000):
+        """Saleable products: [dict(id, name, code, category, description)]."""
+        rows = self.call("product.template", "search_read", domain=[["sale_ok", "=", True]],
+                         fields=["name", "default_code", "categ_id", "description_sale"], limit=limit, order="name")
+        return [dict(id=r["id"], name=r.get("name") or "", code=r.get("default_code") or "", category=(r.get("categ_id") or [0, ""])[1] or "",
+                     description=r.get("description_sale") or "") for r in rows]
+
+    def library_image(self, template_id):
+        """-> the product's photograph as bytes, or None."""
+        rows = self.call("product.template", "read", ids=[int(template_id)], fields=["image_1024"])
+        data = rows[0].get("image_1024") if rows else None
+        return base64.b64decode(data) if data else None
+
     # ---- v5 N08: clients, contacts and addresses (read only) -------------------------------------------------------
     PARTNER_FIELDS = ["name", "type", "function", "email", "phone", "mobile", "street", "street2", "city", "zip", "state_id",
                       "active", "parent_id", "commercial_partner_id", "is_company", "vat"]

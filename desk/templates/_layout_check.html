@@ -1,0 +1,21 @@
+{# v5 N29 (mockup v5, Layout › Check): every layout rule with its result; a red check keeps the layout from the client. #}
+<div class="body">
+  <div style="font-weight:600;display:flex;gap:6px;align-items:center"><span style="flex-grow:1">5. Check</span>
+    <span class="tag ok">{{ checks|selectattr('st', 'equalto', 'ok')|list|length }} OK</span>
+    {% set na = checks|selectattr('st', 'equalto', 'ask')|list|length %}{% if na %}<span class="tag ask">{{ na }} to confirm</span>{% endif %}
+    {% set nb = checks|selectattr('st', 'equalto', 'bad')|list|length %}{% if nb %}<span class="tag bad">{{ nb }} to fix</span>{% endif %}</div>
+  {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;color:#B91C1C;padding:10px">{{ error }}</div>{% endif %}
+  <div role="list" aria-label="Layout check">
+    {% for c in checks %}
+    <div role="listitem" class="small" style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid #F0EEE8;align-items:flex-start">
+      <span class="tag {{ c.st }}" style="min-width:64px;text-align:center">{{ {'ok': 'OK', 'ask': 'Confirm', 'bad': 'Fix'}[c.st] }}</span>
+      <span style="flex-grow:1">{{ c.rule }}{% if c.fix %}<div class="sub">{{ c.fix }}</div>{% endif %}</span>
+      {% if c.st == 'bad' and c.go %}<a class="small" href="{{ c.go }}">Fix</a>{% endif %}
+    </div>{% endfor %}
+  </div>
+</div>
+<div class="foot">
+  <span class="small sub" style="flex-grow:1">{% if far >= 4 %}<span class="tag ok">&#10003; Checked</span>{% else %}A red check keeps the layout from the client.{% endif %}</span>
+  {% if far >= 4 %}<a class="btn primary" style="padding:0 14px;min-height:44px" href="?step=approval">Next &rsaquo;</a>
+  {% elif may and not locked %}<form method="post" action="/orders/{{ o.source_ref }}/layout/furniture-ok"><button class="primary" style="white-space:nowrap" {{ 'disabled' if not fv.ready }}>Layout is right &rsaquo;</button></form>{% endif %}
+</div>

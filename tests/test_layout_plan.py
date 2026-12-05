@@ -42,8 +42,8 @@ def oid():
 def test_old_project_has_no_layout_tab():
     as_(1)
     page = c.get(A).text
-    assert ">Layout</a>" not in page and "Furniture layout" in page
-    assert c.get(A + "/layout").status_code == 404
+    assert ">Layout</a>" in page and "Furniture layout" in page
+    assert c.get(A + "/layout").status_code == 200                                # v5 N29: always open (upload or No layout needed)
 
 
 def test_reading_the_plan_and_questions():
@@ -80,7 +80,7 @@ def test_reading_the_plan_and_questions():
     assert c.post(A + "/layout/plan-ok", follow_redirects=False).status_code == 303
     lay = layout.current(oid())
     assert lay.plan_ok and "Plan confirmed" in c.get(A + "/layout?step=plan").text
-    assert "2. Rooms and site sizes" in c.get(A + "/layout").text          # after the plan, the page opens step 2
+    assert "2. Rooms" in c.get(A + "/layout").text          # after the plan, the page opens step 2
     # an SVG of the plan with a room picked
     rid = lay.plan["rooms"][0]["id"]
     assert c.get(A + "/layout/plan.svg?room=%d" % rid).text.startswith("<svg")

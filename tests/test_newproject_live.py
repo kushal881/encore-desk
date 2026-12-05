@@ -58,7 +58,7 @@ def test_results_and_already_on_desk():
 def test_dashboard_box_name_goes_to_results():
     assert c.post("/open", data={"ref": "sudeva"}, follow_redirects=False).headers["location"] == "/new?q=sudeva"
     assert c.post("/open", data={"ref": "Q-2026-10-444"}, follow_redirects=False).headers["location"] == "/orders/Q-2026-10-444/products"
-    h = c.get("/").text
+    h = c.get("/new").text                                                      # v5: search is on New project
     assert "data-qsearch" in h and "/static/qsearch.js" in h
     assert c.get("/static/qsearch.js").status_code == 200
 

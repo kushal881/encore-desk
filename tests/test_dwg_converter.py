@@ -62,7 +62,7 @@ def test_old_project_first():
     """Old data: a project made before the layout tool has no Layout tab and still opens."""
     as_(1)
     page = c.get(A)
-    assert page.status_code == 200 and ">Layout</a>" not in page.text
+    assert page.status_code == 200 and ">Layout</a>" in page.text            # v5 N29: the Layout tab is always there
 
 
 def test_no_converter_is_said_plainly(monkeypatch):

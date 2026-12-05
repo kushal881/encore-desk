@@ -5,17 +5,19 @@
 <div class="page">
   <h1 style="margin:0;font-size:22px">Settings</h1>
   {# v5 N03 (mockup v5): one page of tiles; each opens its page. Tiles a role may not open are not shown. #}
+  <style>.sdetail{display:none}.sdetail:target{display:flex}</style>
   <nav class="tiles" id="settings-tiles" aria-label="Settings">
-    {% if is_admin %}<a class="tile card" href="/users" style="flex:1 1 200px"><div style="font-weight:600">Users and roles</div><div class="sub small">{{ n_users }} user{{ 's' if n_users != 1 }}</div></a>{% endif %}
-    <a class="tile card" href="/standards" style="flex:1 1 200px"><div style="font-weight:600">Standards</div><div class="sub small">Sizes, limits, clearances</div></a>
-    {% if is_admin %}<a class="tile card" href="/engine-requests" style="flex:1 1 200px"><div style="font-weight:600">Drawing improvements</div><div class="sub small">{{ n_impr }} waiting</div></a>{% endif %}
-    <a class="tile card" href="/approvals" style="flex:1 1 200px"><div style="font-weight:600">Approvals log</div><div class="sub small">Who approved what</div></a>
-    <a class="tile card" href="#odoo" style="flex:1 1 200px"><div style="font-weight:600">Odoo connection</div><div class="sub small">{{ 'Connected' if odoo.on else 'Not connected' }}</div></a>
-    <a class="tile card" href="#email" style="flex:1 1 200px"><div style="font-weight:600">Email check</div><div class="sub small">{{ 'Email is set up' if mail_on else 'Email is not set up' }}</div></a>
-    <a class="tile card" href="/guide" style="flex:1 1 200px"><div style="font-weight:600">Guide</div><div class="sub small">How the desk works</div></a>
+    {% if is_admin %}<a class="tile card" href="/users" style="flex:1 1 150px"><div style="font-weight:600">Users and roles</div><div class="sub small">{{ n_users }} user{{ 's' if n_users != 1 }}</div></a>{% endif %}
+    <a class="tile card" href="/standards" style="flex:1 1 150px"><div style="font-weight:600">Standards</div><div class="sub small">Sizes, limits, clearances</div></a>
+    {% if is_admin %}<a class="tile card" href="/engine-requests" style="flex:1 1 150px"><div style="font-weight:600">Drawing improvements</div><div class="sub small">{{ n_impr }} waiting</div></a>{% endif %}
+    <a class="tile card" href="/approvals" style="flex:1 1 150px"><div style="font-weight:600">Approvals log</div><div class="sub small">Who approved what</div></a>
+    <a class="tile card" href="#odoo" style="flex:1 1 150px"><div style="font-weight:600">Odoo connection</div><div class="sub small">{{ 'Connected' if odoo.on else 'Not connected' }}</div></a>
+    <a class="tile card" href="#email" style="flex:1 1 150px"><div style="font-weight:600">Email check</div><div class="sub small">{{ 'Email is set up' if mail_on else 'Email is not set up' }}</div></a>
+    {% if engine_version and is_admin %}<a class="tile card" href="#engines" style="flex:1 1 150px"><div style="font-weight:600">Engines</div><div class="sub small">{{ 'New version ready' if engines_newer else 'In use: ' ~ engine_version }}</div></a>{% endif %}
+    <a class="tile card" href="/guide" style="flex:1 1 150px"><div style="font-weight:600">Guide</div><div class="sub small">How the desk works</div></a>
   </nav>
 
-  <div class="card" id="odoo" style="gap:8px">
+  <div class="card sdetail" id="odoo" style="gap:8px">
     <div style="font-weight:600;font-size:17px">Odoo connection</div>
     <div class="small">Status: {% if odoo.on %}<span class="tag ok" id="odoo-state">Connected</span>{% else %}<span class="tag bad" id="odoo-state">Not connected</span>{% endif %}</div>
     {% if odoo.on %}<div class="small">Odoo: {{ odoo.host or '—' }}{% if odoo.db %} · database {{ odoo.db }}{% endif %}</div>
@@ -32,7 +34,7 @@
     </div>
   </div>
 
-  <div class="card" id="email" style="gap:10px">
+  <div class="card sdetail" id="email" style="gap:10px">
     <div style="font-weight:600;font-size:17px">Email check</div>
     <div class="small">SMTP_PASSWORD in Railway: {% if mail_on %}<span class="tag ok" id="smtp-state">set</span>{% else %}<span class="tag bad" id="smtp-state">not set</span> No email can go out. Add the Google app password of {{ smtp_user }} in Railway as SMTP_PASSWORD.{% endif %}</div>
     <div class="sub small">Sent from {{ sender }}</div>
@@ -44,11 +46,11 @@
 
     <div style="font-weight:600;margin-top:6px">Last 10 emails</div>
     {% for m in sends %}<div class="small send" style="display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid #EEECE6;padding-top:4px">
-      <span style="flex:0 0 130px">{{ m.at|when }}</span><span style="flex:1 1 200px">to {{ m.to }}</span><span style="flex:1 1 200px" class="sub">{{ m.kind }} · {{ m.subject }}</span>
+      <span style="flex:0 0 130px">{{ m.at|when }}</span><span style="flex:1 1 150px">to {{ m.to }}</span><span style="flex:1 1 150px" class="sub">{{ m.kind }} · {{ m.subject }}</span>
       <span style="flex:2 1 240px">{% if m.ok %}<span class="tag ok">sent</span>{% else %}<span class="tag bad">not sent</span> {{ m.error }}{% endif %}</span></div>
     {% else %}<div class="sub small">No emails recorded yet.</div>{% endfor %}
   </div>
-  {% if engine_version %}<div class="card" id="engines" style="gap:6px">
+  {% if engine_version %}<div class="card sdetail" id="engines" style="gap:6px">
     <div style="font-weight:600;font-size:17px">Engines</div>
     <div class="small">In use: <b>{{ engine_version }}</b></div>
     {% if engines_newer and is_admin %}<div class="tag ask" role="status">Engines {{ engines_newer }} is ready.

@@ -17,7 +17,7 @@ A, B = "/orders/Q-2026-10-444", "/orders/SAMPLE-REPEAT-1"
 def test_more():
     assert c.get("/", follow_redirects=False).headers["location"] == "/login"
     c.post("/login/dev/3")                                                   # Anchal Dawar, coordinator
-    h = c.get("/").text
+    h = c.get("/new").text                                                  # v5: samples are offered on New project
     assert "Q-2026-10-444" in h and "SAMPLE-REPEAT-1" in h      # offered as samples
     c.get(A + "/work")
     with db.Session() as s:

@@ -21,6 +21,12 @@
 <div class="cols" style="flex-direction:column;align-items:stretch;max-width:980px">
   {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;color:#B91C1C;background:#FDE8E8">{{ error }}</div>{% endif %}
 
+  {% set lg = layout_gate(o) %}{% if lg in ('open', 'missing') %}
+  <div class="card" id="layoutgate" style="border-color:#F2B441;background:#FFFBF0;flex-direction:row;flex-wrap:wrap;gap:8px;align-items:center">
+    <span style="flex-grow:1"><b>{{ 'Layout: not approved by the client yet.' if lg == 'open' else 'Layout: not made yet.' }}</b><div class="sub small">Product drawings are sent after the layout is approved.</div></span>
+    <a class="btn primary" style="padding:0 14px;min-height:36px;display:inline-flex;align-items:center" href="/orders/{{ o.source_ref }}/layout">Open layout</a>
+    <form method="post" action="/orders/{{ o.source_ref }}/layout/none"><button class="sm">No layout needed</button></form>
+  </div>{% endif %}
   <div class="card step">
     <div class="stephead"><div style="font-weight:600;font-size:17px;flex:1">Send drawings to the client</div>
       {% if to_issue or cur %}<button form="sendf" class="primary" aria-label="Send to client">Send{% if to_issue %} {{ to_issue|length }}{% elif mails %} again{% endif %}</button>{% endif %}</div>

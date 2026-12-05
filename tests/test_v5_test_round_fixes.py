@@ -51,11 +51,11 @@ def test_issued_not_emailed_wording_and_step_bar():
     with db.Session() as s:
         o = s.query(db.Order).filter_by(source_ref=REF).one()
         s.add(db.Step(order_id=o.id, kind="approved", by="Kushal")); s.commit(); oid = o.id
-    assert head(load(REF))["step"] == 4                                  # approved, no order yet: Order and payments next
+    assert head(load(REF))["step"] == 5                                  # approved, no order yet: Order and payments next
     with db.Session() as s:
         s.add(db.OrderConfirm(order_id=oid, how="accept", side="encore", by="Kushal", status="accepted", accepted_by="Kushal", accepted_at=db.now()))
         s.commit()
-    assert head(load(REF))["step"] == 5                                  # locked: Production next
+    assert head(load(REF))["step"] == 6                                  # locked: Production next
 
 
 def test_odoo_money_reason_missing_and_field_fallback():

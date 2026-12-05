@@ -172,6 +172,7 @@ class Order(Base):
     needed_by: Mapped[str] = mapped_column(String(40), default="")
     designer: Mapped[str] = mapped_column(String(120), default="")
     needs_layout: Mapped[bool] = mapped_column(Boolean, default=False)     # issue #102 / #103: the project has a Layout tab
+    no_layout: Mapped[str] = mapped_column(String(120), default="")         # v5 N29: "No layout needed", by whom ("" = not marked)
     # issue #131: the client emails last read from Odoo, [dict(email, name)]; None = not read yet (an order from before #131)
     client_emails: Mapped[list | None] = mapped_column(JSON, nullable=True, default=None)
     client: Mapped[Client] = relationship()
@@ -777,6 +778,22 @@ class Standard(Base):
     confirmed: Mapped[bool] = mapped_column(Boolean, default=False)     # ticked by Kushal; until then a draft
     changed_by: Mapped[str] = mapped_column(String(120), default="")
     changed_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class LibraryProduct(Base):
+    """v5 N28: one product of the Product library, read from Odoo (product.template, saleable). Read only: Odoo is never written.
+    Sizes and the space a product needs come from Standards (std_key), never typed here."""
+    __tablename__ = "library_product"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    odoo_id: Mapped[int] = mapped_column(Integer, unique=True)
+    name: Mapped[str] = mapped_column(Text, default="")
+    code: Mapped[str] = mapped_column(String(120), default="")
+    category: Mapped[str] = mapped_column(String(200), default="")
+    description: Mapped[str] = mapped_column(Text, default="")
+    std_key: Mapped[str] = mapped_column(String(40), default="")
+    photo: Mapped[str] = mapped_column(Text, default="")                 # path of the photo file, "" when Odoo has none
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    synced_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class StandardLog(Base):

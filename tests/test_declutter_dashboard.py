@@ -26,10 +26,9 @@ def test_dashboard_labels_empty():
     c.post("/login/dev/3")                                                        # a coordinator, nothing on the desk yet
     h = c.get("/").text
     words_ok(h)
-    for t in ("In design", "With client", "Waiting order", "In production", "To buy", "Start a new project", "Samples:"):   # v5 N09 tiles
+    for t in ("In design", "With client", "Waiting order", "In production", "To buy"):   # v5 N09 tiles
         assert t in h, t
-    assert '<a class="btn" href="/new" style="padding:8px 16px;font-weight:600">Start</a>' in h
-    assert 'class="qhelp"' in h and 'aria-label="About new projects"' in h          # the explanation sits behind "?"
+    assert "Start a new project" not in h and 'href="/new"' in c.get("/projects").text   # v5 mockup: New project is on Design
     assert "New here?" not in h
     assert 'aria-label="About engines"' not in h                                   # engine help is for the administrator
     assert c.get("/?focus=nonsense").status_code == 200 and c.get("/?show=").status_code == 200   # empty / unknown values
