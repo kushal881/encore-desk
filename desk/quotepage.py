@@ -106,11 +106,6 @@ T.env.globals["pdetails"] = product_details
 T.env.globals["qmain"] = main_tab
 
 
-@router.get("/orders/{ref}/payments", response_class=HTMLResponse)
-def payments(request: Request, ref: str, user=User):
-    return _stage_page(request, ref, "payments", user)
-
-
 @router.get("/orders/{ref}/production", response_class=HTMLResponse)
 def production(request: Request, ref: str, user=User):
     o = load(ref)
