@@ -37,7 +37,7 @@ SEED = [
     ("size", "reception", "Reception table", "1800 / 2400", "750", "750", None, None, "front ledge 1050 high"),
     ("size", "cafe_table", "Café table", "600 / 750", "600 / 750", "750 / 1050", None, None, "square or round; 1050 = bar height"),
     ("size", "pantry_counter", "Pantry counter", "", "600", "850 / 900", None, None, ""),
-    ("size", "kitchen_base", "Kitchen base unit", "", "580", "840", None, None, "carcass 740 + 100 legs; counter about 900"),
+    ("size", "kitchen_base", "Kitchen base unit", "", "560", "840", None, None, "carcass 560 deep (578 with shutter), 740 high + 100 legs; counter about 900"),
     ("size", "kitchen_wall", "Kitchen wall unit", "", "350", "600", None, None, "tall unit 2100"),
     ("size", "wardrobe", "Wardrobe", "", "600", "2100 / 2400", None, None, "shutter 450 to 600 wide"),
     ("size", "sofa_1", "Sofa, 1-seater", "800 / 900", "800", "750 / 850", None, None, "seat height 420-450, seat depth 550"),
