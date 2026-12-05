@@ -769,3 +769,37 @@ def test_ai_built_parts_boxed_in_blue():
     assert len(aibridge.ai_boxes(base, pm, "new")) == 2                        # a whole product drawn by the AI: every part
     assert aibridge.ai_boxes(base, pm) == []                                   # old AI drawing: no marks, no boxes
     assert aibridge.ai_boxes(out, None) == [] and aibridge.ai_boxes(None, pm) == []
+
+
+# ---- #154 / v5 N18: an answer given in the chat is kept on the product and never asked again ---------------------------------
+
+def test_chat_answer_kept_on_the_product_and_not_asked_again():
+    skip()
+    as_(KUSHAL)
+    if bridge.is_bridge(line(3)):
+        c.post(A + "/bridge/3/redraw", data={"confirm": "1"})
+    Q_ = "Are the 2 drawers side by side or stacked?"
+    STATE["plan"] = dict(questions=[dict(text=Q_, options=["Side by side", "Stacked"])], assumptions=[], summary="2 drawers over 2 shutters")
+    c.post(A + "/bridge/3/ai", data={"text": "2 drawers over 2 shutters"})
+    j = job()
+    assert j.status == "asking"
+    c.post("%s/bridge/3/ai/%d/answer" % (A, j.id), data={"k": "0", "value": "Side by side", "typed": ""})
+    l = line(3)
+    kept = [q for q in l.questions if q.key.startswith("chat:")]
+    assert len(kept) == 1 and kept[0].text == Q_ and kept[0].answer == "Side by side" and kept[0].answered_by
+    assert l.open_count == 0 or all(q.answer for q in kept)                     # a kept answer is never an open question
+    assert Q_ in c.get(A + "/specify/3").text and "Side by side" in c.get(A + "/specify/3").text   # shows on the product's details
+    from desk import assistant
+    kn = assistant.known(l.questions)
+    assert any(k["how"] == "answered in the chat" and k["answer"] == "Side by side" for k in kn)
+    # a new request asking the same thing: answered from the product, not asked again
+    c.post("%s/bridge/3/ai/%d/cancel" % (A, j.id))
+    c.post(A + "/bridge/3/ai", data={"text": "drawer fronts 200 high"})
+    j2 = job()
+    assert j2.id != j.id and j2.status == "ready", j2.questions
+    assert j2.questions[0]["answer"] == "Side by side" and j2.questions[0].get("known") == "answered in the chat"
+    # answered again in a later chat: the newer answer replaces the older one (one row)
+    from desk import aibridge
+    aibridge.keep_answer(l.id, Q_, [], "Stacked", "Anchal")
+    assert [q.answer for q in line(3).questions if q.key.startswith("chat:")] == ["Stacked"]
+    assert aibridge.keep_answer(l.id, "", [], "x", "A") is None and aibridge.keep_answer(l.id, Q_, [], "  ", "A") is None   # empty: nothing kept
