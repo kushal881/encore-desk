@@ -161,3 +161,22 @@ def save_details(ref: str, designer: str = Form(""), needed_by: str = Form(""), 
         s.commit()
     back = back if re.fullmatch(r"/orders/[^?#\s]+(/[a-z0-9/]*)?", back or "") and back.startswith("/orders/%s" % ref) else "/orders/%s/products" % ref
     return RedirectResponse(back, status_code=303)
+
+
+# ---- v5 N18 step 1 (desk #202): one "Product" sub-tab --------------------------------------------------------------------------
+
+@router.get("/orders/{ref}/product")
+def product(ref: str, user=User):
+    """Opens the product that needs work first: a product with questions open (its details), then one to check, then the
+    first product. Old addresses (/specify/N, /view/N) keep opening their pages under the same Product sub-tab."""
+    from .products import rows_for
+    o = load(ref)
+    rows = [r for r in rows_for(o) if r["key"] != "nodrawing"]
+    if not rows:
+        return RedirectResponse("/orders/%s/products" % ref, status_code=303)
+    lines = {l.no: l for l in o.lines}
+    ask = next((r for r in rows if lines.get(r["no"]) is not None and lines[r["no"]].open_count), None)
+    if ask:
+        return RedirectResponse("/orders/%s/specify/%d" % (ref, ask["no"]), status_code=303)
+    pick = next((r for r in rows if r["key"] in ("review", "ai", "failed")), rows[0])
+    return RedirectResponse(pick["url"], status_code=303)

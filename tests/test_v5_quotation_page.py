@@ -173,3 +173,21 @@ def test_h_details_rights_and_old_designer():
     assert 'href="%s#archive">Archive' % A not in head()                           # Archive: administrators only
     as_(1)
     assert 'href="%s#archive">Archive' % A in head()
+
+
+# ---- N18 step 1 (desk #202): one Product sub-tab ---------------------------------------------------------------------------
+
+def test_i_product_subtab_opens_the_product_that_needs_work():
+    as_(1); c.get(A)
+    r = c.get(A + "/product", follow_redirects=False)                              # the sample has questions open: its details
+    assert r.status_code == 303 and re.search(r"/orders/%s/specify/\d+$" % REF, r.headers["location"])
+    for path in ("/specify/1", "/specify"):                                        # old addresses: same pages, under Product
+        h = c.get(A + path).text.split('aria-label="Drawings"', 1)[1].split("</nav>", 1)[0]
+        assert 'class="on" href="%s/product" aria-current="page">Product<' % A in h and "Fill in product details" not in h
+    with db.Session() as s:                                                        # nothing left to answer: the first product
+        for q in s.query(db.Question).join(db.OrderLine).filter(db.OrderLine.order_id == oid()):
+            q.answer = q.answer or "x"
+        s.commit()
+    r = c.get(A + "/product", follow_redirects=False)
+    assert r.status_code == 303 and re.search(r"/orders/%s/(view|specify)/1$" % REF, r.headers["location"])
+    assert c.get("/orders/NO-SUCH-REF/product").status_code == 404                  # empty value: unknown quotation

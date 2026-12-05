@@ -40,9 +40,11 @@
 </div>
 {% if mt == 'drawings' %}
 <nav class="dsub" aria-label="Drawings">
-  {% for k, t, u in (('products', 'Products', '/products'), ('specify', 'Fill in product details', '/specify'), ('issue', 'Send to client', '/issue'), ('changes', 'Odoo quotation changes', '/changes')) %}
-  {% if k != 'changes' or o.quote_open or tab == 'changes' %}<a class="{{ 'on' if tab == k or (k == 'products' and (tab or '')[:1] == 'p' and tab != 'products' and (tab or '')[1:].isdigit()) }}" href="{{ R }}{{ u }}" {% if tab == k %}aria-current="page"{% endif %}>{{ t }}{% if k == 'changes' and o.quote_open %} <span class="count">{{ o.quote_open }}</span>{% endif %}</a>{% endif %}
-  {% endfor %}
+  {% set pr_on = tab == 'specify' or ((tab or '')[:1] == 'p' and (tab or '')[1:].isdigit()) %}
+  <a class="{{ 'on' if tab == 'products' }}" href="{{ R }}/products" {% if tab == 'products' %}aria-current="page"{% endif %}>Products</a>
+  <a class="{{ 'on' if pr_on }}" href="{{ R }}/product" {% if pr_on %}aria-current="page"{% endif %}>Product</a>
+  <a class="{{ 'on' if tab == 'issue' }}" href="{{ R }}/issue" {% if tab == 'issue' %}aria-current="page"{% endif %}>Send to client</a>
+  {% if o.quote_open or tab == 'changes' %}<a class="{{ 'on' if tab == 'changes' }}" href="{{ R }}/changes" {% if tab == 'changes' %}aria-current="page"{% endif %}>Odoo quotation changes{% if o.quote_open %} <span class="count">{{ o.quote_open }}</span>{% endif %}</a>{% endif %}
 </nav>
 {% endif %}
 <style>
