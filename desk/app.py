@@ -2953,6 +2953,8 @@ def dict2rev(r, sp):
 
 
 from . import aibridge                                                # issue #95: AI bridge drawings
+from . import review as _review                                       # v5 N12: Client approval (desk)
+app.include_router(_review.router)
 app.include_router(aibridge.router)
 from . import sketch as _sketch_mod                                   # issue #95 / #103 part 6: Read this sketch
 app.include_router(_sketch_mod.router)

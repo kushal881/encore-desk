@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Client approval · {{ o.source_ref }}{% endblock %}
+{% block crumb %}{% endblock %}
+{% block body %}
+{% include "_ordernav.html" %}
+{# v5 N12 (mockup v5, Quotation > Client approval) #}
+<style>.rtiles{display:flex;gap:10px;flex-wrap:wrap}.rtile{flex:1 1 140px;border:1px solid #E3E1DA;border-radius:12px;padding:10px 12px;background:#fff;text-decoration:none;color:#17191C}
+.rtile.on{border-color:#0E6B5C;background:#E3F1EE}.rtile .n{font-size:24px;font-weight:700}</style>
+<div class="page" style="display:flex;flex-direction:column;gap:12px">
+  {% if msg %}<div class="card small" role="alert" style="background:#FDE8E8;color:#B91C1C">{{ msg }}</div>{% endif %}
+  <nav class="rtiles" aria-label="Filter">{% for k, t in filters %}<a class="rtile {{ 'on' if f == k }}" href="?f={{ k }}"{% if f == k %} aria-current="true"{% endif %}><div class="sub">{{ t }}</div><div class="n">{{ counts[k] }}</div></a>{% endfor %}</nav>
+  {% if all_rows %}<div class="card" style="border-color:{{ '#F2B441' if left else '#0E6B5C' }}">{% if left %}<b>Production can start once the client approves every drawing.</b> <span class="sub">{{ left }} still to approve.</span>{% else %}<b style="color:#0E6B5C">The client approved every drawing.</b> Next: <a href="/orders/{{ o.source_ref }}/payments">the order</a>.{% endif %}</div>{% endif %}
+  <div class="card">
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span class="sub" style="flex-grow:1">Click a drawing to see what the client asked.</span>
+      {% if left %}<details id="record"><summary class="btn sm">Record an approval</summary>
+        <form method="post" action="/orders/{{ o.source_ref }}/review/record" enctype="multipart/form-data" class="card" style="position:absolute;z-index:20;right:24px;width:min(420px,90vw);gap:6px;box-shadow:0 8px 30px rgba(0,0,0,.15)">
+          <b>Record an approval given outside the portal</b>
+          <div class="small sub">Which drawings</div>
+          <div style="max-height:160px;overflow:auto">{% for r in all_rows if r.key != 'approved' %}<label class="small" style="display:flex;gap:6px"><input type="checkbox" name="rid" value="{{ r.c.r.id }}" style="min-height:auto"> Product {{ r.c.l.no }} · {{ r.c.l.name.split('(')[0] }} · Rev {{ r.c.r.rev }}</label>{% endfor %}</div>
+          <label class="small sub" for="rname">Who approved</label><input id="rname" name="name" value="{{ (o.client.contact or '').split(',')[0] }}">
+          <label class="small sub" for="rhow">How</label><select id="rhow" name="how"><option value="email">Email</option><option value="whatsapp">WhatsApp</option><option value="signed PDF">Signed print</option></select>
+          <label class="small sub" for="rproof">Proof (needed)</label><input id="rproof" type="file" name="proof">
+          <label class="small sub" for="rnote">Note (optional)</label><input id="rnote" name="note">
+          <button class="primary">Record</button></form></details>{% endif %}</div>
+    {% if rows %}<div style="overflow-x:auto"><table><tr><th>Drawing</th><th>Sent</th><th>Status</th></tr>
+      {% for r in rows %}<tr><td>{% if r.c.ap and r.key == 'changes' %}<a href="/orders/{{ o.source_ref }}/review/{{ r.c.ap.id }}">{% else %}<a href="/orders/{{ o.source_ref }}/view/{{ r.c.l.no }}?rev={{ r.c.r.id }}">{% endif %}Product {{ r.c.l.no }} · {{ r.c.l.name.split('(')[0] }} · Rev {{ r.c.r.rev }}</a></td>
+        <td class="small">{{ r.c.r.issued_at|when }}</td><td><span class="tag {{ r.cls }}">{{ r.text }}</span>{% if r.c.ap %} <span class="sub small">{{ r.c.ap.name }}</span>{% endif %}</td></tr>{% endfor %}
+    </table></div>{% else %}<div class="sub">{{ 'No drawing has been sent to the client yet.' if not all_rows else 'Nothing here.' }}</div>{% endif %}
+  </div>
+  <div class="sub small">Older page: <a href="/orders/{{ o.source_ref }}/work">Questions and changes</a></div>
+</div>
+{% endblock %}
