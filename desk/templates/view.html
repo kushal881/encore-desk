@@ -77,7 +77,7 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
       </nav>
     </div>
     <div class="vbar">
-      <details class="drop" id="checks"><summary class="vbtn">{% if sh.engine_version == 'BRIDGE' %}<span class="tag info">AI drew parts</span>{% elif checks and not (checks|rejectattr('state', 'equalto', 'pass')|list) %}<span class="tag ok">&#10003; Checks</span>{% else %}<span class="tag {{ 'bad' if checks|selectattr('state', 'equalto', 'fail')|list else 'dim' }}">Checks</span>{% endif %}</summary>
+      <details class="drop" id="checks"><summary class="vbtn">{% if sh.engine_version == 'BRIDGE' %}<span class="tag info">AI drew parts</span>{% elif build and build.red %}<span class="tag bad">{{ build.red }} to fix</span>{% elif build and build.amber %}<span class="tag ask">{{ build.amber }} to confirm</span>{% elif checks and not (checks|rejectattr('state', 'equalto', 'pass')|list) %}<span class="tag ok">&#10003; Checks</span>{% else %}<span class="tag {{ 'bad' if checks|selectattr('state', 'equalto', 'fail')|list else 'dim' }}">Checks</span>{% endif %}</summary>
         <div>
           <b>Automatic checks</b>
           {% if sh.engine_version == 'BRIDGE' %}{% set b = (sh.r.spec if sh.r else l.drawing.spec).bridge or {} %}
@@ -87,6 +87,12 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
           <div class="chk"><div><div class="small">{{ c.title }}</div>{% if c.note %}<div class="small" style="color:#B91C1C">{{ c.note }}</div>{% endif %}</div>
             <span class="tag {{ 'ok' if c.state == 'pass' else 'bad' if c.state == 'fail' else 'dim' }}">{{ c.text }}</span></div>
           {% endfor %}{% endif %}
+          {% if build and build.list %}<b class="small" style="margin-top:4px">Build check</b>
+          {% for i in build.list %}<div class="chk"><div><div class="small"><span class="tag {{ 'bad' if i.level == 'red' else 'ask' }}">{{ 'To fix' if i.level == 'red' else 'To confirm' }}</span> {{ i.title }}</div><div class="small">{{ i.text }}</div></div>
+            {% if i.ack %}<span class="tag ok" title="By {{ i.ack.by }}">{{ 'Kept as is' if i.ack.state == 'kept' else 'Confirmed' }}</span>
+            {% elif i.level == 'amber' or may_keep %}<form method="post" action="/orders/{{ o.source_ref }}/view/{{ l.no }}/buildcheck"><input type="hidden" name="key" value="{{ i.key }}"><button class="vbtn" style="min-height:28px;font-size:12px">{{ 'Confirm' if i.level == 'amber' else 'Keep as is' }}</button></form>
+            {% else %}<span class="sub small" style="max-width:90px">Fix it, or ask Kushal or Sushil</span>{% endif %}</div>{% endfor %}
+          {% elif build and build.state == 'checked' %}<div class="chk"><div class="small">Build check (joints, spans, board size, stability)</div><span class="tag ok">Pass</span></div>{% endif %}
           <div class="sub small">{% if (sh.engine_version or engine_version) == 'BRIDGE' %}Drawn outside the desk's checks.{% else %}Drawing version {{ sh.engine_version or engine_version }}. A drawing that fails a check is never finished.{% endif %}</div>
         </div></details>
       <details class="drop"><summary class="vbtn">Versions</summary>
@@ -122,6 +128,7 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
         {% for b in ai_boxes or [] %}<span class="aibox" aria-hidden="true" title="Built by the AI: {{ b.name }}" style="position:absolute;left:{{ b.x }}%;top:{{ b.y }}%;width:{{ b.w }}%;height:{{ b.h }}%;border:2px dashed #1D4ED8;border-radius:3px;pointer-events:none"></span>{% endfor %}
         {% for p in qpins or [] %}<button type="button" class="pin qpin" data-q="{{ p.id }}" style="left:{{ p.x }}%;top:{{ p.y }}%;background:#1D4ED8;color:#fff" title="Question: {{ p.text }}" aria-label="Question about {{ p.where }}: {{ p.text }}">?</button>{% endfor %}
         <div id="qpop" role="dialog" aria-label="Answer the question" style="position:absolute;z-index:31;display:none;background:#fff;border:1px solid #1D4ED8;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:10px;width:270px"></div>
+        {% for p in bpins or [] %}<a class="pin bpin" href="#checks" data-bkey="{{ p.key }}" style="left:{{ p.x }}%;top:{{ p.y }}%;background:{{ '#B91C1C' if p.level == 'red' else '#D9720F' }};color:#fff;text-decoration:none" title="{{ 'To fix' if p.level == 'red' else 'To confirm' }}: {{ p.text }}" aria-label="{{ 'To fix' if p.level == 'red' else 'To confirm' }}: {{ p.text }}">!</a>{% endfor %}
         {% for m in marks %}<button type="button" class="pin" data-mark="{{ m.no }}" style="left:{{ m.x }}%;top:{{ m.y }}%" title="{{ m.label }}" aria-label="Marker {{ m.no }}: {{ m.label }}">{{ m.no }}</button>{% endfor %}
         {% if mode == 'client' and not panel %}<div id="pop" role="dialog" aria-label="New marker">
           <div style="display:flex;align-items:center;gap:6px"><span class="pin" style="position:static;transform:none;background:#1D4ED8">{{ next_no }}</span><b class="small" id="poppart" style="flex-grow:1">On the drawing</b><button type="button" id="popx" class="vbtn" style="min-height:28px;min-width:28px" aria-label="Close">&times;</button></div>
@@ -200,15 +207,18 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
       {% if not turns and not panel and not qopen %}<div class="sub small" style="margin-top:auto;text-align:center">Click the drawing to add a marker, or type a change below. Several markers and a note go out together with one Send.</div>{% endif %}
       <div class="ai" id="typing" style="display:none"><span class="av">AI</span><div class="small"><span class="tag dim">&#9679; &#9679; &#9679;</span> Changing the product file…</div></div>
     </div>
+    {% if build and nxt.kind in ('ready', 'done') and (build.red or build.amber) %}{% set nxt = dict(kind='blocked' if build.red else 'confirm', title='Fix the build check first' if build.red else 'Confirm the build check',
+        text=('%d thing%s to fix before sending (red). Only Kushal or Sushil can keep one as it is.'|format(build.red, '' if build.red == 1 else 's')) if build.red else ('%d thing%s to confirm (amber) in Checks.'|format(build.amber, '' if build.amber == 1 else 's'))) %}{% endif %}
     <div class="vbar" id="next" role="status" aria-label="Next step" style="border-top:1px solid #EEECE6;border-bottom:0;background:{{ '#FDE8E8' if nxt.kind in ('blocked', 'failed') else '#FDF1E2' if nxt.kind in ('confirm', 'redraw', 'bridge') else '#F4FAF8' }}">
       <div style="flex:1 1 220px;min-width:0"><span class="small" style="font-weight:700">Next step: {{ nxt.title }}</span> <span class="sub small">{{ nxt.text }}</span>
-        {% set nfix = checks|selectattr('state', 'equalto', 'fail')|list|length if checks else 0 %}{% set nq = (pdetails(l).open if mode != 'prod' else 0) %}
-        {% if nq or nfix or waiting %}<div class="small" id="counts" style="margin-top:2px">{% if waiting %}<span class="tag ask">1 change waiting</span> {% endif %}{% if nq %}<a class="tag info" href="/orders/{{ o.source_ref }}/specify/{{ l.no }}#questions">{{ nq }} question{{ 's' if nq != 1 }}</a> {% endif %}{% if nfix %}<span class="tag bad">{{ nfix }} to fix</span>{% endif %}</div>{% endif %}</div>
+        {% set nfix = build.red if build and build.list else (checks|selectattr('state', 'equalto', 'fail')|list|length if checks else 0) %}{% set nconf = build.amber if build else 0 %}{% set nq = (pdetails(l).open if mode != 'prod' else 0) %}
+        {% if nq or nfix or nconf or waiting %}<div class="small" id="counts" style="margin-top:2px">{% if waiting %}<span class="tag ask">1 change waiting</span> {% endif %}{% if nq %}<a class="tag info" href="/orders/{{ o.source_ref }}/specify/{{ l.no }}#questions">{{ nq }} question{{ 's' if nq != 1 }}</a> {% endif %}{% if nfix %}<a class="tag bad" href="#checks" data-openchecks="1">{{ nfix }} to fix</a> {% endif %}{% if nconf %}<a class="tag ask" href="#checks" data-openchecks="1">{{ nconf }} to confirm</a>{% endif %}</div>{% endif %}</div>
       {% if nxt.kind == 'ready' %}<form method="post" action="/orders/{{ o.source_ref }}/view/{{ l.no }}/ready"><input type="hidden" name="shown" value="{{ base_key }}"><button class="vbtn pri">Looks right — mark ready to issue</button></form>
       {% elif nxt.kind == 'done' %}{% if next_no_ %}<a class="vbtn" href="/orders/{{ o.source_ref }}/view/{{ next_no_ }}">Next product &rsaquo;</a>{% endif %}<a class="vbtn pri" href="/orders/{{ o.source_ref }}/issue">Send to client</a>
       {% elif nxt.kind == 'redraw' %}<form method="post" action="/orders/{{ o.source_ref }}/draw"><input type="hidden" name="no" value="{{ l.no }}"><button class="vbtn pri">Draw again and check</button></form>
       {% elif nxt.kind == 'bridge' %}<a class="vbtn pri" href="{{ '#bridgebox' if bx and bx.is_ai else '/orders/%s/work#bridge%d'|format(o.source_ref, l.no) }}">{{ 'Open the Bridge box' if bx and bx.is_ai else 'Open the product card' }}</a>
       {% elif nxt.kind == 'confirm' and l.ai_waiting and waiting %}<a class="vbtn pri" href="#waitbar">Accept all or Undo in the chat</a>
+      {% elif build and (build.red or build.amber) and nxt.kind in ('blocked', 'confirm') %}<a class="vbtn pri" href="#checks" data-openchecks="1">Show the checks</a>
       {% elif nxt.kind in ('confirm', 'failed') %}<a class="vbtn pri" href="/orders/{{ o.source_ref }}/work#todo">Open questions and changes</a>{% endif %}
     </div>
     {% if not panel %}
@@ -309,6 +319,7 @@ document.addEventListener('click',function(e){var p=e.target.closest('.qpin[data
   else if(!e.target.closest('#qpop')){pop.style.display='none';}},true);})();
 document.addEventListener('keydown',function(e){var t=e.target;if(e.key!=='Enter'||!t.matches||!t.matches('.qa input[name=typed]'))return;   /* Enter sends the typed answer (#130) */
   e.preventDefault();if(!t.value.trim())return;var f=t.closest('form'),b=f.querySelector('button[name=via]');if(f.requestSubmit)f.requestSubmit(b);else b.click();});
+document.addEventListener('click',function(e){var a=e.target.closest('[data-openchecks], .bpin');if(!a)return;var d=document.getElementById('checks');if(d){e.preventDefault();d.open=true;d.scrollIntoView({block:'nearest'});}});   /* v5 N20 */
 </script>
 <script>
 /* issue #94: the page fits the screen exactly - no page scroll - whatever sits above the drawing (tabs, banners) */

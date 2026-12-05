@@ -525,6 +525,19 @@ class ProdPreview(Base):
     made_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class BuildAck(Base):
+    """v5 N20: an answer to one item of the hidden build check of a drawing. Amber items are confirmed by the designer; a red
+    item is kept as it is only by Kushal or Sushil. An answer holds for the drawing made at drawing_at (a redraw asks again)."""
+    __tablename__ = "build_ack"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    line_id: Mapped[int] = mapped_column(ForeignKey("order_line.id"))
+    drawing_at: Mapped[str] = mapped_column(String(40), default="")
+    key: Mapped[str] = mapped_column(String(200))
+    state: Mapped[str] = mapped_column(String(20), default="confirmed")       # confirmed (amber) | kept (red, admin)
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class AiTurn(Base):
     """One request to the AI change assistant on one product: what was typed, what it answered or proposed, and for a
     proposed change the trial drawing the engine made from it (never shown as the drawing until someone accepts it)."""

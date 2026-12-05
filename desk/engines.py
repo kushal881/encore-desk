@@ -215,6 +215,7 @@ def _run(spec, edir):
     output = r.stdout + "\n" + r.stderr
     made = r.returncode == 0 and bool(glob.glob(os.path.join(work, "*.pdf")))
     checks = checks_from(output, made)
+    _run.warnings = [l_.split("WARNING - ", 1)[1].strip()[:400] for l_ in output.splitlines() if "WARNING - " in l_]   # v5 N20
     if not made:
         shutil.rmtree(work, ignore_errors=True)
         lines = [l for l in output.splitlines() if l.strip()]
@@ -281,6 +282,7 @@ def draw(spec, key, edir=None):
             doc[0].get_pixmap(dpi=110).save(res["png"])
             res["pages"] = len(doc)
         res["checks"] = checks
+        res["warnings"] = list(getattr(_run, "warnings", []))          # v5 N20: design-rule warnings (the engine always builds)
         return res
     finally:
         shutil.rmtree(work, ignore_errors=True)
