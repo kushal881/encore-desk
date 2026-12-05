@@ -37,6 +37,10 @@
       {% if bx.assumed %}{{ folded("Assumed:", bx.assumed) }}{% endif %}
       <div class="small" style="font-weight:600">Automatic checks</div>
       {% for c in bx.auto %}<div class="small" style="display:flex;gap:6px"><span class="tag {{ 'ok' if c.ok else 'bad' }}">{{ 'Pass' if c.ok else 'Fail' }}</span><span>{{ c.title }}{% if c.note %}: {{ c.note }}{% endif %}</span></div>{% endfor %}
+      {% if bx.parts %}<details id="partslist"><summary class="small" style="cursor:pointer;font-weight:600">Parts list ({{ bx.parts|length }})</summary>
+        <div class="scroll"><table class="small" style="margin-top:4px"><tr><th>Part</th><th>Size</th><th>Made of</th><th>Edge band</th><th>Joins</th><th>Hardware</th></tr>
+        {% for p in bx.parts %}<tr><td>{{ p.name }}</td><td style="white-space:nowrap">{{ p.size or '—' }}</td><td>{{ p.made }}</td><td>{{ p.band or '—' }}</td><td>{{ p.joins or '—' }}</td><td>{{ p.hardware or '—' }}</td></tr>{% endfor %}
+        </table></div></details>{% endif %}
       {% if bx.panel_build %}<div class="small"><span class="tag ok">Built as boards</span> joints, drilling and cutting list made for production, as on a standard product.</div>{% endif %}
       {% if bx.hardware %}{{ folded("Hardware list:", bx.hardware) }}{% endif %}
       {% set hg = bx.hinges %}{# issue #135: each shutter's hinges, with the crank #}

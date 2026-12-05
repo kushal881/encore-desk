@@ -630,6 +630,47 @@ def _carried_cranks(d, blocks):
     return {k: v for k, v in (bridge.info(d).get("cranks") or {}).items() if v in CRANKS and k in now and was.get(k) == now[k]}
 
 
+MADE_OF = dict(board="Board", ms="MS", acc="Bought-in")
+BAND_WORD = {"2": "2 mm", "0.8": "0.8 mm", "": "none"}
+
+
+def _touch(a, b, tol=0.6):
+    """Two boxes touch face to face: they meet on one axis and overlap on the other two."""
+    meet = sum(1 for i in range(3) if abs(a[i + 3] - b[i]) <= tol or abs(b[i + 3] - a[i]) <= tol)
+    over = sum(1 for i in range(3) if min(a[i + 3], b[i + 3]) - max(a[i], b[i]) > tol)
+    return meet >= 1 and over >= 2
+
+
+def parts_table(blocks):
+    """v5 N25 (#193): the AI's parts list as a table beside the drawing: [dict(name, size, made, band, joins, hardware)].
+    Size is length x width x thickness for a board, the box size otherwise; Joins lists the boards it meets face to face.
+    A part without a box (an outline) shows its name only. Never fails on old or empty data."""
+    rows, boxes = [], {}
+    for b in blocks or []:
+        bx = b.get("box") if isinstance(b.get("box"), (list, tuple)) and len(b.get("box")) == 6 else None
+        if bx:
+            boxes[b.get("name")] = [min(bx[0], bx[3]), min(bx[1], bx[4]), min(bx[2], bx[5]), max(bx[0], bx[3]), max(bx[1], bx[4]), max(bx[2], bx[5])]
+    for b in blocks or []:
+        n = str(b.get("name") or "")
+        made = MADE_OF.get(b.get("mat") or "board", "Board")
+        bx = boxes.get(n)
+        size = ""
+        if bx:
+            d = sorted([round(bx[3] - bx[0]), round(bx[4] - bx[1]), round(bx[5] - bx[2])], reverse=True)
+            size = "%d x %d x %d" % tuple(d)
+        band = ""
+        if made == "Board":
+            e4 = b.get("band4")
+            band = " / ".join(BAND_WORD.get(str(e), str(e)) for e in e4) if e4 else "standard"
+        joins = []
+        if made == "Board" and bx:
+            joins = [m for m, o in boxes.items() if m != n and _touch(bx, o)
+                     and MADE_OF.get(next((x.get("mat") or "board") for x in blocks if x.get("name") == m), "Board") == "Board"]
+        hw = ", ".join("%s x %s" % (h.get("item", ""), h.get("qty", 1)) for h in b.get("hardware") or [] if h.get("item"))
+        rows.append(dict(name=n.replace("_", " "), size=size, made=made, band=band, joins=", ".join(j.replace("_", " ") for j in joins), hardware=hw))
+    return rows
+
+
 def has_panel_build(edir):
     """True when the approved engines build a blocks parts list as panels (engine proposal engine-parts-list-boards, desk #193):
     joints, hinges by crank, drilling and cutting list found from the boards, as on an engine product."""

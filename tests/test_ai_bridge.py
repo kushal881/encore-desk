@@ -714,7 +714,8 @@ def test_parts_list_built_as_boards_and_falls_back(monkeypatch):
     assert job().status == "drawn", job().error
     d = line(3).drawing
     assert d.spec["model"].get("panel_build") is True and d.spec["bridge"]["panel_build"] is True
-    assert "Built as boards" in c.get(A + "/view/3").text
+    v = c.get(A + "/view/3").text
+    assert "Built as boards" in v and 'id="partslist"' in v and "glass shelf" in v
 
 
 def test_parts_list_rules_for_boards():
@@ -733,3 +734,19 @@ def test_parts_list_rules_for_boards():
     assert not aibridge.has_panel_build(d) and not aibridge.has_panel_build(os.path.join(d, "missing"))
     open(os.path.join(d, "tool", "encore_drawing.py"), "a").write("def panel_blocks(m):\n    pass\n")
     assert aibridge.has_panel_build(d)
+
+
+def test_parts_table_beside_the_drawing():
+    """v5 N25: the AI's parts list as a table: size, made of, edge band, which boards it joins, hardware. Old and empty data
+    (no blocks, an outline, no band given) show without failing."""
+    from desk import aibridge
+    blocks = [dict(name="side_L", box=[0, 0, 0, 18, 450, 700]), dict(name="top", box=[18, 0, 682, 382, 450, 700], band4=["2", "0.8", "", "2"]),
+              dict(name="shutter1", box=[0, -18, 0, 400, 0, 700], hardware=[dict(item="Soft-close hinge, 0 crank (full overlay)", qty=2)]),
+              dict(name="leg", box=[0, 0, -100, 40, 40, 0], mat="ms"), dict(name="swing", poly=[[0, 0], [1, 1]], z=[0, 0])]
+    t = {r["name"]: r for r in aibridge.parts_table(blocks)}
+    assert t["side L"]["size"] == "700 x 450 x 18" and t["side L"]["band"] == "standard" and set(t["side L"]["joins"].split(", ")) == {"top", "shutter1"}
+    assert t["top"]["band"] == "2 mm / 0.8 mm / none / 2 mm" and "side L" in t["top"]["joins"]
+    assert t["shutter1"]["hardware"] == "Soft-close hinge, 0 crank (full overlay) x 2"
+    assert t["leg"]["made"] == "MS" and t["leg"]["band"] == "" and t["leg"]["joins"] == ""     # MS part: no band, no board joints
+    assert t["swing"]["size"] == ""
+    assert aibridge.parts_table(None) == [] and aibridge.parts_table([]) == []
