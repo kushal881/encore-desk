@@ -784,6 +784,14 @@ def answer(ref: str, qid: int, value: str = Form(""), typed: str = Form(""), bac
             q.answer, q.answered_by, q.answered_at, q.rejected = value, user.name, db.now(), ""
         s.commit()
         no = line.no
+    if back == "view":                                               # v5 N19: answered on the drawing
+        o = load(ref)
+        l = next((x for x in o.lines if x.no == no), None)
+        left = [q for q in (l.questions if l else []) if not q.answer]
+        if l is not None and not left and l.drawing is not None and l.drawing.status == "preview" and not l.issued_current:
+            with db.Session() as s:                                  # the last open question: the drawing updates by itself
+                _draw_lines(o, s, user.name, only={no})
+        return RedirectResponse("/orders/%s/view/%d%s" % (ref, no, "#qs" if left else "#next"), status_code=303)
     from .qbeside import back_to                                     # issue #130: back to the same product, not the top of the page
     return RedirectResponse(back_to(ref, back, no, qid), status_code=303)
 
@@ -1229,20 +1237,24 @@ def view(request: Request, ref: str, no: int, rev: int = 0, s: int = 1, mode: st
     cmp_ = next((tr for tr in turns if tr.id == compare and tr.files.get("pdf")), None)
     box = _changed_box(sh, cmp_) if cmp_ else None
     bx = _bridge_box(o, l, sh, turns, user)                            # issue #95: the Bridge box
-    qpins = []                                                        # v5 N18: open questions as blue ? pins on their part (N17 spots)
+    qpins, qopen = [], []                                             # v5 N18: open questions as blue ? pins on their part (N17 spots)
     if mode == "client" and sheet == 1 and not rev_q:
         pm_ = _part_map(l, skey)
         for q_ in l.questions:
             spot = parts.pin_spot(pm_, q_.key) if not q_.answer and pm_ else None
             if spot:
                 qpins.append(dict(x=round(spot["x"] * 100, 2), y=round(spot["y"] * 100, 2), text=q_.text, id=q_.id, where=spot["name"]))
+    if mode == "client" and not rev_q and not l.issued_current:      # v5 N19: the questions in the chat, answered on the drawing
+        pinned = {p_["id"] for p_ in qpins}
+        qopen = [dict(id=q_.id, text=q_.text, options=[o_ for o_ in (q_.options or []) if o_][:6], pin=q_.id in pinned,
+                      rejected=q_.rejected) for q_ in l.questions if not q_.answer]
     ai_boxes = []                                                     # v5 N25: the parts the AI built, boxed in blue on sheet 1
     if bx and bx.get("is_ai") and mode == "client" and sheet == 1 and not rev_q and l.drawing is not None:
         ai_boxes = __import__("desk.aibridge", fromlist=["ai_boxes"]).ai_boxes(((l.drawing.spec or {}).get("model") or {}).get("blocks"), _part_map(l, skey), bx.get("kind") or "change")
     from . import sketch as _sketch
     sk = _sketch.box(l) if mode == "client" else None                  # #103 part 6: Read this sketch
     return T.TemplateResponse(request, "view.html", ctx(user, o=o, l=l, tab="p%d" % l.no, sh=sh, src=sh["src"], title=sh["title"], shown=sh["r"], key=skey, base_key=sh["key"],
-                              bx=bx, bridge_check=bridge.CHECK, sk=sk, qpins=qpins, ai_boxes=ai_boxes,
+                              bx=bx, bridge_check=bridge.CHECK, sk=sk, qpins=qpins, qopen=qopen, ai_boxes=ai_boxes,
                               panel=_panel_state(o, l, sh, mode), perm_wait=_perm_waiting(o, l), turns=turns, cmp=cmp_, box=box, ai_on=assistant.configured(),
                               rev_q=rev_q, mode=mode, prod=prod, img=img, big=big, sheet=sheet, pages=pages, url=url, step=step, steps=viewer.STEPS,
                               prev_no=drawn[i - 1] if i > 0 else None, next_no_=drawn[i + 1] if i + 1 < len(drawn) else None, count=len(drawn), pos=i + 1,

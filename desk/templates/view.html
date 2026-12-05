@@ -120,7 +120,8 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
       <div id="wrap" style="position:relative;width:100%">
         <img id="img" src="{{ img }}" {% if big %}data-big="{{ big }}"{% endif %} alt="{{ 'Production' if mode == 'prod' else 'Client' }} drawing for product {{ l.no }}, {{ title }}, sheet {{ sheet }} of {{ pages }}" style="display:block;width:100%;background:#fff" draggable="false">
         {% for b in ai_boxes or [] %}<span class="aibox" aria-hidden="true" title="Built by the AI: {{ b.name }}" style="position:absolute;left:{{ b.x }}%;top:{{ b.y }}%;width:{{ b.w }}%;height:{{ b.h }}%;border:2px dashed #1D4ED8;border-radius:3px;pointer-events:none"></span>{% endfor %}
-        {% for p in qpins or [] %}<a class="pin qpin" href="/orders/{{ o.source_ref }}/specify/{{ l.no }}#questions" style="left:{{ p.x }}%;top:{{ p.y }}%;background:#1D4ED8;text-decoration:none;color:#fff" title="Question: {{ p.text }}" aria-label="Question about {{ p.where }}: {{ p.text }}">?</a>{% endfor %}
+        {% for p in qpins or [] %}<button type="button" class="pin qpin" data-q="{{ p.id }}" style="left:{{ p.x }}%;top:{{ p.y }}%;background:#1D4ED8;color:#fff" title="Question: {{ p.text }}" aria-label="Question about {{ p.where }}: {{ p.text }}">?</button>{% endfor %}
+        <div id="qpop" role="dialog" aria-label="Answer the question" style="position:absolute;z-index:31;display:none;background:#fff;border:1px solid #1D4ED8;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:10px;width:270px"></div>
         {% for m in marks %}<button type="button" class="pin" data-mark="{{ m.no }}" style="left:{{ m.x }}%;top:{{ m.y }}%" title="{{ m.label }}" aria-label="Marker {{ m.no }}: {{ m.label }}">{{ m.no }}</button>{% endfor %}
         {% if mode == 'client' and not panel %}<div id="pop" role="dialog" aria-label="New marker">
           <div style="display:flex;align-items:center;gap:6px"><span class="pin" style="position:static;transform:none;background:#1D4ED8">{{ next_no }}</span><b class="small" id="poppart" style="flex-grow:1">On the drawing</b><button type="button" id="popx" class="vbtn" style="min-height:28px;min-width:28px" aria-label="Close">&times;</button></div>
@@ -182,7 +183,21 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
       </details>
       {% endif %}
       {% for tr in (turns[-recent:] if turns|length > recent else turns) %}{% include "_chatturn.html" %}{% endfor %}
-      {% if not turns and not panel %}<div class="sub small" style="margin-top:auto;text-align:center">Click the drawing to add a marker, or type a change below. Several markers and a note go out together with one Send.</div>{% endif %}
+      {% if qopen %}<div class="ai" id="qs"><span class="av">AI</span><div class="res" style="padding:8px 10px;display:flex;flex-direction:column;gap:8px">
+        <b class="small">{{ qopen|length }} question{{ 's' if qopen|length != 1 }} before this drawing is right</b>
+        {% for q in qopen %}<div class="qa" id="qa{{ q.id }}" style="border-top:1px solid #F0EEE8;padding-top:6px">
+          <div class="small" style="font-weight:600">{{ q.text }}</div>
+          {% if q.rejected %}<div class="small" style="color:#B91C1C">“{{ q.rejected }}” is not a size: type it like 1200 x 600 x 750.</div>{% endif %}
+          <form method="post" action="/orders/{{ o.source_ref }}/answer/{{ q.id }}" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">
+            <input type="hidden" name="back" value="view">
+            {% for op in q.options %}<button class="vbtn" name="value" value="{{ op }}" style="min-height:30px;font-size:12px">{{ op }}</button>{% endfor %}
+            <label class="sr" for="qt{{ q.id }}">Or type the answer</label>
+            <input id="qt{{ q.id }}" name="typed" placeholder="{{ 'Or type…' if q.options else 'Type the answer…' }}" style="flex:1 1 110px;min-height:30px;font-size:12px">
+            <button class="vbtn blue" name="via" value="typed" style="min-height:30px;font-size:12px">Answer</button>
+            {% if q.pin %}<button type="button" class="vbtn" data-showq="{{ q.id }}" style="min-height:30px;font-size:12px">Show on drawing</button>{% endif %}
+          </form></div>{% endfor %}
+        <div class="sub small">The drawing is made again by itself once the last question is answered.</div></div></div>{% endif %}
+      {% if not turns and not panel and not qopen %}<div class="sub small" style="margin-top:auto;text-align:center">Click the drawing to add a marker, or type a change below. Several markers and a note go out together with one Send.</div>{% endif %}
       <div class="ai" id="typing" style="display:none"><span class="av">AI</span><div class="small"><span class="tag dim">&#9679; &#9679; &#9679;</span> Changing the product file…</div></div>
     </div>
     <div class="vbar" id="next" role="status" aria-label="Next step" style="border-top:1px solid #EEECE6;border-bottom:0;background:{{ '#FDE8E8' if nxt.kind in ('blocked', 'failed') else '#FDF1E2' if nxt.kind in ('confirm', 'redraw', 'bridge') else '#F4FAF8' }}">
@@ -279,6 +294,21 @@ function add(){if(!at)return;var fd=new FormData();fd.append('shown',key);fd.app
 document.getElementById('popadd').addEventListener('click',add);
 document.getElementById('poptext').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();add();}else if(e.key==='Escape'){close();}});
 })();
+</script>
+<script>
+(function(){var pop=document.getElementById('qpop');if(!pop)return;   /* v5 N19: answer a question on the drawing */
+function hi(id,on){document.querySelectorAll('.qpin[data-q="'+id+'"]').forEach(function(p){p.classList.toggle('hl',on)});}
+document.addEventListener('click',function(e){var p=e.target.closest('.qpin[data-q]');
+  if(p){e.stopPropagation();var id=p.getAttribute('data-q'),qa=document.getElementById('qa'+id);if(!qa)return;
+    pop.innerHTML='';var c=qa.cloneNode(true);c.removeAttribute('id');c.style.borderTop='0';var sb=c.querySelector('[data-showq]');if(sb)sb.remove();
+    var x=document.createElement('button');x.type='button';x.className='vbtn';x.textContent='Close';x.style.cssText='min-height:28px;font-size:12px;margin-top:6px';x.addEventListener('click',function(){pop.style.display='none'});
+    pop.appendChild(c);pop.appendChild(x);pop.style.left=Math.min(parseFloat(p.style.left),62)+'%';pop.style.top=Math.min(parseFloat(p.style.top)+3,70)+'%';pop.style.display='block';
+    var t=pop.querySelector('input[name=typed]');if(t)t.focus();return;}
+  var b=e.target.closest('[data-showq]');if(b){var id=b.getAttribute('data-showq'),pin=document.querySelector('.qpin[data-q="'+id+'"]');
+    document.querySelectorAll('.qpin.hl').forEach(function(q){q.classList.remove('hl')});if(pin){hi(id,true);pin.scrollIntoView({block:'center',inline:'center',behavior:'smooth'});}}
+  else if(!e.target.closest('#qpop')){pop.style.display='none';}},true);})();
+document.addEventListener('keydown',function(e){var t=e.target;if(e.key!=='Enter'||!t.matches||!t.matches('.qa input[name=typed]'))return;   /* Enter sends the typed answer (#130) */
+  e.preventDefault();if(!t.value.trim())return;var f=t.closest('form'),b=f.querySelector('button[name=via]');if(f.requestSubmit)f.requestSubmit(b);else b.click();});
 </script>
 <script>
 /* issue #94: the page fits the screen exactly - no page scroll - whatever sits above the drawing (tabs, banners) */
