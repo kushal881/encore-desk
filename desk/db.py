@@ -538,6 +538,23 @@ class BuildAck(Base):
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class HelpAsk(Base):
+    """v5 N13: "I'm not sure" -> Ask someone. A person drawing asks Kushal or Sushil about a question or a build-check item of
+    one product; the answer comes back to the product's chat."""
+    __tablename__ = "help_ask"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_ref: Mapped[str] = mapped_column(String(80))
+    line_no: Mapped[int] = mapped_column(default=0)
+    about: Mapped[str] = mapped_column(String(220), default="")              # q:<question id> | b:<build-check key>
+    topic: Mapped[str] = mapped_column(Text, default="")                    # the question or check, as shown
+    note: Mapped[str] = mapped_column(Text, default="")
+    asked_by: Mapped[str] = mapped_column(String(120), default="")
+    asked_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    answer: Mapped[str] = mapped_column(Text, default="")
+    answered_by: Mapped[str] = mapped_column(String(120), default="")
+    answered_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class AiTurn(Base):
     """One request to the AI change assistant on one product: what was typed, what it answered or proposed, and for a
     proposed change the trial drawing the engine made from it (never shown as the drawing until someone accepts it)."""

@@ -1262,7 +1262,7 @@ def view(request: Request, ref: str, no: int, rev: int = 0, s: int = 1, mode: st
     from . import sketch as _sketch
     sk = _sketch.box(l) if mode == "client" else None                  # #103 part 6: Read this sketch
     return T.TemplateResponse(request, "view.html", ctx(user, o=o, l=l, tab="p%d" % l.no, sh=sh, src=sh["src"], title=sh["title"], shown=sh["r"], key=skey, base_key=sh["key"],
-                              bx=bx, bridge_check=bridge.CHECK, sk=sk, qpins=qpins, qopen=qopen, ai_boxes=ai_boxes, build=build, bpins=bpins, may_keep=bridge._is_admin(user),
+                              bx=bx, bridge_check=bridge.CHECK, sk=sk, qpins=qpins, qopen=qopen, ai_boxes=ai_boxes, build=build, bpins=bpins, may_keep=bridge._is_admin(user), asks=askhelp.for_line(ref, no), explain=askhelp.explain,
                               panel=_panel_state(o, l, sh, mode), perm_wait=_perm_waiting(o, l), turns=turns, cmp=cmp_, box=box, ai_on=assistant.configured(),
                               rev_q=rev_q, mode=mode, prod=prod, img=img, big=big, sheet=sheet, pages=pages, url=url, step=step, steps=viewer.STEPS,
                               prev_no=drawn[i - 1] if i > 0 else None, next_no_=drawn[i + 1] if i + 1 < len(drawn) else None, count=len(drawn), pos=i + 1,
@@ -1625,7 +1625,8 @@ def approvals(request: Request, tab: str = "engine", show: int = 0, user=User):
     counts = {k: sum(1 for x in v if x["status"] == "asked") for k, v in rows.items()}
     sel = next((x for x in rows[tab] if x["id"] == show), None) or next((x for x in rows[tab] if x["status"] == "asked"), None) or (rows[tab][0] if rows[tab] else None)
     from .layoutapprove import needs as _layout_needs
-    return T.TemplateResponse(request, "approvals.html", ctx(user, layouts=[x for x in _layout_needs(user) if x["text"].startswith("Layout to approve")], nav="appr", tab=tab, tabs=APPROVAL_TABS, rows=rows[tab], counts=counts, sel=sel,
+    helps = askhelp.open_asks() if bridge._is_admin(user) else []     # v5 N13: questions from the team
+    return T.TemplateResponse(request, "approvals.html", ctx(user, helps=helps, layouts=[x for x in _layout_needs(user) if x["text"].startswith("Layout to approve")], nav="appr", tab=tab, tabs=APPROVAL_TABS, rows=rows[tab], counts=counts, sel=sel,
                               can=auth.can_decide(user, sel["kind"]) if sel else False, tasks=tasks))
 
 
@@ -2974,6 +2975,8 @@ def dict2rev(r, sp):
 
 
 from . import aibridge                                                # issue #95: AI bridge drawings
+from . import askhelp                                                 # v5 N13: I'm not sure -> Ask someone
+app.include_router(askhelp.router)
 app.include_router(aibridge.router)
 from . import sketch as _sketch_mod                                   # issue #95 / #103 part 6: Read this sketch
 app.include_router(_sketch_mod.router)

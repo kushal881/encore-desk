@@ -12,6 +12,15 @@
 </style>
 <div class="page" style="display:flex;flex-direction:column;gap:14px">
   <div class="label">Administrators · Approvals</div>
+  {% if helps %}<div class="card" id="help" style="padding:10px 14px;gap:8px"><b>Questions from the team ({{ helps|length }})</b>
+    {% for h in helps %}<div style="border-top:1px solid #F1EFE9;padding-top:8px;display:flex;flex-direction:column;gap:4px">
+      <div class="small"><a href="/orders/{{ h.order_ref }}/view/{{ h.line_no }}">{{ h.order_ref }} · Product {{ h.line_no }}</a> · {{ h.asked_by }} is not sure about:</div>
+      <div><b>{{ h.topic }}</b></div>{% if h.note %}<div class="small">“{{ h.note }}”</div>{% endif %}
+      <form method="post" action="/approvals/help/{{ h.id }}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <label class="sr" for="ha{{ h.id }}">Your answer</label><input id="ha{{ h.id }}" name="text" placeholder="Your answer" style="flex:1 1 260px">
+        <button class="primary">Answer</button>
+        {% if h.about.startswith('b:') %}<button name="keep" value="1" class="btn" title="Keep this check as it is and send the answer">Keep it as it is</button>{% endif %}
+      </form></div>{% endfor %}</div>{% endif %}
   {% if layouts %}<div class="card" style="padding:10px 14px;gap:6px"><b>Layouts to approve</b>
     {% for x in layouts %}<div class="small" style="display:flex;gap:8px;align-items:center"><span style="flex-grow:1"><b>{{ x.client }}</b> {{ x.ref }} · {{ x.text }}</span><a class="btn" style="padding:4px 12px" href="{{ x.url }}">Open</a></div>{% endfor %}</div>{% endif %}
   <nav class="atabs" aria-label="Kind of request">{% for k, t in tabs %}<a class="{{ 'on' if k == tab }}" href="/approvals?tab={{ k }}">{{ t }}{% if counts[k] %} <span class="count">{{ counts[k] }}</span>{% endif %}</a>{% endfor %}</nav>

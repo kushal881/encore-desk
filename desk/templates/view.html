@@ -3,6 +3,14 @@
 {% set help_page = 'viewer' %}
 {% block title %}Product {{ l.no }} · {{ o.source_ref }}{% endblock %}
 {% block crumb %}{% endblock %}
+{% macro notsure(about, topic, why) %}{% set w = (asks or [])|selectattr('about', 'equalto', about)|selectattr('answer', 'equalto', '')|list %}
+<details class="notsure small" style="margin-top:4px"><summary style="cursor:pointer;color:#1D4ED8">I'm not sure</summary>
+  <div style="background:#F3F6FE;border-radius:8px;padding:8px;margin-top:4px;display:flex;flex-direction:column;gap:6px"><div>{{ why }}</div>
+  {% if w %}<span class="tag ask">Asked · waiting for Kushal or Sushil</span>
+  {% else %}<form method="post" action="/orders/{{ o.source_ref }}/view/{{ l.no }}/ask" style="display:flex;gap:6px;flex-wrap:wrap">
+    <input type="hidden" name="about" value="{{ about }}"><input type="hidden" name="topic" value="{{ topic }}">
+    <input name="note" placeholder="Anything to add (optional)" style="flex:1 1 150px;min-height:30px;font-size:12px" aria-label="Anything to add">
+    <button class="vbtn blue" style="min-height:30px;font-size:12px">Ask someone</button></form>{% endif %}</div></details>{% endmacro %}
 {% block body %}
 {% include "_ordernav.html" %}
 {# Drawing page, chat style (issue #82): the drawing stays on the left; the chat fills the right; the message box is pinned
@@ -91,7 +99,8 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
           {% for i in build.list %}<div class="chk"><div><div class="small"><span class="tag {{ 'bad' if i.level == 'red' else 'ask' }}">{{ 'To fix' if i.level == 'red' else 'To confirm' }}</span> {{ i.title }}</div><div class="small">{{ i.text }}</div></div>
             {% if i.ack %}<span class="tag ok" title="By {{ i.ack.by }}">{{ 'Kept as is' if i.ack.state == 'kept' else 'Confirmed' }}</span>
             {% elif i.level == 'amber' or may_keep %}<form method="post" action="/orders/{{ o.source_ref }}/view/{{ l.no }}/buildcheck"><input type="hidden" name="key" value="{{ i.key }}"><button class="vbtn" style="min-height:28px;font-size:12px">{{ 'Confirm' if i.level == 'amber' else 'Keep as is' }}</button></form>
-            {% else %}<span class="sub small" style="max-width:90px">Fix it, or ask Kushal or Sushil</span>{% endif %}</div>{% endfor %}
+            {% else %}<span class="sub small" style="max-width:90px">Fix it, or ask Kushal or Sushil</span>{% endif %}</div>
+            {% if not i.ack %}{{ notsure('b:' ~ i.key, i.title ~ ': ' ~ i.text, explain('b', i.title)) }}{% endif %}{% endfor %}
           {% elif build and build.state == 'checked' %}<div class="chk"><div class="small">Build check (joints, spans, board size, stability)</div><span class="tag ok">Pass</span></div>{% endif %}
           <div class="sub small">{% if (sh.engine_version or engine_version) == 'BRIDGE' %}Drawn outside the desk's checks.{% else %}Drawing version {{ sh.engine_version or engine_version }}. A drawing that fails a check is never finished.{% endif %}</div>
         </div></details>
@@ -190,6 +199,10 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
       </details>
       {% endif %}
       {% for tr in (turns[-recent:] if turns|length > recent else turns) %}{% include "_chatturn.html" %}{% endfor %}
+      {% if asks %}<div class="ai" id="help"><span class="av" style="background:#0E6B5C">?</span><div class="res" style="padding:8px 10px;display:flex;flex-direction:column;gap:6px">
+        {% for h in asks %}<div class="small"><b>{{ h.asked_by }} asked:</b> {{ h.topic }}{% if h.note %} · “{{ h.note }}”{% endif %}
+          {% if h.answer %}<div style="margin-top:2px"><span class="tag ok">{{ h.answered_by }}</span> {{ h.answer }}</div>{% else %}<div><span class="tag ask">Waiting for Kushal or Sushil</span></div>{% endif %}</div>{% endfor %}
+      </div></div>{% endif %}
       {% if qopen %}<div class="ai" id="qs"><span class="av">AI</span><div class="res" style="padding:8px 10px;display:flex;flex-direction:column;gap:8px">
         <b class="small">{{ qopen|length }} question{{ 's' if qopen|length != 1 }} before this drawing is right</b>
         {% for q in qopen %}<div class="qa" id="qa{{ q.id }}" style="border-top:1px solid #F0EEE8;padding-top:6px">
@@ -202,7 +215,7 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
             <input id="qt{{ q.id }}" name="typed" placeholder="{{ 'Or type…' if q.options else 'Type the answer…' }}" style="flex:1 1 110px;min-height:30px;font-size:12px">
             <button class="vbtn blue" name="via" value="typed" style="min-height:30px;font-size:12px">Answer</button>
             {% if q.pin %}<button type="button" class="vbtn" data-showq="{{ q.id }}" style="min-height:30px;font-size:12px">Show on drawing</button>{% endif %}
-          </form></div>{% endfor %}
+          </form>{{ notsure('q:%d'|format(q.id), q.text, explain('q')) }}</div>{% endfor %}
         <div class="sub small">The drawing is made again by itself once the last question is answered.</div></div></div>{% endif %}
       {% if not turns and not panel and not qopen %}<div class="sub small" style="margin-top:auto;text-align:center">Click the drawing to add a marker, or type a change below. Several markers and a note go out together with one Send.</div>{% endif %}
       <div class="ai" id="typing" style="display:none"><span class="av">AI</span><div class="small"><span class="tag dim">&#9679; &#9679; &#9679;</span> Changing the product file…</div></div>
