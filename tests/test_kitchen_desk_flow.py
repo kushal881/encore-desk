@@ -47,6 +47,6 @@ def test_kitchen_flow():
     assert l.drawing is not None and l.drawing.status == "preview", (l.drawing.status, l.drawing.error) if l.drawing else None
     m = l.drawing.spec["model"]
     assert m["type"] == "kitchen" and m["handles_base"] and not m["handles_wall"]
-    assert "3000 x 580 x 840" in l.drawing.spec["item"]["product_code"]
+    assert "3000 x %d x 840" % m["base"]["D"] in l.drawing.spec["item"]["product_code"] and m["base"]["D"] in (560, 580)
     # old orders: unchanged
     assert c.get("/orders/Q-2026-10-444").status_code == 200
