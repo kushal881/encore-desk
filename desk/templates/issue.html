@@ -24,7 +24,7 @@
 
   <div class="card step">
     <div class="stephead"><span class="stepno {{ 'now' if o.stage in ('drawing', 'issued') }}">5</span><div style="font-weight:600;font-size:17px;flex:1">Send to client</div>
-      {% if to_issue or cur %}<button form="sendf" class="primary" aria-label="Send to client">Send{% if to_issue %} {{ to_issue|length }}{% else %} again{% endif %}</button>{% endif %}</div>
+      {% if to_issue or cur %}<button form="sendf" class="primary" aria-label="Send to client">Send{% if to_issue %} {{ to_issue|length }}{% elif mails %} again{% endif %}</button>{% endif %}</div>
     {% if not_ready %}<div class="small"><b style="color:#9A4508">{{ not_ready|length }} not ready yet</b> · <a href="/orders/{{ o.source_ref }}/products">see them</a></div>{% endif %}
     {% if to_issue or cur %}
     <form id="sendf" method="post" action="/orders/{{ o.source_ref }}/send" class="f" style="gap:10px" data-confirm="Send to the client?\nA sent drawing never changes. A later change makes a new revision." data-yes="Yes, send">
@@ -33,6 +33,7 @@
         Product {{ l.no }} · {{ l.name.split('(')[0] }} · {% if l.last_rev %}new revision after Rev {{ l.last_rev.rev }}{% else %}Rev A{% endif %}{% if l.review %} <span class="tag ok">checked</span>{% else %} <span class="tag ask">To check</span>{% endif %}</label>{% endfor %}
       {% if not o.client.folder_no %}<label for="fno" class="small" style="font-weight:600">Folder number for {{ o.client.name }}</label>
       <input id="fno" name="folder_no" required inputmode="numeric" pattern="[0-9]+" placeholder="e.g. 06">{% endif %}
+      {% elif not mails %}<div class="sub small">Issued, not emailed yet: Send emails the issued drawings to the client.</div>
       {% else %}<div class="sub small">Nothing new to send. Send again emails the drawings already sent.</div>{% endif %}
       <input type="hidden" name="nos" id="nos" value="{{ to_issue|map(attribute='no')|join(',') }}">
       <input type="hidden" name="auto_body" value="{{ body }}">
@@ -47,13 +48,13 @@
       <input type="hidden" name="can_set" value="1">
       <label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="can_approve" value="1" checked style="min-height:auto;width:20px;height:20px"> Can approve</label>
             {% if not mail_on %}<div class="sub small"><b style="color:#9A4508">Email is not set up yet: add SMTP_PASSWORD in Railway.</b></div>{% endif %}
-      <div style="display:flex;align-items:center;gap:6px"><button class="primary" aria-label="Send to client, bottom">Send{% if to_issue %} {{ to_issue|length }}{% else %} again{% endif %}</button>{{ help("The drawings ticked are sent and emailed in one step. A sent drawing is never changed. A later change makes a new revision.", "About sending") }}</div>
+      <div style="display:flex;align-items:center;gap:6px"><button class="primary" aria-label="Send to client, bottom">Send{% if to_issue %} {{ to_issue|length }}{% elif mails %} again{% endif %}</button>{{ help("The drawings ticked are sent and emailed in one step. A sent drawing is never changed. A later change makes a new revision.", "About sending") }}</div>
     </form>
     {% else %}<div class="sub">Nothing ready yet</div>{% endif %}
     {% if not_ready %}<details><summary class="small">Why not ready</summary><div class="small" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center">Not ready:{% for l, why in not_ready %} <span class="tag ask" title="{{ why }}">Product {{ l.no }}: {{ short_why(why) }}</span>{% endfor %}</div></details>{% endif %}
 
     {% if cur %}
-    <div class="label">Sent before ({{ cur|length }})</div>
+    <div class="label">Sent before ({{ cur|length }}){% if not mails %} <span class="tag ask">issued, not emailed yet</span>{% endif %}</div>
     {% for l, r in cur %}<div class="small">{{ r.number }} · Product {{ l.no }} · {{ l.name.split('(')[0] }} · Rev {{ r.rev }}{% if l.no in locked %} <span class="tag ok">issued and approved</span>{% elif not l.issued_current %} <span class="tag ask">changed since, not issued</span>{% endif %}</div>{% endfor %}
     <div class="small">Combined PDF <a href="/orders/{{ o.source_ref }}/combined.pdf" target="_blank" rel="noopener">{{ combined }}</a></div>
 

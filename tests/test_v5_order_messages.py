@@ -156,7 +156,7 @@ def test_odoo_money_advance_in_ledger():
     assert m["advance"] == 50000.0 and m["payments"][0]["ledger"] and m["invoices"] == []
     assert calls["account.payment"]["domain"][0] == ["partner_id", "child_of", 5]                                 # by client, not quotation
     src.call = lambda model, method, **kw: []
-    assert src.money("NONE") == dict(invoices=[], payments=[], advance=0.0, total=0.0)                              # empty
+    assert src.money("NONE") == dict(invoices=[], payments=[], advance=0.0, total=0.0, missing=True)                            # empty
     assert ordering.money(type("O", (), {"source_ref": REF})(), source=None) is None or True                       # never fails
 
 

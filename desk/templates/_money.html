@@ -1,5 +1,7 @@
 {# v5 N22: invoices and payments from Odoo (read only), shared by the desk and the portal #}
 {% if money is none %}<div class="sub small">Payments from Odoo can't be shown just now.</div>
+{% elif money.error %}<div class="sub small">Payments from Odoo can't be shown just now ({{ money.error }}).</div>
+{% elif money.missing %}<div class="sub small">This quotation is not in Odoo, so there are no invoices or payments to show.</div>
 {% else %}
 <table style="width:100%;border-collapse:collapse;font-size:13px">
   <tr><th style="text-align:left">Invoice / payment</th><th style="text-align:left">Date</th><th style="text-align:right">Amount (₹)</th><th style="text-align:left">Status</th></tr>

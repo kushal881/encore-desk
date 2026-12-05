@@ -32,8 +32,11 @@
   <input type="search" id="pq" placeholder="Search {{ rows|length }} products" style="flex:0 1 340px;min-height:38px" autocomplete="off">
   {% for k, label in chips if k == 'all' or counts[k] %}<button type="button" class="pchipf" data-f="{{ k }}" aria-pressed="{{ 'true' if k == 'all' else 'false' }}">{{ label }} <span class="c">{{ counts[k] }}</span></button>{% endfor %}
   <span style="flex-grow:1"></span>
+  {% set nd = rows|selectattr('key', 'equalto', 'notdrawn')|list|length %}
+  {% if nd %}<button class="btn" form="drawall" id="pdraw">Draw {{ nd }} not drawn</button>{% endif %}
   <a class="btn primary" id="psend" href="/orders/{{ o.source_ref }}/issue">Send to client</a>
 </div>
+<form method="post" action="/orders/{{ o.source_ref }}/draw" id="drawall" hidden><input type="hidden" name="back" value="products"></form>
 <form method="post" action="/orders/{{ o.source_ref }}/issue" id="pform" data-confirm="Issue the ticked drawings that are ready?\nAn issued drawing is never changed. A later change makes a new revision." data-yes="Yes, issue">
   <input type="hidden" name="back" value="issue"><input type="hidden" name="nos" id="pnos">
   <div class="plist" role="table" aria-label="Products">
