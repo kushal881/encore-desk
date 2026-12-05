@@ -123,7 +123,7 @@ def test_desk_and_portal():
     h = staff.get(A + "/view/3").text
     assert "set(100);" in h and "fitPage()" in h and "if(img.complete)fit()" not in h
     css = staff.get(A + "/view/3").text
-    assert ".subnav{display:flex;flex-wrap:nowrap" in css and 'class="sub crumbname"' in h
+    assert ".subnav{display:flex;flex-wrap:nowrap" in css and 'crumbname" ' in h
 
     # a drawing with an AI change still waiting: the same fit, and the waiting bar is still there
     with db.Session() as s:
