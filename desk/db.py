@@ -214,6 +214,9 @@ class NoDrawingLine(Base):
     description: Mapped[str] = mapped_column(Text, default="")              # kept so the line can be added back to drawings
     no: Mapped[int] = mapped_column(Integer, default=0)                      # its former product number when it was removed; never reused
     by: Mapped[str] = mapped_column(String(120), default="")                 # who removed it ("" = set aside by the rule)
+    # v5 N14 follow-up (Kushal 4-Dec-2026): Purchase "Mark ordered", kept on the desk only (never written to Odoo)
+    ordered_by: Mapped[str] = mapped_column(String(120), default="")
+    ordered_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AddedLine(Base):

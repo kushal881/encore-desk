@@ -6,15 +6,20 @@
   <div class="card" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px">
     <div style="flex-grow:1"><h1 style="margin:0;font-size:20px">{{ q.ref }}{% if q.job %} · {{ q.job }}{% endif %}</h1>
       <div class="sub">{{ q.client }} · {{ items|length }} bought-out item{{ 's' if items|length != 1 }}{% if q.archived %} · taken off the active lists{% endif %}</div></div>
+    <a class="btn" href="/purchase/{{ q.ref }}/export.xlsx">Export</a>
     <a class="btn" href="/orders/{{ q.ref }}">Open the quotation</a>
   </div>
   <div class="card">
     <div class="scroll"><table>
-      <tr><th>Product</th><th>Description</th><th style="text-align:right">Qty</th></tr>
+      <tr><th>Product</th><th>Description</th><th style="text-align:right">Qty</th><th>Status</th></tr>
       {% for i in items %}
-      <tr><td>{{ i.product }}</td><td class="small">{{ i.description or '—' }}</td><td style="text-align:right">{{ i.qty }}</td></tr>
+      <tr><td>{{ i.product }}</td><td class="small">{{ i.description or '—' }}</td><td style="text-align:right">{{ i.qty }}</td>
+        <td class="small" style="white-space:nowrap">{% if i.ordered_at %}<span class="tag ok">Ordered</span> <span class="sub">{{ i.ordered_by }} · {{ (i.ordered_at|when)[:11] }}</span>
+          {% if can_undo and not q.archived %}<form method="post" action="/purchase/{{ q.ref }}/{{ i.id }}/undo" style="display:inline"><button class="sm">Undo</button></form>{% endif %}
+          {% elif q.archived or not can_mark %}<span class="tag dim">Not ordered</span>
+          {% else %}<form method="post" action="/purchase/{{ q.ref }}/{{ i.id }}/ordered"><button class="sm">Mark ordered</button></form>{% endif %}</td></tr>
       {% else %}
-      <tr><td colspan="3" class="sub" style="text-align:center;padding:20px">No bought-out items on this quotation.</td></tr>
+      <tr><td colspan="4" class="sub" style="text-align:center;padding:20px">No bought-out items on this quotation.</td></tr>
       {% endfor %}
     </table></div>
   </div>
