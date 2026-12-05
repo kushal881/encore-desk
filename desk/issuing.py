@@ -173,18 +173,50 @@ def ensure_access(order_id, people, by, can_approve=True, why=""):
     added = []
     with db.Session() as s:
         have = {a.email for a in s.scalars(select(db.PortalAccess).where(db.PortalAccess.order_id == order_id))}
+        rules = client_rules(s, order_id)
         for p in people or []:
             e, name = (p.get("email"), p.get("name")) if isinstance(p, dict) else (p, "")
             e = (e or "").strip().lower()
             if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", e) or e in have:
                 continue
+            rule = rules.get(e, "")
+            if rule == "none":                                        # v5 N10: set to No access on the client page
+                continue
+            ok = (rule == "approve") if rule else bool(can_approve)
             have.add(e)
-            s.add(db.PortalAccess(order_id=order_id, email=e[:200], name=(name or "").strip()[:200], can_approve=bool(can_approve), added_by=by[:120]))
+            s.add(db.PortalAccess(order_id=order_id, email=e[:200], name=(name or "").strip()[:200], can_approve=ok, added_by=by[:120]))
             s.add(db.Message(order_id=order_id, who="desk", text="Portal access given for %s (%s) automatically%s." % (
-                e, "can approve" if can_approve else "view and comment", ", " + why if why else "")))
+                e, "can approve" if ok else "view and comment", ", " + why if why else "")))
             added.append(e)
         s.commit()
     return added
+
+
+def client_rules(s, order_id):
+    """v5 N10 part 2: the portal access set per contact on the client page, for the client of this order:
+    {email: approve | view | none}. Contacts never set (old data) are not in it."""
+    from sqlalchemy import select
+    from . import db
+    o = s.get(db.Order, order_id)
+    if o is None:
+        return {}
+    return {(x.email or "").strip().lower(): x.portal for x in s.scalars(select(db.ClientContact).where(
+        db.ClientContact.client_id == o.client_id, db.ClientContact.removed_at.is_(None), db.ClientContact.portal != ""))
+        if (x.email or "").strip()}
+
+
+def client_defaults(order_id):
+    """v5 N10 part 2: a quotation opened for the first time gets the access its client's contacts were given on the client
+    page (Can approve / View only), as for every other quotation of that client. -> [emails added]"""
+    from sqlalchemy import select
+    from . import db
+    with db.Session() as s:
+        o = s.get(db.Order, order_id)
+        if o is None:
+            return []
+        people = [dict(email=x.email, name=x.name) for x in s.scalars(select(db.ClientContact).where(
+            db.ClientContact.client_id == o.client_id, db.ClientContact.removed_at.is_(None), db.ClientContact.portal.in_(("approve", "view"))))]
+    return ensure_access(order_id, people, "client page", True, "as set on the client page")
 
 
 def from_source(order_id, found):
