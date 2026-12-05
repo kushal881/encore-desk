@@ -70,8 +70,9 @@ def test_b_every_old_address_opens_under_its_tab():
         assert re.search(r'class="tab on\s*"[^>]*aria-current="page">%s' % tab, h), (path, tab)
     d = head("/issue")
     assert 'class="on" href="%s/issue" aria-current="page">Send to client<' % A in d
-    s = head()                                                                     # the summary = Project details and actions
-    assert 'class="btn sm primary" href="%s" aria-current="page">Project details and actions' % A in s
+    s = head()                                                                     # the summary page, its panel open
+    assert 'class="btn sm primary" href="%s" aria-current="page">Summary' % A in s and '<details class="qdetails" open>' in s
+    assert '<details class="qdetails">' in head("/products")                       # folded on every other tab
 
 
 def test_c_ai_change_waiting_stays_on_draw():
@@ -126,3 +127,49 @@ def test_f_empty_values():
     bare = SimpleNamespace(stage="", lines=[], delivery=None, client_id=None, steps=None)
     got = quotepage.head(bare)
     assert got["step"] == 0 and got["products"] == 0 and got["deliver"] == "" and set(got["locks"]) == {"payments", "production"}
+
+
+# ---- part 2: Project details and actions ----------------------------------------------------------------------------------
+
+def test_g_project_details_saved_and_logged():
+    as_(1)
+    r = c.post(A + "/details", data=dict(designer="", needed_by="2026-12-20", brief="Match the Unit-1 workstations", back=A + "/issue"),
+               follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == A + "/issue"
+    h = head("/files")
+    assert 'value="2026-12-20"' in h and "Match the Unit-1 workstations</textarea>" in h
+    with db.Session() as s:
+        msgs = " ".join(m.text for m in s.query(db.Message).filter_by(order_id=oid()))
+    assert "Needed by: 2026-12-20" in msgs and "Brief: Match the Unit-1" in msgs
+    # nothing changed: nothing logged
+    n = msgs.count("Project details changed")
+    c.post(A + "/details", data=dict(designer="", needed_by="2026-12-20", brief="Match the Unit-1 workstations"))
+    with db.Session() as s:
+        assert " ".join(m.text for m in s.query(db.Message).filter_by(order_id=oid())).count("Project details changed") == n
+    # empty values clear; a bad date or a designer not on the list is refused; an outside back address is ignored
+    r = c.post(A + "/details", data=dict(designer="", needed_by="", brief="", back="https://evil.example/x"), follow_redirects=False)
+    assert r.headers["location"] == A + "/products"
+    assert c.post(A + "/details", data=dict(needed_by="20 Dec")).status_code == 400
+    assert c.post(A + "/details", data=dict(designer="Somebody Else")).status_code == 400
+    # folder number shown, never edited here
+    h = head()
+    assert "Server folder no." in h and 'name="folder' not in h
+
+
+def test_h_details_rights_and_old_designer():
+    with db.Session() as s:
+        o = s.query(db.Order).filter_by(source_ref=REF).one()
+        o.designer = "Left Company"; s.commit()                                    # old data: a designer no longer on the list
+    h = head()
+    assert "<option selected>Left Company</option>" in h
+    assert c.post(A + "/details", data=dict(designer="Left Company", needed_by="", brief="")).status_code in (200, 303)
+    with db.Session() as s:
+        if not s.query(db.User).filter_by(email="prod.q@encoreprimefurniture.com").count():
+            s.add(db.User(email="prod.q@encoreprimefurniture.com", name="Prod Q", role="production")); s.commit()
+        pid = s.query(db.User).filter_by(email="prod.q@encoreprimefurniture.com").one().id
+    as_(pid)
+    assert c.post(A + "/details", data=dict(brief="x")).status_code == 403
+    as_(designer())
+    assert 'href="%s#archive">Archive' % A not in head()                           # Archive: administrators only
+    as_(1)
+    assert 'href="%s#archive">Archive' % A in head()
