@@ -2,7 +2,8 @@
 {% block title %}{{ c.name }} · Clients{% endblock %}
 {% block body %}
 {# v5 N10 (mockup v5, Client): Quotations, Details, Contacts, Addresses. Read from the desk's Odoo copy (N08); nothing is
-   written to Odoo. Setting portal access per contact waits for Kushal's decision (desk #191). #}
+   written to Odoo. Portal access per contact applies to every quotation of the client (Kushal 4-Dec-2026, desk #191);
+   emails are changed in Odoo only. #}
 <div class="page">
   <div class="sub small"><a href="/clients">Clients</a> › {{ c.name }}</div>
   <div class="card" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px">
@@ -52,19 +53,28 @@
 
   {% elif tab == 'Contacts' %}
   <div class="card">
+    {% if saved %}<div class="tag ok" role="status">{{ saved }}</div>{% endif %}
     <div class="scroll"><table>
       <tr><th>Name</th><th>Job position</th><th>Email</th><th>Phone</th><th>Portal</th></tr>
       {% for x in contacts %}
       <tr><td>{{ x.name }}</td><td class="small">{{ x.job or '—' }}</td><td class="small">{{ x.email or '—' }}</td>
         <td class="small" style="white-space:nowrap">{{ x.phone or '—' }}{% if x.mobile %}<div class="sub">{{ x.mobile }}</div>{% endif %}</td>
-        <td class="small">{% if x.approve %}<span class="tag ok">Can approve</span> <span class="sub">{{ x.approve|join(', ') }}</span>{% endif %}
-          {% if x.view %}<div><span class="tag info">View only</span> <span class="sub">{{ x.view|join(', ') }}</span></div>{% endif %}
-          {% if not x.approve and not x.view %}<span class="tag dim">No access</span>{% endif %}</td></tr>
+        <td class="small">
+          {% if x.email %}
+          <form method="post" action="/clients/{{ c.id }}/contacts/{{ x.id }}/portal" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+            <select name="can" aria-label="Portal access for {{ x.name }}">
+              {% if not x.portal %}<option value="" selected disabled>{{ 'Can approve' if x.approve else 'View only' if x.view else 'No access' }} (some quotations)</option>{% endif %}
+              {% for k, t in portal_words.items() %}<option value="{{ k }}" {{ 'selected' if x.portal == k }}>{{ t }}</option>{% endfor %}
+            </select><button class="btn sm">Save</button></form>
+          {% if x.portal %}<div class="sub">All quotations{% if x.portal_by %} · set by {{ x.portal_by }}{% endif %}</div>{% endif %}
+          {% else %}<span class="tag dim">No access</span><div class="sub">Add an email in Odoo first</div>{% endif %}
+          {% if x.approve %}<div><span class="tag ok">Can approve</span> <span class="sub">{{ x.approve|join(', ') }}</span></div>{% endif %}
+          {% if x.view %}<div><span class="tag info">View only</span> <span class="sub">{{ x.view|join(', ') }}</span></div>{% endif %}</td></tr>
       {% else %}
       <tr><td colspan="5" class="sub" style="text-align:center;padding:20px">No contacts from Odoo yet.</td></tr>
       {% endfor %}
     </table></div>
-    <div class="sub small">Names, phones and emails come from Odoo. Portal access is given per quotation on Send to client.</div>
+    <div class="sub small">Names, phones and emails come from Odoo; change them in Odoo. Portal access saved here applies to every quotation of this client, including new ones.</div>
   </div>
 
   {% else %}

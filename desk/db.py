@@ -121,6 +121,11 @@ class ClientContact(Base):
     mobile: Mapped[str] = mapped_column(String(80), default="")
     removed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     synced_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # v5 N10 part 2 (Kushal 4-Dec-2026): portal access for every quotation of the client. "" = never set (old data: the
+    # per-quotation access lists stay as they are) | approve | view | none. Desk-only; never written to Odoo.
+    portal: Mapped[str] = mapped_column(String(10), default="")
+    portal_by: Mapped[str] = mapped_column(String(120), default="")
+    portal_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ClientAddress(Base):
