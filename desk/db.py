@@ -497,6 +497,9 @@ class Mark(Base):
     turn_id: Mapped[int] = mapped_column(Integer, default=0)            # issue #82: the AI message it went out with (0 = a chip not sent yet)
     client_no: Mapped[int] = mapped_column(Integer, default=0)          # issue #94: the number the client saw (1, 2, 3 in their request); 0 = staff marker / old data
     ask_id: Mapped[int] = mapped_column(Integer, default=0)             # issue #94: the client's change request (approval record) it was sent with
+    decision: Mapped[str] = mapped_column(String(20), default="")          # v5 N12: "" | accepted | edited | not (a client's point, decided by Encore)
+    decision_text: Mapped[str] = mapped_column(Text, default="")          # v5 N12: the point as edited by Encore
+    decided_by: Mapped[str] = mapped_column(String(120), default="")
 
 
 class Review(Base):
@@ -523,6 +526,51 @@ class ProdPreview(Base):
     engine_version: Mapped[str] = mapped_column(String(80), default="")
     made_by: Mapped[str] = mapped_column(String(120), default="")
     made_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class PortalMessage(Base):
+    """v5 N21: the general conversation between the client and Encore on one quotation (not about one drawing). The client
+    writes on the portal (Messages); Encore answers on the desk (Client approval)."""
+    __tablename__ = "portal_message"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("order_.id"))
+    side: Mapped[str] = mapped_column(String(10), default="client")       # client | encore
+    who: Mapped[str] = mapped_column(String(200), default="")
+    text: Mapped[str] = mapped_column(Text, default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class OrderConfirm(Base):
+    """v5 N22: the client's order on a quotation: a purchase order (number and file), or the quotation accepted as it is.
+    Given on the portal (then Encore accepts it) or recorded by Encore with proof. Accepted = locked: after that a change is
+    only by a request that the other side accepts or declines (OrderChange)."""
+    __tablename__ = "order_confirm"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("order_.id"))
+    how: Mapped[str] = mapped_column(String(20), default="po")             # po | accept
+    po_number: Mapped[str] = mapped_column(String(120), default="")
+    file: Mapped[str] = mapped_column(Text, default="")
+    file_name: Mapped[str] = mapped_column(Text, default="")
+    side: Mapped[str] = mapped_column(String(10), default="client")         # client (portal) | encore (recorded)
+    by: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    status: Mapped[str] = mapped_column(String(20), default="waiting")      # waiting | accepted | declined
+    accepted_by: Mapped[str] = mapped_column(String(120), default="")
+    accepted_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+
+
+class OrderChange(Base):
+    """v5 N22: a change asked to a locked order, by the client (portal) or by Encore; the other side accepts or declines."""
+    __tablename__ = "order_change"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("order_.id"))
+    side: Mapped[str] = mapped_column(String(10), default="client")
+    by: Mapped[str] = mapped_column(String(200), default="")
+    text: Mapped[str] = mapped_column(Text, default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    status: Mapped[str] = mapped_column(String(20), default="asked")        # asked | accepted | declined
+    answered_by: Mapped[str] = mapped_column(String(200), default="")
 
 
 class AiTurn(Base):

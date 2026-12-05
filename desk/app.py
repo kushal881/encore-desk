@@ -2953,6 +2953,8 @@ def dict2rev(r, sp):
 
 
 from . import aibridge                                                # issue #95: AI bridge drawings
+from . import review as _review                                       # v5 N12: Client approval (desk)
+app.include_router(_review.router)
 app.include_router(aibridge.router)
 from . import sketch as _sketch_mod                                   # issue #95 / #103 part 6: Read this sketch
 app.include_router(_sketch_mod.router)
@@ -2973,3 +2975,6 @@ app.include_router(_layoutsend)
 app.include_router(_layoutportal)
 from .quotepage import router as _quotepage                          # v5 N11: the quotation header, locked steps, Start early
 app.include_router(_quotepage)
+from . import portalmsg as _portalmsg, ordering as _ordering          # v5 N21 portal Messages, N22 Order and payments
+app.include_router(_portalmsg.router)
+app.include_router(_ordering.router)
