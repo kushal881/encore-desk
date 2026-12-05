@@ -706,7 +706,7 @@ def test_parts_list_built_as_boards_and_falls_back(monkeypatch):
     j = job()
     assert j.status == "drawn", j.error
     assert seen == [True, False] and not line(3).drawing.spec["model"].get("panel_build")
-    assert "Built as boards" not in c.get(A + "/view/3").text
+    assert '<span class="tag ok">Built as boards</span>' not in c.get(A + "/view/3").text     # the box (a notification may name it)
     # second time the engine takes it: kept on the drawing and said in the box
     j = _pedestal_request("glass shelf again")
     seen.clear(); seen.append("x")                                    # no refusal this time
