@@ -113,6 +113,8 @@ def make(o, nos, user, started_early=False):
             try:
                 got = engines.cutting(revs, stamp + "/cutting", client=client)
                 b.files["cutting"], b.files["labels"] = got["diagrams"], got["labels"]
+                if got.get("plan"):
+                    b.files["plan"] = got["plan"]                            # v5 N27: the cutting layout, for the editor
                 b.files["labels_count"] = got.get("labels_count", 0)
             except RuntimeError as e:
                 b.errors["cutting"] = str(e)

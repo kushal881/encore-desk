@@ -36,7 +36,8 @@
     {% if t == 'bom' %}{% if cur.files.complete_bom %}<a class="btn" href="{{ F }}complete_bom">Download the complete BOM (Excel)</a>{% else %}<div class="sub">Not made.</div>{% endif %}
     {% elif t == 'pbom' %}{% for no in cur.revs|list|sort %}<div class="row" style="gap:8px;padding:4px 0">Product {{ no }} · {{ lines[no|int].name.split('(')[0] if lines.get(no|int) else '' }}
         {% if (cur.files.product_bom or {}).get(no) %}<a href="{{ F }}product_bom?no={{ no }}">BOM (Excel)</a>{% else %}<span class="sub small">not made</span>{% endif %}</div>{% endfor %}
-    {% elif t == 'cutting' %}{% if cur.files.cutting %}<a class="btn" href="{{ F }}cutting">Board cutting diagrams (PDF)</a>{% else %}<div class="sub">Not made.</div>{% endif %}
+    {% elif t == 'cutting' %}{% if cur.files.cutting %}<a class="btn" href="{{ F }}cutting">Board cutting diagrams (PDF)</a>
+      {% if cur.files.plan %}<a class="btn" href="/orders/{{ o.source_ref }}/production/sets/{{ cur.id }}/cutting">Change the cutting layout</a>{% endif %}{% else %}<div class="sub">Not made.</div>{% endif %}
     {% elif t == 'labels' %}{% if cur.files.labels %}<a class="btn" href="{{ F }}labels">Panel labels 60 x 40 (PDF{% if cur.files.labels_count %}, {{ cur.files.labels_count }}{% endif %})</a>{% endif %}
       {% if cur.files.boardlabels %}<a class="btn" href="{{ F }}boardlabels">Board labels ({{ cur.files.boards }} boards)</a>{% endif %}
       {% if not cur.files.labels and not cur.files.boardlabels %}<div class="sub">Not made.</div>{% endif %}
