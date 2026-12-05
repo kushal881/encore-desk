@@ -88,3 +88,16 @@ def test_draws_on_the_engine():
         sp = build(name, desc)
         files = engines.draw(sp, "t/%s" % name.replace(" ", "_"))
         assert files.get("pdf") and os.path.exists(files["pdf"]), files
+
+
+def test_rafix_or_adjustable_from_the_description():
+    _need()
+    has = '"rafix"' in open(os.path.join(engines.ENGINES_DIR, "tool", "encore_drawing.py"), encoding="utf-8").read()
+    m = build("Open Storage", "Size: L900 D400 H2100\nShelves: Rafix")["model"]
+    assert m.get("shelf_type") == ("rafix" if has else None)
+    m = build("Open Storage", "Size: L900 D400 H2100\nAdjustable shelves")["model"]
+    assert m.get("shelf_type") == ("adjustable" if has else None)
+    assert "shelf_type" not in build("Open Storage", "Size: L900 D400 H2100")["model"]                  # default: fixed
+    if has:
+        files = engines.draw(build("Open Storage", "Size: L1800 D400 H2100\nShelves: Rafix"), "t/rafix")
+        assert files.get("pdf") and all(ch["ok"] for ch in files.get("checks", []))

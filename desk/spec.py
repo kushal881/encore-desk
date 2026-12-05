@@ -251,7 +251,7 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
     elif family == "storage" and key[1] == "drawers":                 # issue #129: all drawers -> the drawer cabinet
         m = _drawer_cabinet(spec, m, L, D, H, fields, read, answers, name, getattr(line, "description", "") or "")
     elif family == "storage" and key[1] == "open":                    # engines #68: open storage
-        m = _open_storage(spec, m, L, D, H, fields, read, answers, changes)
+        m = _open_storage(spec, m, L, D, H, fields, read, answers, changes, engines_dir)
     elif family == "storage" and key[1] == "console":                 # engines #63: drawers over shutters
         m = _console(spec, m, L, D, H, fields, read, answers, name, getattr(line, "description", "") or "")
     elif family == "storage" and key[1] == "mixed":                   # issue #144: a drawer bay and a shutter bay
@@ -600,12 +600,14 @@ def _drawer_cabinet(spec, m0, L, D, H, fields, read, answers, name, description)
     return m
 
 
-def _open_storage(spec, m, L, D, H, fields, read, answers, changes):
-    """engines #68 (Kushal 5-Dec-2026): the cabinet with no fronts. Compartments so every clear shelf span is at most 1000;
-    shelves equally spaced, openings about 330 high (files), unless the description or the answer gives the shelf count."""
+def _open_storage(spec, m, L, D, H, fields, read, answers, changes, engines_dir=None):
+    """engines #68 (Kushal 5-Dec-2026): the cabinet with no fronts, by the open storage rule of ENCORE_DRAWING_RULES.txt:
+    compartments so every clear shelf span is at most 1000; shelves equally spaced, openings about 330 high (files), unless the
+    description or the answer gives the shelf count. "Rafix" or "adjustable" in the description sets the shelf type when the
+    approved engines have it (the shelf the unit's strength needs stays fixed, by the engine's rule)."""
     t = _mm(fields.get("material"), m.get("t", 18))
-    n = max(1, math.ceil((L - 2 * t + t) / (OPEN_SPAN + t)))
-    inner = H - m.get("skirting_h", 100) - 2 * t
+    n = max(1, math.ceil((L - 2 * t - 0.01) / OPEN_SPAN))
+    inner = H - m.get("foot_h", 10) - m.get("skirting_h", 100) - 2 * t
     shelves = max(1, round((inner + t) / OPEN_PITCH) - 1)
     said = (read.get("storage") or {}).get("shelves")
     if answers.get("shelves", "").strip().isdigit():
@@ -617,6 +619,15 @@ def _open_storage(spec, m, L, D, H, fields, read, answers, changes):
         m["groups"] = [1] * m["shutters"]
     else:
         m.pop("groups", None)
+    text = " ".join(str(v) for v in fields.values()) + " " + " ".join(x.get("text", "") for x in read.get("lines", []) or [])
+    kind = "rafix" if re.search(r"rafix", text, re.I) else "adjustable" if re.search(r"adjustable\s+shel|shel\w*\s+adjustable", text, re.I) else ""
+    if kind:
+        try:
+            ok = '"rafix"' in open(os.path.join(engines_dir or "", "tool", "encore_drawing.py"), encoding="utf-8").read()
+        except OSError:
+            ok = False
+        if ok:
+            m["shelf_type"] = kind
     return m
 
 
