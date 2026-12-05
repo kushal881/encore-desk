@@ -152,18 +152,29 @@ var q = document.getElementById('swq'); if (q) q.addEventListener('input', funct
 var fl = document.getElementById('fl'); if (fl) fl.addEventListener('change', function(){ document.getElementById('fln').textContent = fl.files.length ? fl.files[0].name : ''; });
 var img = document.getElementById('img'), pop = document.getElementById('ppop'); if (!pop) return;
 var staged = [], at = null, SHEET = {{ sheet }}, START = 0, chips = document.getElementById('pchips');      /* issue #94: each request numbers its markers 1, 2, 3 */
+var KEY = 'encore-unsent-{{ d.r.id }}';                                       /* v5 N21: comments not sent yet are never lost */
+function keep(){ try { localStorage.setItem(KEY, JSON.stringify(staged.map(function(m){ return {x: m.x, y: m.y, sheet: m.sheet, text: m.text}; }))); } catch (e) {} }
+function drop(){ try { localStorage.removeItem(KEY); } catch (e) {} }
 function close(){ pop.style.display = 'none'; at = null; }
 img.addEventListener('click', function(e){ var r = img.getBoundingClientRect(); at = {x: (e.clientX - r.left) / r.width * 100, y: (e.clientY - r.top) / r.height * 100};
   pop.style.left = Math.min(at.x, 70) + '%'; pop.style.top = Math.min(at.y, 80) + '%'; pop.style.display = 'flex';
   document.getElementById('popn').textContent = START + staged.length + 1; document.getElementById('poptext').value = ''; document.getElementById('poptext').focus(); });
 document.getElementById('popx').addEventListener('click', close);
-function add(){ if (!at) return; var n = START + staged.length + 1, t = document.getElementById('poptext').value.trim();
-  var item = {x: Math.round(at.x * 100) / 100, y: Math.round(at.y * 100) / 100, sheet: SHEET, text: t, n: n}; staged.push(item);
+function add(){ if (!at) return; put({x: Math.round(at.x * 100) / 100, y: Math.round(at.y * 100) / 100, sheet: SHEET, text: document.getElementById('poptext').value.trim()}); close(); keep(); document.getElementById('nt').focus(); }
+function put(item){ var n = START + staged.length + 1, t = item.text; item.n = n; staged.push(item);
+  if (item.sheet !== SHEET) { var c0 = document.createElement('span'); c0.className = 'pchip'; c0.textContent = n + ' (sheet ' + item.sheet + ') ' + (t || 'marked here'); chips.appendChild(c0); return; }
   var dot = document.createElement('span'); dot.className = 'ppin new'; dot.textContent = n; dot.style.left = item.x + '%'; dot.style.top = item.y + '%'; document.getElementById('sheet').appendChild(dot); item.dot = dot;
   var c = document.createElement('span'); c.className = 'pchip'; var nn = document.createElement('span'); nn.className = 'n'; nn.textContent = n;
   var tx = document.createElement('span'); tx.textContent = t || 'marked here'; var x = document.createElement('button'); x.type = 'button'; x.innerHTML = '&times;'; x.setAttribute('aria-label', 'Remove marker ' + n);
-  x.addEventListener('click', function(){ staged.splice(staged.indexOf(item), 1); c.remove(); dot.remove(); });
-  c.appendChild(nn); c.appendChild(tx); c.appendChild(x); chips.appendChild(c); close(); document.getElementById('nt').focus(); }
+  x.addEventListener('click', function(){ staged.splice(staged.indexOf(item), 1); c.remove(); dot.remove(); keep(); });
+  c.appendChild(nn); c.appendChild(tx); c.appendChild(x); chips.appendChild(c); }
+{% if done == 'changes' %}drop();{% endif %}                                    /* sent: the kept points go */
+try { (JSON.parse(localStorage.getItem(KEY) || '[]') || []).forEach(put); } catch (e) {}
+if (staged.length) { var nb = document.createElement('div'); nb.className = 'sub small'; nb.id = 'restored'; nb.textContent = 'Your ' + staged.length + ' marked point' + (staged.length > 1 ? 's are' : ' is') + ' kept from last time: send them when ready.'; chips.parentNode.insertBefore(nb, chips); }
+var ap = document.querySelector('#approve form'); if (ap) ap.addEventListener('submit', function(e){
+  if (e.submitter && e.submitter.value === 'approve' && staged.length) { e.preventDefault();
+    var w = document.getElementById('unsentwarn'); if (!w) { w = document.createElement('div'); w.id = 'unsentwarn'; w.className = 'err'; ap.insertBefore(w, ap.firstChild); }
+    w.textContent = 'You marked ' + staged.length + ' point' + (staged.length > 1 ? 's' : '') + ' that you have not sent. Send your comments first (below), or remove them, then approve.'; } });
 document.getElementById('popadd').addEventListener('click', add);
 document.getElementById('poptext').addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); add(); } else if (e.key === 'Escape'){ close(); } });
 document.getElementById('pform').addEventListener('submit', function(e){

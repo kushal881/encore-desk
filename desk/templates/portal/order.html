@@ -1,0 +1,28 @@
+{% extends "portal/base.html" %}
+{% block title %}Order and payments · {{ o.source_ref }}{% endblock %}
+{% block body %}
+<a class="back" href="/portal/orders">&larr; All orders</a>
+<div><div class="sub">Quotation {{ o.source_ref }}</div><h1>Order and payments</h1></div>
+{% include "portal/_qtabs.html" %}
+{% if msg %}<div class="tag" role="alert">{{ msg }}</div>{% endif %}
+<section class="card" aria-label="Your order">
+  <b>Your order</b>
+  {% set c = st.confirm %}
+  {% if st.locked %}<div><span class="tag ok">Confirmed</span> {{ 'PO ' ~ c.po_number if c.how == 'po' else 'Quotation accepted' }} · accepted by Encore {{ c.accepted_at|when }}</div>
+  {% elif st.waiting %}<div><span class="tag">Sent to Encore</span> {{ 'PO ' ~ c.po_number if c.how == 'po' else 'Quotation accepted as it is' }} · {{ c.at|when }}. Encore will confirm it.</div>
+  {% elif not st.approved_all %}<div class="sub">You can confirm the order once you have approved every drawing.</div>
+  {% elif not a.can_approve %}<div class="sub">The order is confirmed by the person your company named to us.</div>
+  {% else %}
+  <form method="post" action="/portal/orders/{{ o.source_ref }}/order" enctype="multipart/form-data" style="display:flex;flex-direction:column;gap:8px;max-width:460px">
+    <label><input type="radio" name="how" value="po" checked> We have a purchase order</label>
+    <label for="po">PO number</label><input id="po" name="po_number">
+    <label for="pf">The PO (file)</label><input id="pf" type="file" name="file">
+    <label><input type="radio" name="how" value="accept"> No PO</label>
+    <label><input type="checkbox" name="agree" value="1"> We accept quotation {{ o.source_ref }} as it is</label>
+    <button class="btn">Confirm the order</button></form>
+  {% endif %}
+</section>
+{% if st.locked %}<section class="card" aria-label="Changes to the order"><b>Changes to the order</b>
+  {% with side='client', base='/portal/orders/' ~ o.source_ref %}{% include "_orderchanges.html" %}{% endwith %}</section>{% endif %}
+<section class="card" aria-label="Payments"><b>Payments</b>{% include "_money.html" %}</section>
+{% endblock %}

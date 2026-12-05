@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Order and payments · {{ o.source_ref }}{% endblock %}
+{% block body %}
+{# v5 N22 (mockup v5): the client's order (PO or acceptance), locked once accepted; changes by request; payments from Odoo #}
+{% include "_ordernav.html" %}
+<div class="page" style="display:flex;flex-direction:column;gap:12px">
+  {% if msg %}<div class="tag ask" role="alert">{{ msg }}</div>{% endif %}
+  <section class="card" aria-label="The order">
+    <div style="font-size:16px;font-weight:600">The order</div>
+    {% if started %}<div class="tag ask">Started early by {{ started.by }}: {{ started.note }}</div>{% endif %}
+    {% set c = st.confirm %}
+    {% if st.locked %}
+      <div><span class="tag ok">Confirmed and locked</span>
+        {{ 'PO ' ~ c.po_number if c.how == 'po' else 'Quotation accepted' }}{% if c.note %} ({{ c.note }}){% endif %} ·
+        {{ 'given on the portal by ' ~ c.by if c.side == 'client' else 'recorded by ' ~ c.by }} · accepted by {{ c.accepted_by }} {{ c.accepted_at|when }}
+        {% if c.file %} · <a href="/orders/{{ o.source_ref }}/order/file/{{ c.id }}">{{ c.file_name or 'the file' }}</a>{% endif %}</div>
+      <div class="sub small">Locked: a change now goes as a request the other side accepts or declines.</div>
+    {% elif st.waiting %}
+      <div><span class="tag ask">Waiting for you to accept</span> {{ c.by }} confirmed the order on the portal {{ c.at|when }}:
+        {{ 'PO ' ~ c.po_number if c.how == 'po' else 'quotation accepted as it is' }}
+        {% if c.file %} · <a href="/orders/{{ o.source_ref }}/order/file/{{ c.id }}">{{ c.file_name or 'the PO' }}</a>{% endif %}</div>
+      <form method="post" action="/orders/{{ o.source_ref }}/order/accept" style="margin-top:8px"><button class="btn">Accept the order and lock it</button></form>
+    {% else %}
+      <div class="sub">No order yet. The client confirms it on the portal once every drawing is approved, or record it here if it came by email.</div>
+    {% endif %}
+    {% if not st.locked %}
+    <details style="margin-top:10px"><summary class="btn sm" style="display:inline-flex">Record an order sent by email</summary>
+      <form method="post" action="/orders/{{ o.source_ref }}/order/record" enctype="multipart/form-data" style="display:flex;flex-direction:column;gap:6px;margin-top:8px;max-width:460px">
+        <label><input type="radio" name="how" value="po" checked> Purchase order</label>
+        <label for="po">PO number</label><input id="po" name="po_number">
+        <label><input type="radio" name="how" value="accept"> No PO: quotation accepted</label>
+        <label for="via">Accepted how (email, WhatsApp, signed quotation)</label><input id="via" name="via">
+        <label for="pf">The PO or the proof (file)</label><input id="pf" type="file" name="file" required>
+        <button class="btn">Record and lock</button></form></details>
+    {% endif %}
+  </section>
+  {% if st.locked %}<section class="card" aria-label="Changes to the order"><b>Changes to the order</b>
+    {% with side='encore', base='/orders/' ~ o.source_ref %}{% include "_orderchanges.html" %}{% endwith %}</section>{% endif %}
+  <section class="card" aria-label="Payments"><b>Payments (from Odoo)</b>{% include "_money.html" %}</section>
+  {% with back='/orders/' ~ o.source_ref ~ '/payments' %}{% include "_clientmsgs.html" %}{% endwith %}
+</div>
+{% endblock %}
