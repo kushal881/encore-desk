@@ -1,0 +1,8 @@
+{# v5 N21: the portal quotation's tabs (mockup v5): Drawings · Order and payments · Messages #}
+<nav class="row" aria-label="This quotation" style="gap:6px;border-bottom:1px solid #E3E1DA;padding-bottom:6px">
+  {% set PB = '/portal/orders/' ~ o.source_ref %}
+  <a class="tab {{ 'on' if (ptab or 'drawings') == 'drawings' }}" href="{{ PB }}" {% if (ptab or 'drawings') == 'drawings' %}aria-current="page"{% endif %}>Drawings</a>
+  <a class="tab {{ 'on' if ptab == 'order' }}" href="{{ PB }}/order" {% if ptab == 'order' %}aria-current="page"{% endif %}>Order and payments</a>
+  <a class="tab {{ 'on' if ptab == 'messages' }}" href="{{ PB }}/messages" {% if ptab == 'messages' %}aria-current="page"{% endif %}>Messages</a>
+</nav>
+<style>nav .tab{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:10px;text-decoration:none;color:#17191C;font-weight:600}nav .tab.on{background:#17191C;color:#fff}</style>
