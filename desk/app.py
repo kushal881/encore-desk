@@ -857,11 +857,14 @@ def _file_request(s, o, l, text, who):
 
 
 @app.post("/orders/{ref}/draw")
-def draw(ref: str, no: int = Form(0), user=User):
-    """Draws the previews. With no = a product number (from the viewer), only that product, and back to its viewer."""
+def draw(ref: str, no: int = Form(0), back: str = Form(""), user=User):
+    """Draws the previews. With no = a product number (from the viewer), only that product, and back to its viewer.
+    back = "products": from the products list (v5), back to it."""
     o = load(ref)
     with db.Session() as s:
         _draw_lines(o, s, user.name, only={no} if no else None)
+    if back == "products":
+        return RedirectResponse("/orders/%s/products" % ref, status_code=303)
     return RedirectResponse("/orders/%s/view/%d" % (ref, no) if no else "/orders/%s/work" % ref, status_code=303)
 
 

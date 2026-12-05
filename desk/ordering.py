@@ -36,8 +36,10 @@ def money(o, source=None):
         return None
     try:
         return src.money(o.source_ref)
-    except Exception:
-        return None
+    except Exception as e:                                               # shown in plain words, never a stop
+        import logging
+        logging.getLogger("desk.odoo").warning("Odoo payments for %s: %s", o.source_ref, e)
+        return dict(error=str(e)[:200])
 
 
 def _save(o, up, data, kind):

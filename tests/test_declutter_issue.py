@@ -55,4 +55,4 @@ def test_issue_words_and_cases():
         s.commit()
     h = page()
     assert "Sent before (1)" in h and "issued and approved" in h and "Approved by Mr Singh" in h
-    assert "Email to client</span>" in h and 'aria-label="Send to client">Send again</button>' in h and "> Can approve</label>" in h
+    assert "Email to client</span>" in h and 'aria-label="Send to client">Send</button>' in h and "Issued, not emailed yet" in h and "> Can approve</label>" in h

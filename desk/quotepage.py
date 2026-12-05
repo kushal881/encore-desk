@@ -59,6 +59,13 @@ def head(o):
     stage = getattr(o, "stage", "") or "drawing"
     lines = list(getattr(o, "lines", []) or [])
     step = STEP_OF.get(stage, 1) if lines else 0
+    if stage == "approved" and lines:                                   # v5 N22: the order confirmed (locked) -> Production is next
+        try:
+            with db.Session() as s:
+                if s.scalar(select(db.OrderConfirm.id).where(db.OrderConfirm.order_id == o.id, db.OrderConfirm.status == "accepted").limit(1)):
+                    step = STEP_OF["production"]
+        except Exception:
+            pass
     deliver = ", ".join([x for x in (getattr(o, "delivery", None) or []) if x][:2])
     invoice = ""
     try:
