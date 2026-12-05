@@ -10,7 +10,9 @@ TEMPLATES = {("workstation", "loop"): "item_workstation_loop_leg.json", ("workst
              ("desk", "loop"): "item_workstation_loop_leg.json", ("desk", "tilted"): "item_workstation_tilted_leg.json", ("centre_table", ""): "item_centre_table_turned_legs.json",
              ("side_table", ""): "item_side_table_round_pedestal.json", ("kitchen", ""): "item_kitchen_straight.json",
              ("storage", "drawers"): "item_pedestal_3drawer.json", ("storage", "mixed"): "item_pedestal_1drawer_1shutter.json",
-             ("planter", ""): "item_cabinet_shutters_partition_shelves.json"}
+             ("planter", ""): "item_cabinet_shutters_partition_shelves.json",
+             ("conference", "chancellor_uni"): "item_chancellor_conference_uni.json", ("conference", "rect"): "item_meeting_table_rect.json",
+             ("conference", "round"): "item_meeting_table_round.json"}
 # issue #129: an all-drawer storage is the engine's drawer cabinet (builder storage_combo, one bay of drawers). There is no starter
 # file for it, so its sheet (finishes, hardware) starts from the 3-drawer pedestal's and its model is the drawer cabinet's.
 # issue #144: drawers and shutters side by side are the same engine builder with a drawer bay and a shutter bay; its sheet
@@ -89,6 +91,15 @@ def variant(family, name, fields, description=""):
         from .reading import storage_parts, all_drawers
         sp = storage_parts(name, description, fields)
         return "drawers" if all_drawers(sp) else "mixed" if sp["drawers"] != 0 else ""
+    if family == "conference":                                         # engines #64: conference and meeting tables
+        text = "%s %s" % (name, description or "")
+        if re.search(r"\bround\b|circular|\bdia(meter)?\b", text, re.I):
+            return "round"
+        if re.search(r"chancellor", text, re.I):
+            return "chancellor_uni" if re.search(r"\buni\b|36\s*mm", text, re.I) else "chancellor"
+        if re.search(r"meeting|discussion", name, re.I) and not re.search(r"vertex|axis|zenith|zee|peak|modulus", name, re.I):
+            return "rect"
+        return ""                                                       # other conference tables: no approved template yet
     if family == "workstation":
         return "c" if re.search(r"\bc[- ]?leg", low) else "tilted" if "tilted" in low else "loop"
     if family == "pedestal":
@@ -180,7 +191,11 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
     if family == "other" and answers.get("family", "").strip().lower() in TYPE_BY_ANSWER:
         family = TYPE_BY_ANSWER[answers["family"].strip().lower()]
     key = (family, variant(family, name, fields, getattr(line, "description", "") or ""))
-    if family == "conference":
+    if family == "conference" and key[1] == "chancellor":
+        raise CannotDraw("The normal Chancellor (25 mm top, 18 gap, 18 board, solid wood edge) has no approved template yet: its solid wood "
+                         "edge does not pass the true-view isometric check. Ask the AI to draw it (AI drawing box on the drawing page); a "
+                         "drawing improvement is asked for.", request="Normal Chancellor conference table (layered top): %s" % name)
+    if family == "conference" and not os.path.exists(os.path.join(engines_dir or "", "templates", TEMPLATES.get(key, "-"))):
         raise CannotDraw("Conference tables are not ready to draw yet: the approved engines can build them (Vertex conference, Peak leg, stadium, "
                          "round) but have no approved starter template for them. This needs a drawing improvement; you can ask for one below.")
     if family == "desk" and key[1] == "metal":
@@ -231,6 +246,16 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
             m["screen"].update({k: changes[c] for c, k in (("screen_w", "w"), ("screen_h", "h")) if c in changes})
         if "raceway" in m and "raceway_L" in changes:
             m["raceway"]["L"] = changes["raceway_L"]
+    elif family == "conference":                                       # engines #64: conference and meeting tables
+        tt = _mm(fields.get("table top"), m.get("top_t", 25))
+        if key[1] == "round":
+            for k in ("L", "D"):
+                m.pop(k, None)
+            m.update(dia=changes.get("dia", L if L == D or not D else max(L, D)), H=H, top_t=tt if tt != 36 else 25)
+        elif key[1] == "rect":
+            m.update(top_t=tt, frame_L=L - 20, frame_D=D - 20, frame_H=H - tt)
+            if "grommet" in m:
+                m["grommet"].update(x=L / 2, y=D / 2)
     elif family == "planter":                                          # engines #46: planter storage ESP 02
         _planter(spec, m, L, D, H, name, getattr(line, "description", "") or "", answers)
     elif family == "storage" and key[1] == "drawers":                 # issue #129: all drawers -> the drawer cabinet
