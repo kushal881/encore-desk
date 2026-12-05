@@ -498,7 +498,33 @@ def answer(ref: str, no: int, jid: int, k: int = Form(...), value: str = Form(""
         j.questions = qs
         j.status = "ready" if not open_questions(j) else "asking"
         s.commit()
+    if value:
+        keep_answer(l.id, qs[k].get("text") or "", qs[k].get("options") or [], value, user.name)
     return RedirectResponse(_view_url(ref, no) + "#bridgebox", status_code=303)
+
+
+def chat_key(text):
+    """The key a chat answer is kept under on the product: the same question gets the same key."""
+    import hashlib
+    return "chat:" + hashlib.sha1(assistant._norm(text or "").encode("utf-8")).hexdigest()[:12]
+
+
+def keep_answer(line_id, text, options, value, by):
+    """#154 / v5 N18: an answer given in the chat is kept on the product as an answered question (who, when), so it shows on
+    the product's details and is never asked again by the AI or on the next request. The same question answered again
+    replaces the earlier answer. Empty text or answer: nothing kept."""
+    text, value = " ".join((text or "").split())[:500], " ".join((value or "").split())[:300]
+    if not text or not value:
+        return None
+    key = chat_key(text)
+    with db.Session() as s:
+        q = s.scalar(select(db.Question).where(db.Question.line_id == line_id, db.Question.key == key))
+        if q is None:
+            q = db.Question(line_id=line_id, key=key, text=text, options=[str(o)[:120] for o in options or []][:8])
+            s.add(q)
+        q.answer, q.answered_by, q.answered_at = value, (by or "")[:120], db.now()
+        s.commit()
+        return q.id
 
 
 @router.post("/orders/{ref}/bridge/{no}/ai/{jid}/assume")
