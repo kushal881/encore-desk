@@ -18,7 +18,7 @@ c.post("/login/dev/1")
 
 NEW = [("", "Project details and actions"), ("/files", "Files"), ("/products", "Drawings"), ("/work", "Client approval"),
        ("/payments", "Order and payments"), ("/production", "Production"), ("/changes", "Odoo quotation")]
-SUB = [("/products", "Products"), ("/specify", "Fill in product details"), ("/issue", "Send to client")]
+SUB = [("/products", "Products"), ("/product", "Product"), ("/issue", "Send to client")]       # v5 N18: one Product sub-tab
 OLD = [">Overview<", "Products · ", ">Specify<", "Questions and changes", "Issue and approval", ">Quotation changes",
        "Order summary", "Products and drawings", "Client conversation"]
 

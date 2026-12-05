@@ -68,8 +68,20 @@ def head(o):
             invoice = (a.text or a.name) if a is not None else ""
     except Exception:
         invoice = ""
+    client = getattr(o, "client", None)
     return dict(steps=STEPS, step=step, deliver=deliver, invoice=invoice, products=len(lines), locks=locks(o), early=early(o),
-                client_id=getattr(o, "client_id", None))
+                client_id=getattr(o, "client_id", None), folder=(getattr(client, "folder_no", "") or "") if client is not None else "",
+                designers=_designers(getattr(o, "designer", "") or ""))
+
+
+def _designers(current):
+    """The people who can be the designer (as on New project); an old value no longer in the list is kept as a choice."""
+    try:
+        from .newproject import designers
+        names = designers()
+    except Exception:
+        names = []
+    return names + ([current] if current and current not in names else [])
 
 
 T.env.globals["qhead"] = head
@@ -115,3 +127,56 @@ def start_early(ref: str, which: str = Form(""), reason: str = Form(""), user=Us
         s.add(db.Message(order_id=o.id, who="desk", text="%s started early by %s. Reason: %s" % (name, user.name, reason[:500])))
         s.commit()
     return RedirectResponse("/orders/%s/%s" % (ref, which), status_code=303)
+
+
+# ---- v5 N11 part 2: Project details and actions, folded under the header on every tab --------------------------------------
+
+@router.post("/orders/{ref}/details")
+def save_details(ref: str, designer: str = Form(""), needed_by: str = Form(""), brief: str = Form(""), back: str = Form(""), user=User):
+    """Designer, Needed by and the brief for the designer. Office staff; production staff cannot. Each change is written in the
+    quotation's history. The folder number is not changed here (it is in every drawing number)."""
+    import datetime, re
+    if user.role == "production":
+        raise HTTPException(403, "Project details are kept by the office")
+    o = load(ref)
+    designer = " ".join((designer or "").split())[:120]
+    if designer and designer not in _designers(o.designer or ""):
+        raise HTTPException(400, "Pick the designer from the list")
+    needed_by = (needed_by or "").strip()
+    if needed_by:
+        try:
+            datetime.date.fromisoformat(needed_by)
+        except ValueError:
+            raise HTTPException(400, "Needed by must be a date")
+    brief = (brief or "").strip()[:4000]
+    with db.Session() as s:
+        x = s.get(db.Order, o.id)
+        said = []
+        for k, v, label in (("designer", designer, "Designer"), ("needed_by", needed_by, "Needed by"), ("brief", brief, "Brief")):
+            if (getattr(x, k) or "") != v:
+                setattr(x, k, v)
+                said.append("%s: %s" % (label, (v[:80] + ("…" if len(v) > 80 else "")) if v else "cleared"))
+        if said:
+            s.add(db.Message(order_id=o.id, who="desk", text="Project details changed by %s. %s." % (user.name, "; ".join(said))))
+        s.commit()
+    back = back if re.fullmatch(r"/orders/[^?#\s]+(/[a-z0-9/]*)?", back or "") and back.startswith("/orders/%s" % ref) else "/orders/%s/products" % ref
+    return RedirectResponse(back, status_code=303)
+
+
+# ---- v5 N18 step 1 (desk #202): one "Product" sub-tab --------------------------------------------------------------------------
+
+@router.get("/orders/{ref}/product")
+def product(ref: str, user=User):
+    """Opens the product that needs work first: a product with questions open (its details), then one to check, then the
+    first product. Old addresses (/specify/N, /view/N) keep opening their pages under the same Product sub-tab."""
+    from .products import rows_for
+    o = load(ref)
+    rows = [r for r in rows_for(o) if r["key"] != "nodrawing"]
+    if not rows:
+        return RedirectResponse("/orders/%s/products" % ref, status_code=303)
+    lines = {l.no: l for l in o.lines}
+    ask = next((r for r in rows if lines.get(r["no"]) is not None and lines[r["no"]].open_count), None)
+    if ask:
+        return RedirectResponse("/orders/%s/specify/%d" % (ref, ask["no"]), status_code=303)
+    pick = next((r for r in rows if r["key"] in ("review", "ai", "failed")), rows[0])
+    return RedirectResponse(pick["url"], status_code=303)
