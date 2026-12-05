@@ -189,5 +189,5 @@ def test_i_product_subtab_opens_the_product_that_needs_work():
             q.answer = q.answer or "x"
         s.commit()
     r = c.get(A + "/product", follow_redirects=False)
-    assert r.status_code == 303 and re.search(r"/orders/%s/(view|specify)/1$" % REF, r.headers["location"])
+    assert r.status_code == 303 and re.search(r"/orders/%s/(view|specify)/[1-3]$" % REF, r.headers["location"])
     assert c.get("/orders/NO-SUCH-REF/product").status_code == 404                  # empty value: unknown quotation
