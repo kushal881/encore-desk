@@ -19,7 +19,7 @@ STEPS = ("Details", "Draw", "Send to client", "Client approval", "Order and paym
 STEP_OF = dict(drawing=1, issued=2, sent=3, approved=4, production=5, completed=6)
 # which main tab each screen (the `tab` the page passes) belongs to; "overview" is Project details
 MAIN_OF = dict(files="files", layout="layout", products="drawings", specify="drawings", issue="drawings", changes="drawings",
-               work="approval", payments="payments", production="production", set="production")
+               work="approval", review="approval", payments="payments", production="production", set="production")
 WHY = dict(payments="Order and payments open when the client approves every drawing.",
            production="Production opens when the client approves every drawing (and the order is confirmed).")
 EARLY = dict(payments="early_payments", production="early_production")

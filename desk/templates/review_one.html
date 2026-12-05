@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Product {{ c.l.no }} · client's changes · {{ o.source_ref }}{% endblock %}
+{% block crumb %}{% endblock %}
+{% block body %}
+{% include "_ordernav.html" %}
+{# v5 N12: one drawing's points from the client: Accept change / Don't accept / Edit; Select all; Make Rev B once all decided #}
+<style>.rw{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,420px);gap:14px;padding:12px 24px}@media (max-width:900px){.rw{grid-template-columns:1fr}}
+.rpin{position:absolute;transform:translate(-50%,-50%);width:24px;height:24px;border-radius:12px;color:#fff;font:700 12px Inter,sans-serif;display:flex;align-items:center;justify-content:center;text-decoration:none}</style>
+<div style="padding:8px 24px 0"><a href="/orders/{{ o.source_ref }}/review">&larr; All drawings sent</a></div>
+{% if msg %}<div class="card small" role="alert" style="margin:8px 24px 0;background:#FDE8E8;color:#B91C1C">{{ msg }}</div>{% endif %}
+<div class="rw">
+  <section class="card" aria-label="Drawing">
+    <div style="display:flex;gap:8px;align-items:center"><b style="flex-grow:1">Product {{ c.l.no }} · {{ c.l.name.split('(')[0] }} · Rev {{ c.r.rev }}</b><span class="tag {{ 'ask' if left else 'ok' }}">{{ '%d to decide'|format(left) if left else 'All decided' }}</span></div>
+    <div style="position:relative;margin-top:8px"><img src="/revisions/{{ c.r.id }}/png" alt="Product {{ c.l.no }} Rev {{ c.r.rev }} as sent" style="width:100%;display:block;background:#fff;border:1px solid #E3E1DA">
+      {% for p in pts %}<a class="rpin" href="#pt{{ p.id }}" style="left:{{ p.x }}%;top:{{ p.y }}%;background:{{ '#0E6B5C' if p.decision in ('accepted', 'edited') else '#9AA0A6' if p.decision == 'not' else '#D97706' }}" aria-label="Change {{ p.no }}">{{ p.no }}</a>{% endfor %}</div>
+    <a class="small" href="{{ src }}">Open the drawing</a>
+  </section>
+  <section class="card" id="points" aria-label="Changes the client asked for" style="gap:8px">
+    <form method="post" action="/orders/{{ o.source_ref }}/review/{{ c.ap.id }}/decide" id="bulk" style="display:flex;flex-direction:column;gap:6px">
+      <div style="display:flex;align-items:center;gap:8px"><b style="flex-grow:1">Changes the client asked for</b><label class="small"><input type="checkbox" id="selall" style="min-height:auto"> Select all</label></div>
+      <input type="hidden" name="ids" id="ids">
+      {% for p in pts %}<div id="pt{{ p.id }}" style="border-top:1px solid #EEECE6;padding:8px 0">
+        <div style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" class="tick" value="{{ p.id }}" aria-label="Select {{ p.no }}" style="min-height:auto">
+          <span class="tag" style="background:{{ '#0E6B5C' if p.decision in ('accepted', 'edited') else '#9AA0A6' if p.decision == 'not' else '#D97706' }};color:#fff">{{ p.no }}</span>
+          <span style="flex-grow:1">{{ p.text }}{% if p.decision == 'edited' %}<div class="small"><b>As edited:</b> {{ p.edited }}</div>{% endif %}<div class="sub small">{{ p.by }} · {{ p.at|when }}</div></span>
+          {% if p.decision %}<span class="tag {{ 'dim' if p.decision == 'not' else 'ok' }}">{{ {'accepted':'Accepted','edited':'Accepted with your edit','not':'Not accepted'}[p.decision] }}</span>{% endif %}</div>
+        <div style="display:flex;gap:6px;margin:6px 0 0 30px;flex-wrap:wrap">
+          <button class="sm primary" name="decision" value="accepted" data-one="{{ p.id }}">Accept change</button>
+          <button class="sm" name="decision" value="not" data-one="{{ p.id }}">Don't accept</button>
+          <details><summary class="small" style="cursor:pointer">Edit</summary><div style="display:flex;gap:6px;margin-top:4px"><input name="text_{{ p.id }}" value="{{ p.edited or p.text }}" aria-label="The change as you will make it"><button class="sm" name="decision" value="edited" data-one="{{ p.id }}">Save</button></div></details>
+        </div></div>{% else %}<div class="sub">The client asked for changes without marking the drawing: see their message.</div>{% endfor %}
+      <input type="hidden" name="text" id="etext">
+      {% if pts %}<div style="display:flex;gap:6px;align-items:center;border-top:1px solid #E3E1DA;padding-top:8px"><span class="sub small" style="flex-grow:1" id="nt">0 ticked</span>
+        <button class="sm primary" name="decision" value="accepted" data-bulk="1">Accept ticked</button><button class="sm" name="decision" value="not" data-bulk="1">Don't accept ticked</button></div>{% endif %}
+    </form>
+    {% if c.ap.note %}<div class="small" style="background:#F1EFE9;border-radius:8px;padding:8px"><b>{{ c.ap.name }} (client):</b> {{ c.ap.note }}</div>{% endif %}
+    <form method="post" action="/orders/{{ o.source_ref }}/review/{{ c.ap.id }}/rev" style="display:flex;flex-direction:column;gap:6px;border-top:1px solid #E3E1DA;padding-top:8px">
+      {% if pts|selectattr('decision', 'equalto', 'not')|list %}<label class="small" for="why">Why some changes were not accepted (sent to the client)</label><textarea id="why" name="why" rows="2"></textarea>{% endif %}
+      <div style="display:flex;gap:8px;align-items:center"><button class="primary" {% if left %}aria-disabled="true" style="opacity:.45"{% endif %}>Make Rev {{ nextrev }}</button><span class="sub small">{{ 'Decide every change first.' if left else 'Accepted changes go into the next revision; you Accept or Undo them on the drawing.' }}</span></div>
+    </form>
+  </section>
+</div>
+<script>
+(function(){var f=document.getElementById('bulk');if(!f)return;var ticks=[].slice.call(document.querySelectorAll('.tick')),all=document.getElementById('selall'),nt=document.getElementById('nt');
+function cnt(){if(nt)nt.textContent=ticks.filter(function(t){return t.checked}).length+' ticked';}
+if(all)all.addEventListener('change',function(){ticks.forEach(function(t){t.checked=all.checked});cnt();});ticks.forEach(function(t){t.addEventListener('change',cnt)});
+f.addEventListener('submit',function(e){var b=e.submitter;if(!b)return;var ids=document.getElementById('ids');
+  if(b.dataset.one){ids.value=b.dataset.one;var t=f.querySelector('[name="text_'+b.dataset.one+'"]');document.getElementById('etext').value=t?t.value:'';}
+  else{ids.value=ticks.filter(function(t){return t.checked}).map(function(t){return t.value}).join(',');}});})();
+</script>
+{% endblock %}
