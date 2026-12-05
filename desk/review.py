@@ -38,7 +38,8 @@ def review(request: Request, ref: str, f: str = "all", msg: str = "", user=User)
     shown = [r for r in rows if f == "all" or r["key"] == f]
     left = [r for r in rows if r["key"] != "approved"]
     counts = {k: (len(rows) if k == "all" else sum(1 for r in rows if r["key"] == k)) for k, _ in FILTERS}
-    return T.TemplateResponse(request, "review.html", ctx(user, o=o, tab="review", rows=shown, all_rows=rows, counts=counts, f=f,
+    from .portalmsg import general                                    # v5 N21: the client's general messages, answered here
+    return T.TemplateResponse(request, "review.html", ctx(user, o=o, tab="review", rows=shown, all_rows=rows, counts=counts, f=f, cmsgs=general(o),
                                                          filters=FILTERS, left=len(left), msg=msg))
 
 

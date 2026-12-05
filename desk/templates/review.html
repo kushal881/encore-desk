@@ -28,5 +28,6 @@
     </table></div>{% else %}<div class="sub">{{ 'No drawing has been sent to the client yet.' if not all_rows else 'Nothing here.' }}</div>{% endif %}
   </div>
   <div class="sub small">Older page: <a href="/orders/{{ o.source_ref }}/work">Questions and changes</a></div>
+  {% with back='/orders/' ~ o.source_ref ~ '/review' %}{% include "_clientmsgs.html" %}{% endwith %}
 </div>
 {% endblock %}

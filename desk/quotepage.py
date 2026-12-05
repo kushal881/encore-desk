@@ -106,12 +106,6 @@ T.env.globals["pdetails"] = product_details
 T.env.globals["qmain"] = main_tab
 
 
-@router.get("/orders/{ref}/production", response_class=HTMLResponse)
-def production(request: Request, ref: str, user=User):
-    o = load(ref)
-    if "production" not in locks(o):
-        return RedirectResponse("/orders/%s#sets" % ref, status_code=303)    # today's production sets, until N23
-    return _stage_page(request, ref, "production", user)
 
 
 def _stage_page(request, ref, which, user):
