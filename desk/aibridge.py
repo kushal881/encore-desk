@@ -15,9 +15,9 @@ checks (no clashes, true-view isometric), the DXF and the bill of material.
   4. Redraw on the engine (#73) shows the engine drawing beside the bridge drawing before it replaces it.
 Routes are kept here, apart from app.py; app.py includes this router at its end."""
 import copy, re, datetime, logging, os, shutil
-from fastapi import APIRouter, Form, HTTPException
+from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, FileResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from . import assistant, bridge, bridgecheck, db, engines, spec as spec_mod
 from .app import T, User, ctx, load, make_spec, _shown, _view_url, _mark_part
 
@@ -637,6 +637,8 @@ def draw(ref: str, no: int, jid: int, user=User):
         jj.status, jj.spec, jj.files, jj.auto, jj.request_id, jj.said = "drawn", sp, files, auto, rq.id, reply["said"]
         for t_ in s.scalars(select(db.AiTurn).where(db.AiTurn.line_id == l.id, db.AiTurn.status == "trial")):
             t_.status = "undone"                                      # the bridge drawing replaced the drawing they were made on
+        if sp["model"].get("panel_build"):                            # v5 N25 part 3: the first ones built as boards, for Kushal's review
+            _ask_review(s, ref, l, user)
         s.add(db.Message(order_id=o.id, who="desk", text="Product %d: AI drawing v%d by %s (%s). Drawing improvement #%d asked for. %s Before sending: %s." % (
             no, n, user.name, reply["said"] or j.request[:120], rq.id,
             "Automatic checks passed." if bridgecheck.passed(auto) else "Automatic checks FAILED: " + "; ".join(c["note"] for c in auto if not c["ok"]) + ".",
@@ -998,3 +1000,86 @@ def current_png(ref: str, no: int, user=User):
 
 def compare_page(request, user, o, l, ver):
     return T.TemplateResponse(request, "bridge_compare.html", ctx(user, o=o, l=l, ver=ver))
+
+
+# ---- v5 N25 part 3 (#193): rebuild an AI drawing as boards -------------------------------------------------------------------
+
+REVIEW_TAG = "Built as boards - for Kushal's review"
+REVIEW_FIRST = 3                                   # the first products built this way wait for Kushal's review (Approvals)
+
+
+def boards_offer(l, edir=None):
+    """True when the AI drawing of this product can be drawn again as boards: an AI drawing (blocks) not built as boards yet,
+    never sent to the client, on engines that have the board rules, with a parts list that suits them."""
+    d = l.drawing
+    if d is None or not is_ai(d) or d.status != "preview" or l.revisions:
+        return False
+    sp = d.spec or {}
+    m = sp.get("model") or {}
+    if m.get("type") != "blocks" or m.get("panel_build") or (sp.get("bridge") or {}).get("panel_build"):
+        return False
+    if not has_panel_build(edir or engines.dir_for(l.engine_for)[0]):
+        return False
+    return panel_build_ok(m.get("blocks") or [])
+
+
+def review_count():
+    with db.Session() as s:
+        return s.scalar(select(func.count()).select_from(db.EngineRequest).where(db.EngineRequest.text.startswith(REVIEW_TAG))) or 0
+
+
+def _ask_review(s, ref, l, user):
+    """The first REVIEW_FIRST products built as boards go to Approvals for Kushal's look before the old way is switched off."""
+    if review_count() >= REVIEW_FIRST:
+        return
+    s.add(db.EngineRequest(order_ref=ref[:80], product=l.name.split("(")[0].strip(), asked_by=user.name,
+                           text=("%s: Product %d. Check the joints, drilling and cutting list of this AI-built product. /orders/%s/view/%d"
+                                 % (REVIEW_TAG, l.no, ref, l.no))[:2000]))
+
+
+@router.post("/orders/{ref}/aibridge/{no}/boards")
+def rebuild_boards(request: Request, ref: str, no: int, confirm: str = Form(""), user=User):
+    """Draws the same AI parts again with the board rules (joints, hinges by crank, drilling, cutting list). First shown beside
+    the current drawing; Replace makes it the product's drawing (hand check again). Sent drawings are never redrawn."""
+    o, l = _line(ref, no)
+    _check_allowed(o, l, user)
+    edir, ver = engines.dir_for(l.engine_for)
+    if not boards_offer(l, edir):
+        raise HTTPException(400, "Product %d cannot be drawn again as boards (sent already, not an AI drawing, or the parts do not suit the board rules)" % no)
+    d = l.drawing
+    b = bridge.info(d)
+    cand = b.get("candidate") or {}
+    with db.Session() as s:
+        if confirm and cand.get("kind") == "boards" and cand.get("files"):
+            sp, files = cand["spec"], cand["files"]
+        else:
+            sp = copy.deepcopy(d.spec)
+            sp["model"]["panel_build"] = True
+            sp.pop("bridge", None)
+            try:
+                files = engines.draw(sp, "%d/line%d/aibridge/boards" % (o.id, no), edir)
+            except RuntimeError as e:
+                s.add(db.Message(order_id=o.id, who="desk", text="Product %d: could not be drawn as boards, so the AI drawing stays. %s" % (no, str(e)[:300])))
+                s.commit()
+                return RedirectResponse(_view_url(ref, no) + "#bridgebox", status_code=303)
+            dd = s.get(db.OrderLine, l.id).drawing
+            bb = bridge.info(dd); bb["candidate"] = dict(kind="boards", ver=ver, spec=sp, files=files)
+            dd.spec = dict(dd.spec, bridge=bb)
+            s.commit()
+            if not confirm:
+                return T.TemplateResponse(request, "bridge_compare.html", ctx(user, o=o, l=s.get(db.OrderLine, l.id), ver=ver, boards=True))
+        dd = s.get(db.OrderLine, l.id).drawing
+        bb = dict(bridge.info(dd)); bb.pop("candidate", None)
+        bb.update(panel_build=True, checked_by="", checked_at="")        # the hand check is done again on the new drawing
+        sp = dict(sp, bridge=bb)
+        try:
+            bom_n = _bom_panels(sp, o, no, int(bb.get("ai") or 0), edir)
+        except RuntimeError:
+            bom_n = None
+        if bom_n is not None:
+            _bom_file(files, o, no, int(bb.get("ai") or 0))
+        dd.spec, dd.files, dd.made_by, dd.made_at = sp, files, user.name, db.now()
+        _ask_review(s, ref, l, user)
+        s.add(db.Message(order_id=o.id, who="desk", text="Product %d drawn again as boards by %s: joints, drilling and cutting list made. Check it by hand again before sending." % (no, user.name)))
+        s.commit()
+    return RedirectResponse(_view_url(ref, no) + "#bridgebox", status_code=303)

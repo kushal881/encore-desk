@@ -1296,7 +1296,8 @@ def _bridge_box(o, l, sh, turns, user):
                 locked=bool(bridge._locked(o, l)), panel_build=bool(b.get("panel_build")) if is_ai else False,   # v5 N25 (#193)
                 parts=aibridge.parts_table(((d.spec or {}).get("model") or {}).get("blocks")) if is_ai else [],
                 hardware=sorted([h.get("desc") or "" for h in (d.spec or {}).get("hardware") or []], key=lambda x: "hinge" not in x.lower()) if is_ai else [],
-                hinges=aibridge.hinge_box(o, l, sh, user) if is_ai else None)   # issue #135: hinge lines first; the hinge fix
+                hinges=aibridge.hinge_box(o, l, sh, user) if is_ai else None,   # issue #135: hinge lines first; the hinge fix
+                boards=aibridge.boards_offer(l) if is_ai else False)            # v5 N25 part 3: Rebuild as boards
 
 
 def chat_lines(tr):

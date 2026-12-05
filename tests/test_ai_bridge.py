@@ -720,6 +720,45 @@ def test_parts_list_built_as_boards_and_falls_back(monkeypatch):
         assert 'class="aibox"' in v and "Built by the AI: glass shelf" in v
 
 
+def test_rebuild_as_boards_compare_then_replace(monkeypatch):
+    """v5 N25 part 3: an AI drawing made before the board rules (old data) offers 'Rebuild as boards' when the engines have
+    them; it is shown beside the current drawing first; Replace keeps the AI drawing's parts, builds them as boards, asks for
+    the hand check again and puts the first ones in Approvals for Kushal's review. A sent drawing is never rebuilt; engines
+    without the board rules show no button."""
+    skip()
+    from desk import aibridge
+    monkeypatch.setattr(aibridge, "has_panel_build", lambda edir: False)       # drawn before the board rules
+    j = _pedestal_request("glass shelf for the boards test")
+    STATE["draw"] = dict(said="Glass", remove=["shutter", "handle_shutter"], set=[], hardware=[], sizes=[],
+                         add=[dict(name="glass_shelf", box=[18, 40, 250, 382, 400, 258], mat="acc")])
+    c.post("%s/bridge/3/ai/%d/draw" % (A, j.id))
+    assert job().status == "drawn", job().error
+    assert not line(3).drawing.spec["model"].get("panel_build")
+    assert 'id="boardsbtn"' not in c.get(A + "/view/3").text                     # engines without the board rules: no button
+    monkeypatch.setattr(aibridge, "has_panel_build", lambda edir: True)
+    monkeypatch.setattr(aibridge, "panel_build_ok", lambda blocks: True)
+    assert 'id="boardsbtn"' in c.get(A + "/view/3").text
+    before = line(3).drawing.files.get("pdf")
+    r = c.post("%s/aibridge/3/boards" % A)                                       # compare first: nothing replaced yet
+    assert r.status_code == 200 and "the same parts built as boards" in r.text and "Replace with the boards drawing" in r.text
+    assert line(3).drawing.files.get("pdf") == before and not line(3).drawing.spec["model"].get("panel_build")
+    n0 = aibridge.review_count()
+    c.post("%s/aibridge/3/boards" % A, data={"confirm": "1"})
+    d = line(3).drawing
+    assert d.spec["model"]["panel_build"] is True and d.spec["bridge"]["panel_build"] is True and d.spec["bridge"]["checked_by"] == ""
+    assert "candidate" not in d.spec["bridge"] and d.engine_version == "BRIDGE"
+    assert aibridge.review_count() == min(n0 + 1, aibridge.REVIEW_FIRST)
+    v = c.get(A + "/view/3").text
+    assert "Built as boards" in v and 'id="boardsbtn"' not in v                  # done once
+    # a sent drawing is never rebuilt
+    with db.Session() as s:
+        l = s.query(db.OrderLine).filter_by(no=3).join(db.Order).filter(db.Order.source_ref == "Q-2026-10-444").one()
+        l.drawing.spec = dict(l.drawing.spec, model=dict(l.drawing.spec["model"], panel_build=False), bridge=dict(l.drawing.spec["bridge"], panel_build=False))
+        s.add(db.Revision(line_id=l.id, number="Encore-Nov-2026-09-03", rev="A", engine_version="BRIDGE", spec=l.drawing.spec, files=l.drawing.files))
+        s.commit()
+    assert c.post("%s/aibridge/3/boards" % A).status_code == 400
+
+
 def test_parts_list_rules_for_boards():
     """Only a plain board parts list goes through the panel rules; old engines (no panel build) never get it."""
     from desk import aibridge
