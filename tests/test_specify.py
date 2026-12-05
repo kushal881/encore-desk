@@ -55,7 +55,7 @@ def test_specify_page():
     assert "Step 2 of 8" in v and "Product 2 of 3" in v and "0 of 3 done" in v
     assert "Template: <b>cabinet_shutters_partition_shelves</b>" in v and " to answer</span>" in v
     assert "How many shelves inside?" in v and 'name="back" value="specify"' in v and '>Summary</div>' not in v
-    assert 'href="/orders/Q-2026-10-444/specify">Fill in product details</a>' in v                     # the tab
+    assert 'href="/orders/Q-2026-10-444/specify"' in v and ">Fill in product details</a>" in v          # the tab (v5: a Drawings sub-tab)
 
     # answering on Specify comes back to Specify; then the summary appears and the product counts as done
     r = c.post("%s/answer/%d" % (A, _qid("size")), data={"value": "L1200 D450 H750", "back": "specify"}, follow_redirects=False)
