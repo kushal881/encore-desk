@@ -13,9 +13,39 @@ from .app import T, User, ctx
 
 router = APIRouter()
 KINDS = (("size", "Standard sizes (mm, L x D x H)"), ("clearance", "Clearances for planning (mm)"), ("limit", "Strength limits for custom sizes"),
-         ("layer", "Plan layers: what a client's drawing layer holds (#106)"))
+         ("layer", "Plan layers: what a client's drawing layer holds (#106)"), ("rule", "Layout rules"))
 
 # kind, key, item, L, D, H, value, preferred, note
+# v5 N30 (Kushal 5-Dec-2026): layout rules. Confirmed = Kushal's rules of 03-Dec-2026 (ENCORE_LAYOUT_RULES.txt); the rest are
+# proposals that stay "draft" until Kushal ticks them. Item = the rule, note = the area.
+RULES = [
+    ("seat_std", "Every seat is the client's standard size; never resized to fill a run", "Seats"),
+    ("seat_left", "Leftover of a run: 900 or more one extra seat · 500-899 left free (red) · under 500 added to the corner seat", "Seats"),
+    ("seat_min", "No seat under 900; none over a column, in a passage or a door swing", "Seats"),
+    ("seat_run", "Most seats in one run before a cross passage: 8 per side (about 8 m)", "Seats"),
+    ("corner", "No L-shape unless asked; a run never ends behind another user's chair", "Corners"),
+    ("behind", "Behind a user: 1000 to a wall / storage / column (900-999 tight)", "Movement"),
+    ("b2b", "Back to back: 1500 (1350-1499 tight)", "Movement"),
+    ("passage", "Main passage 1200 from the entry to exits, cabins and meeting rooms; secondary 900", "Movement"),
+    ("exit_path", "Every seat reaches an exit along a passage of 900 or more", "Movement"),
+    ("dead_end", "Dead-end passage no longer than 6 m", "Movement"),
+    ("two_exits", "Two ways out of a room for more than 50 people; nothing in front of an exit or fire hose", "Movement"),
+    ("wheelchair", "One wheelchair route 900 wide with a 1500 turning space at the cafeteria and toilets", "Movement"),
+    ("storage_front", "Door swings clear; 600 in front of storage shutters, 450 for drawers (the desk uses 900 now: decide)", "Doors and services"),
+    ("tall_window", "Tall storage not in front of a window, AC unit, DB or shaft; 600 access", "Doors and services"),
+    ("power", "Clusters near floor power / data points; cable riser at a column or the middle leg", "Doors and services"),
+    ("ceiling", "Full height storage under the beam / false ceiling (2400 needs 2500 clear)", "Doors and services"),
+    ("cabin", "Manager / director: 1000 behind the chair; visitor chairs with 900 behind them; the door does not hit a chair", "Cabins"),
+    ("cabin_small", "Cabin under 9 m²: manager table 1500 without side unit", "Cabins"),
+    ("meeting", "700 per seat (600 least); 1050 table to wall (900 least); screen at the short end", "Meeting"),
+    ("meeting_size", "Table size from seats: 4 = 1200 round, 6 = 1800, 8 = 2400, 10 = 3000, 12 = 3600-4200", "Meeting"),
+    ("cafe", "1400 between table edges with chairs; 1200 serving passage at the counter", "Cafeteria"),
+    ("reception", "1200 clear in front of the counter; waiting seats out of the entry path", "Reception"),
+    ("delivery", "Biggest part fits the lift, stairs and door; otherwise knock-down", "Site and delivery"),
+    ("recommend", "Only library products; standard size first; every pick shows why", "Recommend"),
+]
+CONFIRMED_RULES = {"seat_std", "seat_left", "seat_min", "corner", "behind", "b2b", "passage"}
+
 SEED = [
     ("size", "ws_linear", "Linear workstation", "1050 / 1200 / 1350 / 1500", "600 / 750", "750", None, None, ""),
     ("size", "ws_l", "L-shape workstation", "1500", "1500", "750", None, None, "main D 600, return D 450 / 600"),
@@ -88,6 +118,11 @@ def seed(s):
     for i, (kind, key, item, l, d, h, value, pref, note) in enumerate(SEED):
         if key not in have:
             s.add(db.Standard(kind=kind, key=key, item=item, l=l, d=d, h=h, value=value, preferred=pref, note=note, order=i, confirmed=False, changed_by="draft (#102)"))
+            n += 1
+    for i, (key, rule, area) in enumerate(RULES):
+        if "rule_" + key not in have:
+            s.add(db.Standard(kind="rule", key="rule_" + key, item=rule, note=area, order=1000 + i, confirmed=key in CONFIRMED_RULES,
+                              changed_by="Kushal 03-Dec-2026" if key in CONFIRMED_RULES else "proposed (v5 N30)"))
             n += 1
     return n
 

@@ -109,6 +109,8 @@ def test_furniture():
     v = LF.view(lay(), LR.rooms(lay()))
     assert a.id in v["clash"] and not v["ready"]
     assert post("/furniture-ok").status_code == 400
+    ck = c.get(A + "/layout?step=check").text                                 # the Check step shows the clash as a Fix, button off
+    assert ">Fix<" in ck and "moved into a clash" in ck and "disabled>Layout is right" in ck
     assert 'fill="#FEE2E2"' in c.get(A + "/layout?step=furniture&item=%d" % a.id).text
     c.post(A + "/layout/item/%d/move" % a.id, data={"dx": a.x - b.x, "dy": a.y - b.y})                # back
     assert post("/item/%d/rotate" % a.id).status_code == 303 and post("/item/%d/rotate" % a.id).status_code == 303
@@ -116,7 +118,9 @@ def test_furniture():
     if v["clash"]:                                                       # turned into something: suggest again puts it right
         post("/suggest")
     assert post("/furniture-ok").status_code == 303 and LR.reached(lay()) == 4
-    assert "Furniture confirmed" in c.get(A + "/layout?step=furniture").text
+    ck = c.get(A + "/layout?step=check").text                                 # v5 N29: the Check step lists every rule
+    assert "5. Check" in ck and ">OK<" in ck and "Every seat reaches an exit" in ck and ">Confirm<" in ck
+    assert "Checked" in c.get(A + "/layout?step=furniture").text and "Layout is right" not in c.get(A + "/layout?step=check").text
     # another layout's item can't be moved through this project
     assert c.post(A + "/layout/item/99999/move", data={"dx": 10, "dy": 0}).status_code == 404
     # production can't change furniture

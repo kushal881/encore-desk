@@ -4,43 +4,32 @@
 <div class="page">
   <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
     <h1 style="margin:0;font-size:22px;flex-grow:1">Design</h1>
-    <a class="btn" href="/new#remake">Remake</a>
-    <a class="btn" href="/new">New project</a>
+    <a class="btn sm" href="/new#remake">Remake</a>
+    <a class="btn sm primary" href="/new">New project</a>
   </div>
-  <nav class="row" aria-label="Quotations by stage" style="gap:6px;flex-wrap:wrap">
-    {% for k, t, n in chips %}<a class="btn sm{{ ' primary' if f == k }}" href="/projects?f={{ k }}&show={{ show }}&q={{ q|urlencode }}"{% if f == k %} aria-current="page"{% endif %}>{{ t }} {{ n }}</a>{% endfor %}
+  <form method="get" action="/projects" style="display:flex;gap:8px;flex-wrap:wrap">
+    <input type="hidden" name="show" value="{{ show }}"><input type="hidden" name="f" value="{{ f }}">
+    <label class="sr" for="q">Search</label>
+    <input type="search" data-live id="q" name="q" value="{{ q }}" placeholder="Search quotation or client" style="flex:1 1 320px">
+    {% if people|length > 1 %}<label class="sr" for="sp">Salesperson</label>
+    <select id="sp" name="sp" style="flex:0 1 200px" onchange="this.form.submit()"><option value="">Salesperson: All</option>
+      {% for p in people %}<option value="{{ p }}" {{ 'selected' if sp == p }}>{{ p }}</option>{% endfor %}</select>{% endif %}
+  </form>
+  <nav class="chips" aria-label="Quotations by stage">
+    {% for k, t, n in chips %}<a class="chip{{ ' on' if f == k and show == 'Active' }}" href="/projects?f={{ k }}&q={{ q|urlencode }}"{% if f == k and show == 'Active' %} aria-current="page"{% endif %}>{{ t }} {{ n }}</a>{% endfor %}
+    <a class="chip{{ ' on' if show == 'Completed' }}" href="/projects?show=Completed&q={{ q|urlencode }}"{% if show == 'Completed' %} aria-current="page"{% endif %}>Completed</a>
   </nav>
   <div class="card">
-    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
-      <div style="font-weight:600;flex-grow:1">{{ title }} ({{ rows|length }})</div>
-      <div role="tablist" aria-label="Which projects" style="display:flex;gap:6px">
-        {% for t in ('Active', 'Completed', 'All') %}
-        <a role="tab" aria-selected="{{ 'true' if show == t else 'false' }}" class="btn{{ ' primary' if show == t }}" style="padding:6px 14px;{% if show == t %}background:#17191C;border-color:#17191C{% endif %}"
-           href="/projects?show={{ t }}&sp={{ sp|urlencode }}&q={{ q|urlencode }}">{{ t }}</a>
-        {% endfor %}
-      </div>
-    </div>
-    <form class="row" method="get" action="/projects">
-      <input type="hidden" name="show" value="{{ show }}"><input type="hidden" name="stage" value="{{ stage }}">
-      <label class="sr" for="sp">Salesperson</label>
-      <select id="sp" name="sp" style="flex:0 1 220px" onchange="this.form.submit()">
-        <option value="">Salesperson: All</option>
-        {% for p in people %}<option value="{{ p }}" {{ 'selected' if sp == p }}>{{ p }}</option>{% endfor %}
-      </select>
-      <label class="sr" for="q">Search</label>
-      <input type="search" data-live id="q" name="q" value="{{ q }}" placeholder="Search client, quotation or folder">
-      <button class="sm">Search</button>
-    </form>
+    <div class="sub small">{{ title }} ({{ rows|length }})</div>
     {% if rows %}
     <div class="scroll"><table>
-      <tr><th>Quotation</th><th>Client</th><th>Products</th><th>Stage</th><th>Needs attention</th><th>Updated</th></tr>
+      <tr><th>Quotation</th><th>Client</th><th style="text-align:right">Products</th><th>Stage</th><th>Updated</th></tr>
       {% for r in rows %}
       <tr>
         <td style="white-space:nowrap"><a href="/orders/{{ r.ref }}/products">{{ r.ref }}</a>{% if r.archived %} <span class="tag dim" title="{{ r.archived_reason }}">Archived</span>{% endif %}</td>
         <td>{{ r.client }}{% if r.bridge %} <span class="tag info" title="{{ r.bridge }} product{{ 's' if r.bridge > 1 }} with parts drawn by the AI">AI drew parts</span>{% endif %}</td>
-        <td>{{ r.total }}</td>
-        <td><span class="tag {{ 'ok' if r.key in ('approved', 'production', 'completed') else 'info' if r.key == 'sent' else 'ask' }}" title="{{ r.stage }}{% if r.check %} · {{ r.check }}{% endif %}">{{ r.stage_text }}</span></td>
-        <td>{% if r.flag %}<span class="tag {{ 'bad' if 'change' in r.flag.lower() or 'request' in r.flag.lower() or 'could not' in r.flag else 'ask' }}">{{ r.flag }}</span>{% endif %}</td>
+        <td style="text-align:right">{{ r.total }}</td>
+        <td><span class="tag {{ 'ok' if r.key in ('approved', 'production', 'completed') else 'info' if r.key == 'sent' else 'ask' }}" title="{{ r.stage }}{% if r.check %} · {{ r.check }}{% endif %}">{{ r.stage_text }}</span>{% if r.flag %} <span class="tag {{ 'bad' if 'change' in r.flag.lower() or 'request' in r.flag.lower() or 'could not' in r.flag else 'ask' }}">{{ r.flag }}</span>{% endif %}</td>
         <td class="sub small" style="white-space:nowrap">{{ r.last|when }}</td>
       </tr>
       {% endfor %}

@@ -48,6 +48,45 @@ def view(lay, rows):
                 std_items=standards.items(), n=len(its))
 
 
+def checks(fv):
+    """v5 N29: the Check step. Each rule with its result: ok | ask (confirm by eye) | bad (fix before the client sees it)."""
+    out = []
+
+    def add(st, rule, fix="", go=""):
+        out.append(dict(st=st, rule=rule, fix=fix, go=go))
+    add("bad" if fv["stale"] else "ok", "Layout made from the latest rooms and brief", "The rooms or the brief changed: suggest the layout again" if fv["stale"] else "", "?step=furniture")
+    add("bad" if fv["asks"] else "ok", "Every brief line matched to a library product", ("%s: %s" % (fv["asks"][0][0].name, fv["asks"][0][1]["ask"])) if fv["asks"] else "", "?step=furniture")
+    add("bad" if fv["unplaced"] else "ok", "Every item placed", "%d not placed" % len(fv["unplaced"]) if fv["unplaced"] else "", "?step=furniture")
+    for t in fv["flags"]:
+        add("bad", t, "", "?step=furniture")
+    add("bad" if fv["blocked"] else "ok", "Sizes safe for strength (spans, boards, wall fixing)", "%d unsafe size%s" % (len(fv["blocked"]), "s" if len(fv["blocked"]) != 1 else "") if fv["blocked"] else "", "?step=furniture")
+    cz, ma, sa, sf, ds = (standards_value(k) for k in ("chair_zone", "main_aisle", "secondary_aisle", "storage_front", "door_swing"))
+    nc = len(fv["clash"])
+    add("bad" if nc else "ok", "Chair space %s behind every user; main passage %s, secondary %s after the chair space" % (cz, ma, sa),
+        "%d item%s moved into a clash (red on the plan)" % (nc, "s" if nc != 1 else "") if nc else "", "?step=furniture")
+    add("bad" if nc else "ok", "Door swings (+%s), columns and %s in front of storage kept clear" % (ds, sf), "", "?step=furniture")
+    add("ask", "Every seat reaches an exit along a passage of 900 or more; no long dead end", "Look at the plan: not checked by the desk yet")
+    add("ask", "Biggest part fits the lift, stairs and door; full-height storage under the beam / false ceiling", "Confirm with the site")
+    return out
+
+
+def standards_value(key):
+    try:
+        return standards.value(key)
+    except KeyError:
+        return "—"
+
+
+def photos():
+    """{standard key: library photo url} for the furniture step (the first library product with a photo)."""
+    out = {}
+    with db.Session() as s:
+        for p in s.scalars(select(db.LibraryProduct).where(db.LibraryProduct.active.is_(True), db.LibraryProduct.std_key != "", db.LibraryProduct.photo != "none")
+                           .order_by(db.LibraryProduct.id)):
+            out.setdefault(p.std_key, "/library/p%d/photo" % p.id)
+    return out
+
+
 def svg_items(lay, rows, sel_item=0, clash=None):
     """The furniture as shapes for the plan drawing: footprint, chair / front space (faint), red when flagged."""
     clear = F.clearances()
@@ -198,6 +237,6 @@ def furniture_ok(ref: str, user=User):
         x = s.get(db.Layout, lay.id)
         if LR.reached(x) < 4:
             x.status = "approval"
-        s.add(db.Message(order_id=o.id, who="desk", text="Layout furniture confirmed by %s: %d items." % (user.name, v["n"])))
+        s.add(db.Message(order_id=o.id, who="desk", text="Layout checked by %s: %d items." % (user.name, v["n"])))
         s.commit()
-    return LR._go(ref, "furniture")
+    return LR._go(ref, "approval")

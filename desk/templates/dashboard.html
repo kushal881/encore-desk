@@ -61,28 +61,6 @@
     {% else %}<div class="sub">Nothing here.</div>{% endif %}
   </div>
   {% endif %}
-  <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
-    <div class="card" style="flex:2 1 420px">
-      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><div style="font-weight:600">Start a new project</div>
-        {% call help(label='About new projects') %}{% if odoo_on %}The list shows Odoo quotations whose opportunity is still open (not won, not lost) and that are not on the desk yet, newest first.{% if stage_note %} {{ stage_note }}{% endif %}{% else %}Odoo is not connected yet, so only sample orders can be opened.{% endif %} Remake copies approved drawings of a past order.{% endcall %}
-        <span style="flex-grow:1"></span>
-        <a class="btn" href="/new" style="padding:8px 16px;font-weight:600">Start</a></div>
-      {% if odoo_on and quotes %}
-      <div class="scroll" style="max-height:340px;overflow-y:auto"><table>
-        <tr><th>Quotation</th><th>Client</th><th>Opportunity stage</th><th></th></tr>
-        {% for q in quotes %}<tr><td><b>{{ q.ref }}</b></td><td>{{ q.client }}</td><td><span class="tag dim">{{ q.stage }}</span></td><td style="text-align:right"><a class="btn" href="/orders/{{ q.ref }}/products" style="padding:4px 12px">Start</a></td></tr>{% endfor %}
-      </table></div>
-      {% endif %}
-      <form class="row" method="post" action="/open">
-        <label class="sr" for="ref">Quotation or order number</label>
-        <input type="search" id="ref" name="ref" required placeholder="Quotation no. or client" data-qsearch data-results="dqres">
-        <button class="primary">Open</button>
-      </form>
-      <style>.qres{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;cursor:pointer}.qres.on,.qres:hover{background:#F3FAF8;outline:1px solid #BFE0D6}.qres mark{background:#FDF1E2;color:inherit;padding:0}#ref{font:inherit;min-height:44px;border-radius:10px;padding:0 12px;border:1px solid #D6D3CA;background:#fff;flex:1 1 180px;min-width:0;box-sizing:border-box}</style>
-      <div id="dqres" style="display:flex;flex-direction:column;gap:2px;max-height:320px;overflow-y:auto"></div>
-      <script src="/static/qsearch.js"></script>
-      {% if samples and not odoo_on %}<div class="sub small">Samples: {% for r in samples %}<a href="/orders/{{ r }}/products">{{ r }}</a>{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
-    </div>
-  </div>
+  {# v5 mockup: no new-project card here; New project and Remake are on Design (/new) #}
 </div>
 {% endblock %}

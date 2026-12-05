@@ -16,7 +16,8 @@ from . import assistant, auth, db, engines, plan as planmod, references, standar
 from .app import T, User, ctx, load
 
 router = APIRouter()
-STEPS = (("plan", "Plan"), ("rooms", "Rooms and site sizes"), ("brief", "Brief per room"), ("furniture", "Furniture"), ("approval", "Approve and send"))
+STEPS = (("plan", "Floor plan"), ("rooms", "Rooms"), ("brief", "Brief"), ("furniture", "Furniture"), ("check", "Check"), ("approval", "Client approval"))
+AT = {"plan": 0, "rooms": 1, "brief": 2, "furniture": 3, "check": 3, "approval": 4}   # the step each one needs reached (v5: Check after Furniture)
 PLAN_EXT = (".dwg", ".dxf", ".jpg", ".jpeg", ".png", ".pdf")
 
 
@@ -27,11 +28,24 @@ def current(order_id):
 
 
 def has_layout(o):
-    """The project shows a Layout tab: it has a plan or "needs a layout" was ticked (old projects: no tab)."""
+    """The project has a layout started: a plan, or "needs a layout" was ticked."""
     return bool(getattr(o, "needs_layout", False)) or current(o.id) is not None
 
 
+def gate(o):
+    """v5 N29 (Kushal 5-Dec-2026): the layout comes before the product drawings go to the client.
+    -> "approved" (the client approved it) | "none" (marked "No layout needed") | "open" (a layout not approved yet: sending
+    waits) | "missing" (no layout and not marked: the Send page asks, old orders still send)."""
+    if getattr(o, "no_layout", ""):
+        return "none"
+    lay = current(o.id)
+    if lay is None:
+        return "missing"
+    return "approved" if lay.status == "approved" or lay.client_ok else "open"
+
+
 T.env.globals["has_layout"] = has_layout
+T.env.globals["layout_gate"] = gate
 
 
 def _may(user):
@@ -135,16 +149,14 @@ def open_questions(lay):
 def page(request: Request, ref: str, room: int = 0, step: str = "", item: int = 0, error: str = "", user=User):
     from . import layoutrooms as LR, layoutfurn as LF, furniture as F, layoutapprove as LA
     o = load(ref)
-    if not has_layout(o):
-        raise HTTPException(404, "This project has no layout")
     lay = current(o.id)
     far = LR.reached(lay)
-    if step not in LR.ORDER or LR.ORDER.index(step) > far:                # a step not reached yet opens the furthest one reached
+    if step not in AT or AT[step] > far:                                 # a step not reached yet opens the furthest one reached
         step = LR.ORDER[far]
     rooms = (lay.plan or {}).get("rooms") or [] if lay else []
     rows = LR.rooms(lay) if far >= 1 else []
     sel = next((r for r in rooms if r["id"] == room), None)
-    fv = LF.view(lay, rows) if step in ("furniture", "approval") else None
+    fv = LF.view(lay, rows) if step in ("furniture", "check", "approval") else None
     sitem = next((i for its in fv["by_room"].values() for i in its if i.id == item), None) if fv else None
     if sitem is not None and not room:
         room = next((r.room for r in rows if r.id == sitem.room_id), 0)
@@ -157,7 +169,7 @@ def page(request: Request, ref: str, room: int = 0, step: str = "", item: int = 
         with db.Session() as s:
             logs = list(s.scalars(select(db.LayoutRoomLog).where(db.LayoutRoomLog.room_id.in_([r.id for r in rows])).order_by(db.LayoutRoomLog.id.desc()).limit(40)))
     names = {r.id: r.name for r in rows}
-    return T.TemplateResponse(request, "layout.html", ctx(user, o=o, tab="layout", lay=lay, steps=STEPS, step=step, far=far, order=LR.ORDER, rows=rows, srow=srow,
+    return T.TemplateResponse(request, "layout.html", ctx(user, o=o, tab="layout", lay=lay, steps=STEPS, at=AT, checks=LF.checks(fv) if step == "check" else None, lib=LF.photos() if step == "furniture" else {}, step=step, far=far, order=LR.ORDER, rows=rows, srow=srow,
                                                            LR=LR, logs=logs, names=names, locked=bool(lay and lay.status in LR.LOCKED),
                                                            rooms=rooms, sel=sel, error=error[:300],
                                                            fv=fv, sitem=sitem, ap=LA.state(lay, rows) if step == "approval" else None,
@@ -191,6 +203,20 @@ def start(ref: str, user=User):
     o = load(ref)
     with db.Session() as s:
         s.get(db.Order, o.id).needs_layout = True; s.commit()
+    return RedirectResponse("/orders/%s/layout" % ref, status_code=303)
+
+
+@router.post("/orders/{ref}/layout/none")
+def no_layout(ref: str, undo: str = Form(""), user=User):
+    """v5 N29: "No layout needed" for this order (e.g. a few loose products): the drawings can go to the client. Undo clears it."""
+    if not _may(user):
+        raise HTTPException(403)
+    o = load(ref)
+    with db.Session() as s:
+        od = s.get(db.Order, o.id)
+        od.no_layout = "" if undo else user.name
+        s.add(db.Message(order_id=o.id, who="desk", text=("Layout needed again (%s)." if undo else "No layout needed, marked by %s.") % user.name))
+        s.commit()
     return RedirectResponse("/orders/%s/layout" % ref, status_code=303)
 
 

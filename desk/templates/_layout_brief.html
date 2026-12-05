@@ -1,6 +1,6 @@
 {# Layout step 3: the brief per room (issues #102 / #103). One line per item; a line without a quantity or an item is asked about. #}
 <div class="body">
-  <div style="font-weight:600">3. Brief per room</div>
+  <div style="font-weight:600">3. Brief</div>
   <div class="small sub">What our team needs in each room, one item per line, for example <i>24 linear workstations 1200 x 600</i>. Only what is written here is placed; a room with no brief gets no furniture.</div>
   {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;color:#B91C1C;padding:10px">{{ error }}</div>{% endif %}
   <div style="display:flex;flex-wrap:wrap;gap:4px" role="list" aria-label="Rooms">

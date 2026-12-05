@@ -87,6 +87,8 @@ def test_in_the_desk():
     from desk import app as A, db
     A.ODOO = OdooSource("encore.odoo.com", "encore", "kushal@example.com", "good", client=stand_in(True))
     A.SOURCE = A.Sources(A.ODOO, A.SampleSource())
+    import desk.newproject as NP
+    NP.ODOO = A.ODOO                                                              # New project reads the same Odoo
     c = TestClient(A.app); c.post("/login/dev/1")
     h = c.get("/orders/Q-2026-11-900/work").text
     assert "Blue Sky Ltd" in h and "/photos/1" in h and h.count("No photo") == 1 and "Product 2." in h
@@ -95,7 +97,8 @@ def test_in_the_desk():
         assert (ph.product, ph.by) == ("storage esp 01", "Odoo") and os.path.exists(ph.path)
     assert c.get("/orders/Q-2026-10-444").status_code == 200                      # sample orders still open
     d = c.get("/").text
-    assert "Start a new project" in d and "Q-2026-11-904" in d and "Q-2026-11-901" not in d and "No opportunity" in d
+    n = c.get("/new").text                                                        # v5: open quotations to start are on New project
+    assert "Start a new project" not in d and "Q-2026-11-904" in n and "Q-2026-11-901" not in n
 
 
 @pytest.mark.parametrize("json2", [True, False])

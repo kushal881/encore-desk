@@ -15,8 +15,8 @@ from . import db, auth
 from .app import T, User, ctx, load
 
 router = APIRouter()
-STEPS = ("Details", "Draw", "Send to client", "Client approval", "Order and payments", "Production", "Done")
-STEP_OF = dict(drawing=1, issued=2, sent=3, approved=4, production=5, completed=6)
+STEPS = ("Details", "Layout", "Draw", "Send to client", "Client approval", "Order and payments", "Production", "Done")
+STEP_OF = dict(drawing=2, issued=3, sent=4, approved=5, production=6, completed=7)   # v5 N29: Layout is step 1
 # which main tab each screen (the `tab` the page passes) belongs to; "overview" is Project details
 MAIN_OF = dict(files="files", layout="layout", products="drawings", specify="drawings", issue="drawings", changes="drawings",
                work="approval", review="approval", payments="payments", production="production", set="production")
@@ -58,7 +58,14 @@ def head(o):
     """Everything the header shows. Never fails on old or empty data."""
     stage = getattr(o, "stage", "") or "drawing"
     lines = list(getattr(o, "lines", []) or [])
-    step = STEP_OF.get(stage, 1) if lines else 0
+    step = STEP_OF.get(stage, 2) if lines else 0
+    if step == STEP_OF["drawing"]:
+        try:
+            from .layout import gate
+            if gate(o) == "open":                                       # a layout started and not approved: Layout is the step
+                step = 1
+        except Exception:
+            pass
     if stage == "approved" and lines:                                   # v5 N22: the order confirmed (locked) -> Production is next
         try:
             with db.Session() as s:

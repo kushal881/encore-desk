@@ -24,7 +24,7 @@
 @media (max-width:900px){.lw{grid-template-columns:1fr;height:auto}.lplan{height:60vh}}
 </style>
 <div class="lsteps" role="list" aria-label="Layout steps">
-  {% for k, label in steps %}{% set i = loop.index0 %}
+  {% for k, label in steps %}{% set i = at[k] %}
   {% if i <= far %}<a role="listitem" href="?step={{ k }}" class="lstep {{ 'on' if k == step }} {{ 'done' if i < far }}" style="text-decoration:none" {{ 'aria-current=step' if k == step }}><b>{{ '&#10003;'|safe if i < far else loop.index }}</b>{{ label }}</a>
   {% else %}<span role="listitem" class="lstep" title="{{ 'Comes next' if i <= far + 1 else 'Not reached yet' }}" style="opacity:.6"><b>{{ loop.index }}</b>{{ label }}</span>{% endif %}{% endfor %}
 </div>
@@ -39,10 +39,10 @@
       {% else %}<div class="sub" style="padding:24px">{% if lay and lay.error %}{{ lay.error }}{% else %}No floor plan yet. Upload the client's .dwg or .dxf, or a sketch, on the right.{% endif %}</div>{% endif %}
     </div>
   </section>
-  <section class="lpanel" aria-label="Step {{ order.index(step) + 1 }}">
+  <section class="lpanel" aria-label="Step {{ at[step] + 1 }}">
     {% if step == 'plan' %}
     <div class="body">
-      <div style="font-weight:600">1. Plan</div>
+      <div style="font-weight:600">1. Floor plan</div>
       {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;color:#B91C1C;padding:10px">{{ error }}</div>{% endif %}
       {% if lay %}
         <div class="small sub">{{ {'dwg': 'From the client\'s .dwg (converted on the server)', 'dxf': 'From the client\'s .dxf', 'sketch': 'Read from the client\'s sketch'}[lay.source_kind] }} · {{ lay.by }}, {{ lay.at|when }}</div>
@@ -80,6 +80,9 @@
       </details>
       {% endif %}
     </div>
+    {% if not lay and may %}<div class="foot">{% if o.no_layout %}<span class="tag dim" style="flex-grow:0">No layout needed · {{ o.no_layout }}</span><span style="flex-grow:1"></span>
+      <form method="post" action="/orders/{{ o.source_ref }}/layout/none"><input type="hidden" name="undo" value="1"><button class="sm">Undo</button></form>
+      {% else %}<span class="small sub" style="flex-grow:1">Only a few loose products?</span><form method="post" action="/orders/{{ o.source_ref }}/layout/none"><button class="sm">No layout needed</button></form>{% endif %}</div>{% endif %}
     <div class="foot">
       {% if lay and lay.plan_ok %}<span class="tag ok">&#10003; Plan confirmed</span><span style="flex-grow:1"></span><a class="btn primary" style="padding:0 14px;min-height:44px" href="?step=rooms">Next: rooms &rsaquo;</a>
       {% elif lay and may %}<span class="small sub" style="flex-grow:1">{{ open_q|length }} question{{ 's' if open_q|length != 1 }} open</span>
@@ -89,6 +92,7 @@
     {% elif step == 'rooms' %}{% include "_layout_rooms.html" %}
     {% elif step == 'brief' %}{% include "_layout_brief.html" %}
     {% elif step == 'furniture' %}{% include "_layout_furniture.html" %}
+    {% elif step == 'check' %}{% include "_layout_check.html" %}
     {% elif step == 'approval' %}{% include "_layout_approval.html" %}
     {% endif %}
   </section>
