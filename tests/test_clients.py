@@ -58,7 +58,7 @@ def test_client_column(monkeypatch):
     h = c.get(A + "/work").text
     assert "Changes asked" in h and "[1]</span> Increase size to 1050mm" in h and "View the marked-up drawing" in h
     assert "Changes asked on the portal by" not in h                    # not in the main conversation any more
-    assert "Client asked for changes (1)" in c.get("/").text and "The client asked for changes on 1 drawing" in c.get(A).text
+    assert "Client asked for changes" in c.get("/projects").text and "The client asked for changes on 1 drawing" in c.get(A).text
     aid = card(2)["ap"].id
     # empty note: refused; then apply -> a pending change in the change panel; re-issue refused until Accept / Undo
     assert c.post("%s/client/%d/apply" % (A, aid), data={"text": "  "}).status_code == 400

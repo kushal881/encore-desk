@@ -34,7 +34,7 @@ def test_specify_words_and_cases():
         ls[1].description = ""
         s.commit()
     h = page(1)
-    assert "Step 2 of 8</div>" in h and " done</div>" in h and "Quotation line" in h
+    assert " done</div>" in h and "Quotation line" in h
     assert ">Questions</div>" in h and " to answer</span>" in h
     assert ">Area</span>" in h and 'aria-label="About areas"' in h and ">Save</button>" in h and "+ Add</button>" in h
     assert 'id="described"' not in h                                            # empty description: box hidden

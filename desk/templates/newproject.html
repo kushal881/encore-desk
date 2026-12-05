@@ -22,7 +22,7 @@
       <div id="qresults" style="display:flex;flex-direction:column;gap:2px;max-height:380px;overflow-y:auto">
         {% if q and not sel %}{% if note %}<div class="sub small" role="status" style="color:#9A4508">{{ note }}</div>{% endif %}
         {% for r in results %}<div class="qres"><span style="flex-grow:1"><b>{{ r.ref }}</b> · {{ r.client }}<span class="sub small" style="display:block">{{ r.kind }}{{ ' · ' ~ r.date if r.date }} · {{ r.lines }} lines{{ ' · ' ~ r.salesperson if r.salesperson }}</span></span>
-          {% if r.on_desk %}<span class="small">Already on the desk · <a href="/orders/{{ r.ref }}">Open &rsaquo;</a></span>{% else %}<a class="btn sm" href="/new?ref={{ r.ref|urlencode }}">Select</a>{% endif %}</div>
+          {% if r.on_desk %}<span class="small">Already on the desk · <a href="/orders/{{ r.ref }}/products">Open &rsaquo;</a></span>{% else %}<a class="btn sm" href="/new?ref={{ r.ref|urlencode }}">Select</a>{% endif %}</div>
         {% else %}<div class="sub small">{{ 'Type at least 2 letters.' if q|length < 2 else 'No quotation or client matches “%s”.'|format(q) }}</div>{% endfor %}{% endif %}
       </div>
       <form method="post" action="/new" id="startform" enctype="multipart/form-data" style="display:flex;flex-direction:column;gap:10px">

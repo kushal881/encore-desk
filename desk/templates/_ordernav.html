@@ -20,12 +20,11 @@
   </ol>
   <div class="qnext small"><span class="sub">Deliver:</span> {{ qh.deliver or '—' }}{% if qh.invoice %} · <span class="sub">Invoice:</span> {{ qh.invoice }}{% endif %} · {{ qh.products }} product{{ '' if qh.products == 1 else 's' }}
     <span style="flex-grow:1"></span>
-    <a class="btn sm" href="{{ R }}/changes">Odoo quotation</a>
-    <a class="btn sm {{ 'primary' if tab == 'overview' }}" href="{{ R }}" {% if tab == 'overview' %}aria-current="page"{% endif %}>Summary</a></div>
+    <a class="btn sm" href="{{ R }}/changes">Odoo quotation</a></div>
   <details class="qdetails"{% if tab == 'overview' %} open{% endif %}><summary>Project details and actions</summary>
     <form method="post" action="{{ R }}/details" class="qkv">
       <input type="hidden" name="back" value="{{ request.url.path if request is defined and request else R ~ '/products' }}">
-      <span class="sub">Server folder no.</span><span>{{ qh.folder or '—' }} <span class="sub small">(in every drawing number; ask Kushal to change it)</span></span>
+      <span class="sub">Server folder no.</span><span>{{ qh.folder or '—' }}</span>
       <label class="sub" for="qd-des">Designer</label><select id="qd-des" name="designer"><option value="">Not set</option>{% for n in qh.designers %}<option {{ 'selected' if n == o.designer }}>{{ n }}</option>{% endfor %}</select>
       <label class="sub" for="qd-by">Needed by</label><input id="qd-by" type="date" name="needed_by" value="{{ o.needed_by or '' }}">
       <label class="sub" for="qd-br">Brief for the designer</label><textarea id="qd-br" name="brief" rows="2">{{ o.brief or '' }}</textarea>
@@ -58,7 +57,7 @@
 .qkv{display:grid;grid-template-columns:minmax(120px,200px) minmax(0,1fr);gap:6px 12px;align-items:center;margin-top:8px;max-width:720px}
 .qkv select,.qkv input{min-height:34px;max-width:260px}.qkv textarea{font:inherit;width:100%;border:1px solid #D6D3CA;border-radius:10px;padding:6px 10px}
 .qacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.qnext{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1 1 360px;min-width:0}
+.qnext{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1 1 100%;min-width:0}
 .dsub{display:flex;flex-wrap:wrap;gap:2px;padding:0 24px;background:#fff;border-bottom:1px solid #E3E1DA}
 .dsub a{padding:8px 12px;color:#5B5F66;font-weight:500;font-size:13px;border-bottom:2px solid transparent;text-decoration:none}
 .dsub a.on{color:#0E6B5C;border-bottom-color:#0E6B5C}

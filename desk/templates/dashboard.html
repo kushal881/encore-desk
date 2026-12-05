@@ -3,16 +3,13 @@
 {% block title %}Dashboard · Encore drawing desk{% endblock %}
 {% block body %}
 <div class="page">
-  {% if guide_card %}<div class="card" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px;border-color:#0E6B5C;background:#F4FAF8">
-    <span style="flex:1 1 160px"><b>{{ 'Directors guide' if is_approver else 'New here?' }}</b></span>
-    <a class="btn primary" style="padding:6px 14px" href="{{ '/guide/directors' if is_approver else '/guide' }}">Open</a>
-    <form method="post" action="/guide/dismiss"><button class="sm" aria-label="Hide this card">Hide</button></form></div>{% endif %}
   <div class="tiles">
     {# v5 N09 (mockup v5): quotations by stage; a tile lists that stage's drawings below #}
     {% for k, t in tiles %}{% set n = count[k] %}
     <a class="tile {{ 'on' if focus == k }}" href="/?focus={{ k }}#drawings" aria-label="{{ n }} quotation{{ 's' if n != 1 }} {{ t }}. Show their drawings."><div class="n">{{ n }}</div><div class="sub">{{ t }}</div></a>
     {% endfor %}
-    {% if is_admin %}<a class="tile" href="/engine-requests"><div class="n">{{ requests_waiting }}</div><div class="sub">Drawing improvements</div></a>{% endif %}
+    <a class="tile" href="/purchase"><div class="n">{{ purchase_open or 0 }}</div><div class="sub">To buy</div></a>
+    {% if is_admin %}<a class="tile" href="/engine-requests"><div class="n">{{ requests_waiting }}</div><div class="sub">Improvements</div></a>{% endif %}
     {% if bridges %}<a class="tile" href="/engine-requests#bridges"><div class="n">{{ bridges }}</div><div class="sub">AI drawings to check</div></a>{% endif %}
   </div>
   {% if layouts %}
@@ -29,8 +26,8 @@
     <div class="scroll"><table>
       <tr><th>Client</th><th>Quotation</th><th>Next</th><th></th></tr>
       {% for m in mysteps %}
-      <tr><td>{{ m.client }}</td><td style="white-space:nowrap"><a href="/orders/{{ m.ref }}">{{ m.ref }}</a></td>
-        <td>{{ m.title }} <span class="sub small">· step {{ m.no }} of {{ m.total }}</span>{% if m.state == 'blocked' %}<span class="small" style="display:block;color:#B91C1C">{{ m.block }}</span>{% endif %}</td>
+      <tr><td>{{ m.client }}</td><td style="white-space:nowrap"><a href="/orders/{{ m.ref }}/products">{{ m.ref }}</a></td>
+        <td>{{ m.title }}{% if m.state == 'blocked' %}<span class="small" style="display:block;color:#B91C1C">{{ m.block }}</span>{% endif %}</td>
         <td style="text-align:right"><a class="btn" style="padding:4px 12px" href="{{ m.url }}">{{ m.label }}</a></td></tr>
       {% endfor %}
     </table></div>
@@ -64,28 +61,6 @@
     {% else %}<div class="sub">Nothing here.</div>{% endif %}
   </div>
   {% endif %}
-  <div class="card">
-    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
-      <div style="font-weight:600;flex-grow:1">{{ 'Completed projects' if show == 'completed' else 'Active projects' }}</div>
-      {% if show == 'completed' %}<a href="/">Show active projects</a>{% else %}<a href="/?show=completed">Completed projects ({{ count.completed }})</a>{% endif %}
-    </div>
-    {% if rows %}
-    <div class="scroll"><table>
-      <tr><th>Order</th><th>Client</th><th>Next</th><th>Drawings</th><th>Stage</th><th>Issued</th><th>Last activity</th></tr>
-      {% for r in rows %}
-      <tr>
-        <td style="white-space:nowrap"><a href="/orders/{{ r.ref }}"><b>{{ r.ref }}</b></a><div class="sub small">{{ r.salesperson }}</div></td>
-        <td>{{ r.client }}</td>
-        <td>{% if r.next and show != 'completed' %}<a class="btn" href="/orders/{{ r.ref }}" style="padding:6px 12px;font-weight:600">{{ r.next }} &rsaquo;</a>{% endif %}</td>
-        <td>{{ r.issued }} of {{ r.n }} issued{% if r.client_open %}<div><a class="tag ask" href="/orders/{{ r.ref }}/work#client">Client asked for changes ({{ r.client_open }})</a></div>{% endif %}{% if r.failed %}<div><span class="tag bad">{{ r.failed }} could not be drawn</span></div>{% endif %}</td>
-        <td><span class="tag {{ 'ask' if r.stage in ('drawing','issued','sent') else 'ok' if r.stage in ('approved','production') else 'dim' }}">{{ r.stage_text }}</span>{% if r.pending %}<div class="sub small">Client approval pending</div>{% endif %}</td>
-        <td class="small">{% for d in r.drawings %}<a href="/orders/{{ r.ref }}/view/{{ d.no }}">{{ d.number }} Rev {{ d.rev }}</a><br>{% else %}<span class="sub">—</span>{% endfor %}</td>
-        <td class="sub small" style="white-space:nowrap">{{ r.last|when }}</td>
-      </tr>
-      {% endfor %}
-    </table></div>
-    {% else %}<div class="sub">{{ 'No completed projects.' if show == 'completed' else 'No active projects.' }}</div>{% endif %}
-  </div>
   <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
     <div class="card" style="flex:2 1 420px">
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><div style="font-weight:600">Start a new project</div>
@@ -95,7 +70,7 @@
       {% if odoo_on and quotes %}
       <div class="scroll" style="max-height:340px;overflow-y:auto"><table>
         <tr><th>Quotation</th><th>Client</th><th>Opportunity stage</th><th></th></tr>
-        {% for q in quotes %}<tr><td><b>{{ q.ref }}</b></td><td>{{ q.client }}</td><td><span class="tag dim">{{ q.stage }}</span></td><td style="text-align:right"><a class="btn" href="/orders/{{ q.ref }}" style="padding:4px 12px">Start</a></td></tr>{% endfor %}
+        {% for q in quotes %}<tr><td><b>{{ q.ref }}</b></td><td>{{ q.client }}</td><td><span class="tag dim">{{ q.stage }}</span></td><td style="text-align:right"><a class="btn" href="/orders/{{ q.ref }}/products" style="padding:4px 12px">Start</a></td></tr>{% endfor %}
       </table></div>
       {% endif %}
       <form class="row" method="post" action="/open">
@@ -106,20 +81,7 @@
       <style>.qres{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;cursor:pointer}.qres.on,.qres:hover{background:#F3FAF8;outline:1px solid #BFE0D6}.qres mark{background:#FDF1E2;color:inherit;padding:0}#ref{font:inherit;min-height:44px;border-radius:10px;padding:0 12px;border:1px solid #D6D3CA;background:#fff;flex:1 1 180px;min-width:0;box-sizing:border-box}</style>
       <div id="dqres" style="display:flex;flex-direction:column;gap:2px;max-height:320px;overflow-y:auto"></div>
       <script src="/static/qsearch.js"></script>
-      {% if samples %}<div class="sub small">Samples: {% for r in samples %}<a href="/orders/{{ r }}">{{ r }}</a>{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
-      {% if odoo %}<div class="sub small"><b>Odoo:</b> {{ odoo }}</div>{% endif %}
-    </div>
-    <div class="card" style="flex:1 1 320px">
-      <div style="display:flex;gap:8px;align-items:center"><div style="font-weight:600">Engines</div>
-        {% if is_admin %}{% call help(label='About engines') %}The desk checks for a newer approved version every hour. Drawings already issued stay on the version they were issued on; only new previews use a newer one.{% endcall %}{% endif %}</div>
-      <div>In use: <b>{{ engine_version }}</b></div>
-      {% if is_admin %}
-      {% if engines_newer %}
-      <div class="tag ask" style="font-size:14px;padding:10px 12px;align-self:stretch" role="status">Engines {{ engines_newer }} is ready.
-        <form method="post" action="/engines/refresh" style="display:inline;margin-left:8px"><button class="primary sm">Update</button></form></div>
-      {% endif %}
-      <a class="small" href="https://github.com/kushal881/encore-approved/pulls" target="_blank" rel="noopener">Engine proposals &rsaquo;</a>
-      {% endif %}
+      {% if samples and not odoo_on %}<div class="sub small">Samples: {% for r in samples %}<a href="/orders/{{ r }}/products">{{ r }}</a>{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
     </div>
   </div>
 </div>

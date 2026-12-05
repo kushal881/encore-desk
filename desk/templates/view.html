@@ -73,7 +73,6 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
           <div class="sub small" id="swcount"></div>
         </div></details>
       {% if next_no_ %}<a class="vbtn" href="/orders/{{ o.source_ref }}/view/{{ next_no_ }}" aria-label="Next product">&rsaquo;</a>{% endif %}
-      <span class="stepchip" title="{{ steps|join(' · ') }}">Step {{ step[0] }} of 8 · {{ step[1] }}</span>
       {% if img and mode == 'client' %}<details class="drop" id="dl"><summary class="vbtn">Download</summary><div style="width:200px">
         <a href="{{ src }}/pdf" target="_blank" rel="noopener">Open PDF</a><a href="{{ src }}/pdf?download=1">PDF</a>{% if sh.r and sh.r.files.dxf or (not sh.r and l.drawing.files.dxf) %}<a href="{{ src }}/dxf">DXF</a>{% endif %}</div></details>
       {% elif mode == 'prod' and prod and prod.pdf %}<a class="vbtn" href="{{ prod.pdf }}" target="_blank" rel="noopener">Open PDF</a>{% endif %}
@@ -217,7 +216,7 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
             {% if q.pin %}<button type="button" class="vbtn" data-showq="{{ q.id }}" style="min-height:30px;font-size:12px">Show on drawing</button>{% endif %}
           </form>{{ notsure('q:%d'|format(q.id), q.text, explain('q')) }}</div>{% endfor %}
         <div class="sub small">The drawing is made again by itself once the last question is answered.</div></div></div>{% endif %}
-      {% if not turns and not panel and not qopen %}<div class="sub small" style="margin-top:auto;text-align:center">Click the drawing to add a marker, or type a change below. Several markers and a note go out together with one Send.</div>{% endif %}
+      {% if not turns and not panel and not qopen %}<div class="sub small" style="margin-top:auto;text-align:center">Click the drawing to add a marker, or type a change below.</div>{% endif %}
       <div class="ai" id="typing" style="display:none"><span class="av">AI</span><div class="small"><span class="tag dim">&#9679; &#9679; &#9679;</span> Changing the product file…</div></div>
     </div>
     {% if build and nxt.kind in ('ready', 'done') and (build.red or build.amber) %}{% set nxt = dict(kind='blocked' if build.red else 'confirm', title='Fix the build check first' if build.red else 'Confirm the build check',
@@ -253,7 +252,6 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
         <button class="send" aria-label="Send">&uarr;</button>
       </div>
     </form>
-    <div class="sub small" style="padding:0 12px 8px">The AI changes the product's details and the desk redraws it; you Accept or Undo.{% if not ai_on %} The AI is not switched on yet: size, shelf, screen and raceway changes work, and the hinge side of pedestals and director-table side units; questions need the API key.{% endif %}</div>
     {% endif %}
   </section>
 </div>

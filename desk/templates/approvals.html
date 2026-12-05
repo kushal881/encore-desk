@@ -34,7 +34,7 @@
     {% if sel %}
     <div class="card" style="flex:999 1 420px;gap:10px">
       <div style="font-size:18px;font-weight:600">{{ sel.title }}</div>
-      <div class="sub small">{% if sel.order_ref %}Project <a href="/orders/{{ sel.order_ref }}">{{ sel.order_ref }}</a> · {% endif %}{{ sel.product or '' }} · asked by {{ sel.asked_by }}, {{ sel.at|when }}</div>
+      <div class="sub small">{% if sel.order_ref %}Project <a href="/orders/{{ sel.order_ref }}/products">{{ sel.order_ref }}</a> · {% endif %}{{ sel.product or '' }} · asked by {{ sel.asked_by }}, {{ sel.at|when }}</div>
       {% if sel.kind == 'engine' and sel.cases|length > 1 %}<div class="small"><span class="tag info">Needed {{ sel.cases|length }} times</span>
         {% for c in sel.cases %}<div>{{ c.ref }} · {{ c.product }} · {{ c.text }} <span class="sub">({{ c.by }})</span></div>{% endfor %}</div>{% endif %}
       {% if sel.kind == 'engine' and sel.picture %}<img src="/approvals/engine/{{ sel.id }}/picture" alt="The drawing this improvement was written from" style="max-width:100%;border:1px solid #E3E1DA;border-radius:8px;background:#fff">{% endif %}

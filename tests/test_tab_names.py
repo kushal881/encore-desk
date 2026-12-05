@@ -16,7 +16,7 @@ A = "/orders/" + REF
 c = TestClient(app)
 c.post("/login/dev/1")
 
-NEW = [("", "Project details and actions"), ("/files", "Files"), ("/products", "Drawings"), ("/review", "Client approval"),   # v5 N12: the Client approval tab opens its own page (/work stays)
+NEW = [("/files", "Files"), ("/products", "Drawings"), ("/review", "Client approval"),   # v5 N12: the Client approval tab opens its own page (/work stays)
        ("/payments", "Order and payments"), ("/production", "Production"), ("/changes", "Odoo quotation")]
 SUB = [("/products", "Products"), ("/product", "Product"), ("/issue", "Send to client")]       # v5 N18: one Product sub-tab
 OLD = [">Overview<", "Products · ", ">Specify<", "Questions and changes", "Issue and approval", ">Quotation changes",
@@ -59,7 +59,7 @@ def test_page_titles():
     for path, name in TITLES:
         assert "<title>%s · %s" % (name, REF) in c.get(A + path).text, name
     v = c.get(A + "/specify/1").text
-    assert "<title>Fill in product details: Product 1 · %s" % REF in v and "Step 2 of 8</div>" in v
+    assert "<title>Fill in product details: Product 1 · %s" % REF in v
     assert '<h1 style="margin:0;font-size:22px">Odoo quotation changes</h1>' in c.get(A + "/changes").text
 
 

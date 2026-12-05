@@ -12,7 +12,7 @@
   {% else %}<div class="sub">You have not marked any changes on a drawing.</div>{% endfor %}
 </section>
 <section class="card" id="general" aria-label="General" style="display:flex;flex-direction:column;gap:8px">
-  <b>General</b><div class="sub small">For anything not about one drawing. About a drawing? Mark it on the drawing itself.</div>
+  <b>General</b>
   {% if sent %}<div class="okmsg">Sent to Encore.</div>{% endif %}
   {% for m in msgs %}<div style="align-self:{{ 'flex-end' if m.side == 'client' else 'flex-start' }};max-width:85%;background:{{ '#F1EFE9' if m.side == 'client' else '#EEF7F4' }};border-radius:12px;padding:8px 11px">
     <div class="small"><b>{{ 'You' if m.side == 'client' and m.who in (a.name, email) else m.who }}</b> · {{ m.at|when }}</div><div>{{ m.text }}</div></div>

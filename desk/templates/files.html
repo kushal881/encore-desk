@@ -23,7 +23,7 @@
   {% if can_upload %}
   <form id="fupform" hidden method="post" action="/orders/{{ o.source_ref }}/references" enctype="multipart/form-data" class="fup">
     <input type="hidden" name="back" value="/orders/{{ o.source_ref }}/files">
-    <label class="small" for="ff">DWG, DXF, PDF, photos or Excel, 25 MB at most. They stay with this quotation.</label>
+    <label class="small" for="ff">DWG, DXF, PDF, photos or Excel, 25 MB at most</label>
     <input type="file" id="ff" name="file" accept=".jpg,.jpeg,.png,.heic,.heif,.pdf,.dxf,.dwg,.xlsx,.xls,.csv,image/*" required>
     <label class="small" for="fn">Note (optional)</label>
     <input type="text" id="fn" name="note" placeholder="For example: floor plan, ground floor">
