@@ -407,7 +407,7 @@ SKETCH_TASK = """TASK: read the client's sketch attached above, for this product
 e.g. "Run A: 600 + 800 + 800 + 800 = 3000", "Sink in module 2" (value = the size in mm on that line, 0 when it has none). Mark
 unclear = true for anything you could not read, and NEVER guess it: ask. Ask about what is missing or unclear, and where the sizes
 do not add up, ask which one is right - one point per question, with options. Anything the sketch does not say comes from
-Encore's standards and product knowledge: list it as an assumption ("Base units 580 deep"). engine = true only when the engine's
+Encore's standards and product knowledge: list it as an assumption ("Base units 560 deep"). engine = true only when the engine's
 product file for this product (CURRENT MODEL below, when given) can show everything on the sketch by changing its values."""
 
 
