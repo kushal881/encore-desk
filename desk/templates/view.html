@@ -66,6 +66,9 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
         </div></details>
       {% if next_no_ %}<a class="vbtn" href="/orders/{{ o.source_ref }}/view/{{ next_no_ }}" aria-label="Next product">&rsaquo;</a>{% endif %}
       <span class="stepchip" title="{{ steps|join(' · ') }}">Step {{ step[0] }} of 8 · {{ step[1] }}</span>
+      {% if img and mode == 'client' %}<details class="drop" id="dl"><summary class="vbtn">Download</summary><div style="width:200px">
+        <a href="{{ src }}/pdf" target="_blank" rel="noopener">Open PDF</a><a href="{{ src }}/pdf?download=1">PDF</a>{% if sh.r and sh.r.files.dxf or (not sh.r and l.drawing.files.dxf) %}<a href="{{ src }}/dxf">DXF</a>{% endif %}</div></details>
+      {% elif mode == 'prod' and prod and prod.pdf %}<a class="vbtn" href="{{ prod.pdf }}" target="_blank" rel="noopener">Open PDF</a>{% endif %}
       <nav class="seg" aria-label="Which drawing">
         <a class="{{ 'on' if mode == 'client' }}" href="{{ url(mode='client', s=1) }}" {% if mode == 'client' %}aria-current="page"{% endif %}>Client drawing</a>
         {% if not sees_production %}
@@ -98,15 +101,6 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
       {% if img %}<span role="group" aria-label="Zoom" style="display:inline-flex;gap:4px;align-items:center"><button class="vbtn" id="zout" type="button" aria-label="Zoom out">&minus;</button><span id="zval" class="small" style="min-width:42px;text-align:center" aria-live="polite">100%</span><button class="vbtn" id="zin" type="button" aria-label="Zoom in">+</button><button class="vbtn" id="zfit" type="button">Fit</button></span>{% endif %}
       <span style="flex-grow:1"></span>
       {% if pages > 1 %}<a class="vbtn" href="{{ url(s=sheet - 1) }}" aria-label="Previous sheet" {% if sheet == 1 %}aria-disabled="true"{% endif %}>&lsaquo;</a><span class="small">Sheet {{ sheet }} / {{ pages }}</span><a class="vbtn" href="{{ url(s=sheet + 1) }}" aria-label="Next sheet" {% if sheet == pages %}aria-disabled="true"{% endif %}>&rsaquo;</a>{% else %}<span class="small">Sheet 1 / 1</span>{% endif %}
-    </div>
-    <div class="vbar" id="next" style="background:{{ '#FDE8E8' if nxt.kind in ('blocked', 'failed') else '#FDF1E2' if nxt.kind in ('confirm', 'redraw', 'bridge') else '#F4FAF8' }}">
-      <div style="flex:1 1 220px;min-width:0"><span class="small" style="font-weight:700">Next step: {{ nxt.title }}</span> <span class="sub small">{{ nxt.text }}</span></div>
-      {% if nxt.kind == 'ready' %}<form method="post" action="/orders/{{ o.source_ref }}/view/{{ l.no }}/ready"><input type="hidden" name="shown" value="{{ base_key }}"><button class="vbtn pri">Looks right — mark ready to issue</button></form>
-      {% elif nxt.kind == 'done' %}<a class="vbtn pri" href="/orders/{{ o.source_ref }}/work#issue">Go to issue</a>
-      {% elif nxt.kind == 'redraw' %}<form method="post" action="/orders/{{ o.source_ref }}/draw"><input type="hidden" name="no" value="{{ l.no }}"><button class="vbtn pri">Draw again and check</button></form>
-      {% elif nxt.kind == 'bridge' %}<a class="vbtn pri" href="{{ '#bridgebox' if bx and bx.is_ai else '/orders/%s/work#bridge%d'|format(o.source_ref, l.no) }}">{{ 'Open the Bridge box' if bx and bx.is_ai else 'Open the product card' }}</a>
-      {% elif nxt.kind == 'confirm' and l.ai_waiting and waiting %}<a class="vbtn pri" href="#waitbar">Accept all or Undo in the chat</a>
-      {% elif nxt.kind in ('confirm', 'failed') %}<a class="vbtn pri" href="/orders/{{ o.source_ref }}/work#todo">Open questions and changes</a>{% endif %}
     </div>
     {% if mode == 'prod' and prod.kind == 'preview' %}<div class="small" role="note" style="padding:6px 12px;background:#FDF1E2;color:#9A4508;font-weight:600">Production preview — not for issue. {{ prod.text }}</div>
     {% elif mode == 'prod' and prod.kind == 'real' %}<div class="small" style="padding:6px 12px;background:#E3F1EE;color:#0E6B5C">Production drawing made from {{ title }} · {{ prod.text }}. No client details.</div>{% endif %}
@@ -149,8 +143,6 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
     <div class="vbar" style="border-top:1px solid #EEECE6;border-bottom:0;font-size:12px">
       <span class="sub small">{% if mode == 'client' and not panel %}Click the drawing to add a marker.{% else %}The drawing stays on screen; only the chat scrolls.{% endif %}</span>
       <span style="flex-grow:1"></span>
-      {% if mode == 'client' %}<a href="{{ src }}/pdf" target="_blank" rel="noopener">Open PDF</a> <a href="{{ src }}/pdf?download=1">PDF</a>{% if sh.r and sh.r.files.dxf or (not sh.r and l.drawing.files.dxf) %} <a href="{{ src }}/dxf">DXF</a>{% endif %}
-      {% elif prod and prod.pdf %}<a href="{{ prod.pdf }}" target="_blank" rel="noopener">Open PDF</a>{% endif %}
     </div>
     {% if references_for(o.id, l.no, role) %}<div style="padding:0 12px 12px">{{ refs_box(o, l.no, "/orders/%s/view/%d"|format(o.source_ref, l.no), True, sketch=(mode == 'client' and not panel)) }}</div>{% endif %}   {# issue #72 #}
   </section>
@@ -192,6 +184,17 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
       {% for tr in (turns[-recent:] if turns|length > recent else turns) %}{% include "_chatturn.html" %}{% endfor %}
       {% if not turns and not panel %}<div class="sub small" style="margin-top:auto;text-align:center">Click the drawing to add a marker, or type a change below. Several markers and a note go out together with one Send.</div>{% endif %}
       <div class="ai" id="typing" style="display:none"><span class="av">AI</span><div class="small"><span class="tag dim">&#9679; &#9679; &#9679;</span> Changing the product file…</div></div>
+    </div>
+    <div class="vbar" id="next" role="status" aria-label="Next step" style="border-top:1px solid #EEECE6;border-bottom:0;background:{{ '#FDE8E8' if nxt.kind in ('blocked', 'failed') else '#FDF1E2' if nxt.kind in ('confirm', 'redraw', 'bridge') else '#F4FAF8' }}">
+      <div style="flex:1 1 220px;min-width:0"><span class="small" style="font-weight:700">Next step: {{ nxt.title }}</span> <span class="sub small">{{ nxt.text }}</span>
+        {% set nfix = checks|selectattr('state', 'equalto', 'fail')|list|length if checks else 0 %}{% set nq = (pdetails(l).open if mode != 'prod' else 0) %}
+        {% if nq or nfix or waiting %}<div class="small" id="counts" style="margin-top:2px">{% if waiting %}<span class="tag ask">1 change waiting</span> {% endif %}{% if nq %}<a class="tag info" href="/orders/{{ o.source_ref }}/specify/{{ l.no }}#questions">{{ nq }} question{{ 's' if nq != 1 }}</a> {% endif %}{% if nfix %}<span class="tag bad">{{ nfix }} to fix</span>{% endif %}</div>{% endif %}</div>
+      {% if nxt.kind == 'ready' %}<form method="post" action="/orders/{{ o.source_ref }}/view/{{ l.no }}/ready"><input type="hidden" name="shown" value="{{ base_key }}"><button class="vbtn pri">Looks right — mark ready to issue</button></form>
+      {% elif nxt.kind == 'done' %}{% if next_no_ %}<a class="vbtn" href="/orders/{{ o.source_ref }}/view/{{ next_no_ }}">Next product &rsaquo;</a>{% endif %}<a class="vbtn pri" href="/orders/{{ o.source_ref }}/issue">Send to client</a>
+      {% elif nxt.kind == 'redraw' %}<form method="post" action="/orders/{{ o.source_ref }}/draw"><input type="hidden" name="no" value="{{ l.no }}"><button class="vbtn pri">Draw again and check</button></form>
+      {% elif nxt.kind == 'bridge' %}<a class="vbtn pri" href="{{ '#bridgebox' if bx and bx.is_ai else '/orders/%s/work#bridge%d'|format(o.source_ref, l.no) }}">{{ 'Open the Bridge box' if bx and bx.is_ai else 'Open the product card' }}</a>
+      {% elif nxt.kind == 'confirm' and l.ai_waiting and waiting %}<a class="vbtn pri" href="#waitbar">Accept all or Undo in the chat</a>
+      {% elif nxt.kind in ('confirm', 'failed') %}<a class="vbtn pri" href="/orders/{{ o.source_ref }}/work#todo">Open questions and changes</a>{% endif %}
     </div>
     {% if not panel %}
     {% if waiting %}
