@@ -613,13 +613,15 @@ def draw(ref: str, no: int, jid: int, user=User):
         log.warning("AI bridge %s Product %d request %d: the bill of material could not be made: %s", ref, no, jid, e)
     auto = bridgecheck.run(blocks, sp, files["pdf"], bom_n, sizes, files.get("dxf"), base, bom_why)
     with db.Session() as s:
-        rq = db.EngineRequest(order_ref=ref[:80], product=l.name.split("(")[0].strip(), asked_by=user.name,
-                              text=("AI bridge drawing for Product %d: %s" % (no, j.request)
+        from . import improvements                                    # v5 N24: grouped, with the parts list and a picture
+        rq = improvements.file(s, ref, l.name.split("(")[0].strip(), kind, j.request, user.name,
+                              parts=parts_table(blocks), picture=files.get("png") or "",
+                              text=("AI drawing for Product %d: %s" % (no, j.request)
                                     + (". Answers: " + "; ".join("%s %s" % qa for qa in answers) if answers else "")
                                     + (". Assumed: " + "; ".join(assumed(j) + assumed_hw) if assumed(j) + assumed_hw else "")
                                     + (". Bill of material not made: " + bom_why if bom_why else "")
-                                    + ". Bridge drawing: /orders/%s/view/%d" % (ref, no))[:2000])
-        s.add(rq); s.flush()
+                                    + ". AI drawing: /orders/%s/view/%d" % (ref, no))[:2000])
+        s.flush()
         line = s.get(db.OrderLine, l.id)
         d = line.drawing or db.Drawing()
         line.drawing = d

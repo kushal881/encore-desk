@@ -144,7 +144,7 @@ def test_asks_first_then_draws_the_bridge():
     assert all(ch["ok"] for ch in j.auto), j.auto
     with db.Session() as s:
         rq = s.get(db.EngineRequest, j.request_id)
-        assert rq and "AI bridge drawing for Product 2" in rq.text and "Niche width? 450" in rq.text
+        assert rq and "AI drawing for Product 2" in rq.text and "Niche width? 450" in rq.text
     # not issued before the hand check; a coordinator may tick a change on an engine product
     assert not _ready(l) and "hand check" in _why_not_ready(l)
     v = c.get(A + "/view/2").text

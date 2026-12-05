@@ -1615,7 +1615,8 @@ def approvals(request: Request, tab: str = "engine", show: int = 0, user=User):
         chg_ = s.scalars(select(db.ChangeRequest).order_by(db.ChangeRequest.id.desc())).all()
         tasks = s.scalars(select(db.Task).order_by(db.Task.id.desc()).limit(30)).all()
     rows = {"engine": [dict(kind="engine", id=r.id, title=r.text, product=r.product, order_ref=r.order_ref, asked_by=r.asked_by, at=r.asked_at,
-                            status=r.status, option=r.option, decided_by=r.decided_by, note=r.note) for r in eng],
+                            status=r.status, option=r.option, decided_by=r.decided_by, note=r.note,
+                            cases=list(r.cases or []), parts=list(r.parts or []), picture=bool(r.picture)) for r in eng],   # v5 N24
             "after": [dict(kind="after_approval", id=r.id, title=r.text, product=r.product, order_ref=r.order_ref, asked_by=r.asked_by, at=r.asked_at,
                            status=r.status, option="", decided_by=r.decided_by, note=r.note, line_no=r.line_no) for r in chg_ if r.kind == "after_approval"],
             "revision": [dict(kind="revision", id=r.id, title=r.text, product=r.product, order_ref=r.order_ref, asked_by=r.asked_by, at=r.asked_at,
@@ -1628,6 +1629,19 @@ def approvals(request: Request, tab: str = "engine", show: int = 0, user=User):
     helps = askhelp.open_asks() if bridge._is_admin(user) else []     # v5 N13: questions from the team
     return T.TemplateResponse(request, "approvals.html", ctx(user, helps=helps, layouts=[x for x in _layout_needs(user) if x["text"].startswith("Layout to approve")], nav="appr", tab=tab, tabs=APPROVAL_TABS, rows=rows[tab], counts=counts, sel=sel,
                               can=auth.can_decide(user, sel["kind"]) if sel else False, tasks=tasks))
+
+
+@app.get("/approvals/engine/{rid}/picture")
+def improvement_picture(rid: int, user=User):
+    """v5 N24: the picture of the drawing an improvement request was written from."""
+    if auth.level(user) == "staff":
+        raise HTTPException(403)
+    with db.Session() as s:
+        r = s.get(db.EngineRequest, rid)
+        p = r.picture if r else ""
+    if not p or not os.path.exists(p):
+        raise HTTPException(404)
+    return FileResponse(p)
 
 
 @app.post("/approvals/{kind}/{rid}/{decision}")
