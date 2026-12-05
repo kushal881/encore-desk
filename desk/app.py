@@ -2973,3 +2973,6 @@ app.include_router(_layoutsend)
 app.include_router(_layoutportal)
 from .quotepage import router as _quotepage                          # v5 N11: the quotation header, locked steps, Start early
 app.include_router(_quotepage)
+from . import portalmsg as _portalmsg, ordering as _ordering          # v5 N21 portal Messages, N22 Order and payments
+app.include_router(_portalmsg.router)
+app.include_router(_ordering.router)

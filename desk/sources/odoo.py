@@ -250,6 +250,27 @@ class OdooSource:
                 fields.remove(bad)
         raise OdooError("Odoo did not accept the contact fields")
 
+    def money(self, order_ref, partner_name=""):
+        """v5 N22 (read only): the invoices of a quotation and the client's payments. An advance sits in the ledger, not on
+        the quotation, until the invoice exists, so payments not yet matched to an invoice are listed as "advance received
+        (ledger)" for the client (Kushal 3-Dec-2026). -> dict(invoices=[...], payments=[...], advance=float)."""
+        so = self.call("sale.order", "search_read", domain=[["name", "=", order_ref]], fields=["partner_id", "amount_total", "amount_untaxed"], limit=1)
+        if not so:
+            return dict(invoices=[], payments=[], advance=0.0, total=0.0)
+        partner = so[0]["partner_id"][0] if so[0].get("partner_id") else 0
+        commercial = self.call("res.partner", "read", ids=[partner], fields=["commercial_partner_id"]) if partner else []
+        cp = commercial[0]["commercial_partner_id"][0] if commercial and commercial[0].get("commercial_partner_id") else partner
+        inv = self.call("account.move", "search_read", domain=[["move_type", "=", "out_invoice"], ["invoice_origin", "ilike", order_ref], ["state", "=", "posted"]],
+                        fields=["name", "invoice_date", "amount_total", "amount_residual", "payment_state"], order="invoice_date asc")
+        pays = self.call("account.payment", "search_read", domain=[["partner_id", "child_of", cp], ["payment_type", "=", "inbound"], ["state", "in", ["posted", "paid", "in_process"]]],
+                         fields=["name", "date", "amount", "is_reconciled", "ref"], order="date asc") if cp else []
+        adv = sum(float(p.get("amount") or 0) for p in pays if not p.get("is_reconciled"))
+        return dict(total=float(so[0].get("amount_total") or 0), advance=adv,
+                    invoices=[dict(name=i["name"], date=_day(i.get("invoice_date")), total=float(i.get("amount_total") or 0),
+                                   due=float(i.get("amount_residual") or 0), state=i.get("payment_state") or "") for i in inv],
+                    payments=[dict(name=p["name"], date=_day(p.get("date")), amount=float(p.get("amount") or 0), ledger=not p.get("is_reconciled"),
+                                   ref=p.get("ref") or "") for p in pays])
+
     def clients(self):
         """Every client company with a quotation or order in Odoo, with its people and addresses.
         -> [dict(company=row, children=[rows])]; rows as Odoo gives them (many2one fields as [id, name] or False)."""
