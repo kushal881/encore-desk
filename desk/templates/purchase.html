@@ -10,7 +10,7 @@
       <tr><th>Quotation</th><th>Job order</th><th>Client</th><th style="text-align:right">Bought-out items</th></tr>
       {% for r in rows %}
       <tr><td style="white-space:nowrap"><a href="/purchase/{{ r.ref }}"><b>{{ r.ref }}</b></a></td><td>{{ r.job or '—' }}</td><td>{{ r.client }}</td>
-        <td style="text-align:right">{{ r.lines }} line{{ 's' if r.lines != 1 }} · qty {{ r.qty }}</td></tr>
+        <td style="text-align:right">{{ r.lines }} line{{ 's' if r.lines != 1 }} · qty {{ r.qty }}<div class="sub small">{{ r.ordered }} of {{ r.lines }} ordered</div></td></tr>
       {% else %}
       <tr><td colspan="4" class="sub" style="text-align:center;padding:20px">{% if q %}No quotations match "{{ q }}".{% else %}No bought-out items on any active quotation.{% endif %}</td></tr>
       {% endfor %}

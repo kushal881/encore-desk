@@ -56,7 +56,7 @@ def test_purchase():
     assert "Pedestal lock set" in one and ">—<" in one                           # no description
     assert purchase._qty(None) == "—" and purchase._qty("") == "—" and purchase._qty(3.0) == "3"
     assert "Installation" not in one and "Design service" not in one             # not bought here
-    assert 'method="post"' not in one.split('<div class="page">', 1)[1]          # read only
+    assert "Mark ordered" in one and "Export" in one                              # Kushal 4-Dec-2026: Mark ordered, Export
     # search
     assert REF in c.get("/purchase?q=jo-26-27").text and 'No quotations match "zzz".' in c.get("/purchase?q=zzz").text
     assert c.get("/purchase?page=-2").status_code == 200 and c.get("/purchase?page=40").status_code == 200
