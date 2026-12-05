@@ -109,7 +109,7 @@ def test_e_steps_per_stage_and_approved_locked():
     step("approved"); h = head()
     assert now_step(h) == "Order and payments" and "(locked)" not in h             # approved: both open
     r = c.get(A + "/production", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == A + "#sets"           # today's production sets until N23
+    assert r.status_code == 200 and "Make a production set" in r.text               # v5 N23: the Production tab itself
     step("released"); assert now_step(head()) == "Production"
     step("completed"); assert now_step(head()) == "Done"
 

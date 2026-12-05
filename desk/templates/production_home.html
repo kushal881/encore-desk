@@ -11,6 +11,11 @@
       <form method="post" action="/tasks/{{ t.id }}/done"><button class="sm">Done</button></form></div>{% endfor %}
   </div>
   {% endif %}
+  {% if bysets %}<div class="card" aria-label="Production sets by quotation">
+    <div style="font-weight:600">Production sets by quotation</div>
+    {% for q in bysets %}<div class="row" style="gap:8px;padding:6px 0;border-top:1px solid #F1EFE9;flex-wrap:wrap"><b>{{ q.ref }}</b> <span class="sub small">{{ q.client }}</span>
+      {% for b in q.sets %}<a class="tag {{ 'bad' if b.redo else 'ok' }}" href="/orders/{{ q.ref }}/production?s={{ b.no }}">S{{ b.no }} · Products {{ b.products }}{% if b.redo %} · redo{% endif %}</a>{% endfor %}</div>{% endfor %}
+  </div>{% endif %}
   <div class="card">
     <div style="font-weight:600">Products in production ({{ rows|length }})</div>
     {% if rows %}
