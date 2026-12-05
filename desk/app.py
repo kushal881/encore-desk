@@ -2565,7 +2565,7 @@ def set_drilling(request: Request, sid: int, user=User):
 def set_view(request: Request, sid: int, i: int, user=User):
     ps, f, line, ref, rev = _set_file(sid, i)
     o = load(ref)
-    return T.TemplateResponse(request, "set.html", ctx(user, o=o, tab="", ps=ps, f=f, i=i, line=line, rev=rev, kind="Production" if ps.kind == "PRODUCTION" else "Subcontractor"))
+    return T.TemplateResponse(request, "set.html", ctx(user, o=o, tab="set", ps=ps, f=f, i=i, line=line, rev=rev, kind="Production" if ps.kind == "PRODUCTION" else "Subcontractor"))
 
 
 @app.get("/sets/{sid}/{i}/pdf")
@@ -2947,3 +2947,5 @@ app.include_router(_layoutapprove)
 from .layoutportal import router as _layoutsend, prouter as _layoutportal   # step 5: send to the client, the portal's layout page
 app.include_router(_layoutsend)
 app.include_router(_layoutportal)
+from .quotepage import router as _quotepage                          # v5 N11: the quotation header, locked steps, Start early
+app.include_router(_quotepage)

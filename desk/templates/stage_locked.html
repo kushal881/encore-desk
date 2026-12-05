@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Order and payments' if which == 'payments' else 'Production' }} · {{ o.source_ref }}{% endblock %}
+{% block body %}
+{# v5 N11: Order and payments / Production before their step. The Order and payments page itself comes with N22. #}
+{% include "_ordernav.html" %}
+<div class="page">
+  {% if why %}
+  <div class="card" style="text-align:center;padding:24px">
+    <div style="font-size:16px;font-weight:600">Not open yet</div>
+    <div class="sub">{{ why }}</div>
+    {% if can_start %}
+    <details style="margin:12px auto 0;max-width:420px;text-align:left"><summary class="btn sm" style="border-color:#B91C1C;color:#B91C1C;display:inline-flex">Start early (admin)</summary>
+      <form method="post" action="/orders/{{ o.source_ref }}/start-early" style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
+        <input type="hidden" name="which" value="{{ which }}">
+        <label class="small" for="why">Reason (kept in the history)</label>
+        <textarea id="why" name="reason" rows="2" required placeholder="Client asked to start before the PO"></textarea>
+        <button class="sm" style="border-color:#B91C1C;color:#B91C1C">Start early</button></form></details>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="card">
+    <div style="font-size:16px;font-weight:600">Order and payments</div>
+    {% if started %}<div class="tag ask">Started early by {{ started.by }}: {{ started.note }}</div>{% endif %}
+    <div class="sub">The client's PO or acceptance and the payments from Odoo will show here. Until then, record the client's approval and release to production on <a href="/orders/{{ o.source_ref }}">Project details and actions</a>.</div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

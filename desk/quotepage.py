@@ -1,0 +1,117 @@
+"""v5 N11 (desk #194, mockup v5 "Quotation"): the one header every quotation screen shares.
+
+- Clients › client › quotation, the 7-step bar (Details · Draw · Send to client · Client approval · Order and payments ·
+  Production · Done) with the current step, and a "Next" line (delivery, invoice address, products, the Odoo quotation).
+- Tabs Files · Layout · Drawings · Client approval · Order and payments · Production. Drawings holds today's Products,
+  Fill in product details, Send to client and Odoo quotation changes as its sub-tabs (same pages and addresses, so old
+  bookmarks keep working). Client approval is today's Client conversation until N12.
+- Order and payments and Production are locked until their step and say why. An administrator can Start early: a reason
+  is asked and kept (a step in the quotation's log, which the stage ignores; nothing else changes).
+Routes are kept here, apart from app.py; app.py includes this router at its end."""
+from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import select
+from . import db, auth
+from .app import T, User, ctx, load
+
+router = APIRouter()
+STEPS = ("Details", "Draw", "Send to client", "Client approval", "Order and payments", "Production", "Done")
+STEP_OF = dict(drawing=1, issued=2, sent=3, approved=4, production=5, completed=6)
+# which main tab each screen (the `tab` the page passes) belongs to; "overview" is Project details
+MAIN_OF = dict(files="files", layout="layout", products="drawings", specify="drawings", issue="drawings", changes="drawings",
+               work="approval", payments="payments", production="production", set="production")
+WHY = dict(payments="Order and payments open when the client approves every drawing.",
+           production="Production opens when the client approves every drawing (and the order is confirmed).")
+EARLY = dict(payments="early_payments", production="early_production")
+
+
+def main_tab(tab):
+    tab = tab or ""
+    if tab[:1] == "p" and tab[1:].isdigit():                              # a product's drawing page (p3)
+        return "drawings"
+    return MAIN_OF.get(tab, "")
+
+
+def early(o):
+    """{payments: Step, production: Step} started early by an administrator, newest kept."""
+    out = {}
+    for st in getattr(o, "steps", []) or []:
+        for k, kind in EARLY.items():
+            if st.kind == kind:
+                out[k] = st
+    return out
+
+
+def locks(o):
+    """-> {tab: reason} for the tabs not open yet. Old data with no steps is In design: both locked."""
+    stage = getattr(o, "stage", "") or "drawing"
+    got = early(o)
+    out = {}
+    if stage in ("drawing", "issued", "sent") and "payments" not in got:
+        out["payments"] = WHY["payments"]
+    if stage in ("drawing", "issued", "sent") and "production" not in got:
+        out["production"] = WHY["production"]
+    return out
+
+
+def head(o):
+    """Everything the header shows. Never fails on old or empty data."""
+    stage = getattr(o, "stage", "") or "drawing"
+    lines = list(getattr(o, "lines", []) or [])
+    step = STEP_OF.get(stage, 1) if lines else 0
+    deliver = ", ".join([x for x in (getattr(o, "delivery", None) or []) if x][:2])
+    invoice = ""
+    try:
+        with db.Session() as s:
+            a = s.scalars(select(db.ClientAddress).where(db.ClientAddress.client_id == o.client_id, db.ClientAddress.kind == "invoice",
+                                                         db.ClientAddress.removed_at.is_(None)).order_by(db.ClientAddress.id)).first()
+            invoice = (a.text or a.name) if a is not None else ""
+    except Exception:
+        invoice = ""
+    return dict(steps=STEPS, step=step, deliver=deliver, invoice=invoice, products=len(lines), locks=locks(o), early=early(o),
+                client_id=getattr(o, "client_id", None))
+
+
+T.env.globals["qhead"] = head
+T.env.globals["qmain"] = main_tab
+
+
+@router.get("/orders/{ref}/payments", response_class=HTMLResponse)
+def payments(request: Request, ref: str, user=User):
+    return _stage_page(request, ref, "payments", user)
+
+
+@router.get("/orders/{ref}/production", response_class=HTMLResponse)
+def production(request: Request, ref: str, user=User):
+    o = load(ref)
+    if "production" not in locks(o):
+        return RedirectResponse("/orders/%s#sets" % ref, status_code=303)    # today's production sets, until N23
+    return _stage_page(request, ref, "production", user)
+
+
+def _stage_page(request, ref, which, user):
+    o = load(ref)
+    why = locks(o).get(which, "")
+    return T.TemplateResponse(request, "stage_locked.html", ctx(user, o=o, tab=which, which=which, why=why, started=early(o).get(which),
+                                                                 can_start=auth.level(user) in ("admin", "admin2")))
+
+
+@router.post("/orders/{ref}/start-early")
+def start_early(ref: str, which: str = Form(""), reason: str = Form(""), user=User):
+    """Opens Order and payments or Production before their step. Administrators only; the reason is kept in the log."""
+    if auth.level(user) not in ("admin", "admin2"):
+        raise HTTPException(403, "Only an administrator can start early")
+    if which not in EARLY:
+        raise HTTPException(400, "Choose Order and payments or Production")
+    reason = " ".join((reason or "").split())
+    if not reason:
+        raise HTTPException(400, "Write the reason first")
+    o = load(ref)
+    if which not in locks(o):
+        return RedirectResponse("/orders/%s/%s" % (ref, which), status_code=303)
+    name = "Order and payments" if which == "payments" else "Production"
+    with db.Session() as s:
+        s.add(db.Step(order_id=o.id, kind=EARLY[which], note=reason[:2000], by=user.name))
+        s.add(db.Message(order_id=o.id, who="desk", text="%s started early by %s. Reason: %s" % (name, user.name, reason[:500])))
+        s.commit()
+    return RedirectResponse("/orders/%s/%s" % (ref, which), status_code=303)
