@@ -67,9 +67,13 @@ def test_unanswered_planter_stops_plainly():
 
 def test_open_storage_not_drawn_as_a_shutter_cabinet():
     _need()
-    with pytest.raises(spec.CannotDraw) as e:
-        _build("Open Storage ESP 05 (Size: L800 D400 H1200mm)", "Material: 18mm Prelaminated Particle board\nLaminate: Frosty White")
-    assert "open storage" in str(e.value) and e.value.request
+    if os.path.exists(os.path.join(engines.ENGINES_DIR, "templates", "item_open_storage.json")):   # engines #68: its own template
+        sp = _build("Open Storage ESP 05 (Size: L800 D400 H1200mm)", "Material: 18mm Prelaminated Particle board\nLaminate: Frosty White")
+        assert sp["model"]["no_fronts"] is True
+    else:
+        with pytest.raises(spec.CannotDraw) as e:
+            _build("Open Storage ESP 05 (Size: L800 D400 H1200mm)", "Material: 18mm Prelaminated Particle board\nLaminate: Frosty White")
+        assert "open storage" in str(e.value) and e.value.request
     # a storage with shutters is still the cabinet, as before (old data unchanged)
     sp = _build("Storage All shutters with shelf (Size: L1200 D450 H750mm)", "", answers={"shelves": "1"})
     assert sp["model"]["type"] == "cabinet"

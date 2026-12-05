@@ -155,14 +155,19 @@ def test_out_of_range_goes_to_bridge_with_engine_request():
     _need_engines()
     c.post(A + "/draw", data={"no": 5})                         # 8 drawers in 750 high: fronts too low
     c.post("%s/answer/%d" % (A, _q(6, "shelves").id), data={"value": "1"})   # shutters, shelves not given: asked
-    c.post(A + "/draw", data={"no": 6})                         # drawers and shutters: the cabinet template draws shutters only
-    for no in (5, 6):
-        l = _line(no)
-        assert l.drawing.status == "failed" and "Ask the AI to draw it" in l.drawing.error
+    c.post(A + "/draw", data={"no": 6})                         # 2 drawers over 2 shutters: the engine's console now (engines #63)
+    l = _line(5)
+    assert l.drawing.status == "failed" and "Ask the AI to draw it" in l.drawing.error
+    if os.path.exists(os.path.join(engines.ENGINES_DIR, "templates", "item_console_drawers_over_shutters.json")):
+        assert _line(6).drawing.status == "preview" and _line(6).drawing.spec["model"]["type"] == "console", _line(6).drawing.error
+        want = ["Storage Drawer Unit"]
+    else:                                                       # older approved engines: still the AI drawing + request
+        assert _line(6).drawing.status == "failed"
+        want = ["Storage Drawer Unit", "Storage ESP 06"]
     c.post(A + "/draw", data={"no": 5})                         # drawn again: no second request
     with db.Session() as s:
         rq = s.query(db.EngineRequest).filter_by(order_ref=REF).all()
-        assert sorted(r.product for r in rq) == ["Storage Drawer Unit", "Storage ESP 06"]
+        assert sorted(r.product for r in rq) == want
         assert "8 drawers" in next(r.text for r in rq if r.product == "Storage Drawer Unit")
 
 
