@@ -124,3 +124,38 @@ def test_old_order_unchanged():
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
+
+
+def test_open_questions_as_pins_on_the_drawing():
+    """v5 N18: a question still open shows as a blue ? pin on its part (the N17 spot); answered questions, drawings without a
+    part map (old data) and the production view show none."""
+    import json, os
+    with db.Session() as s:
+        o = s.query(db.Order).filter_by(source_ref="Q-2026-10-444").one()
+        l = s.query(db.OrderLine).filter_by(order_id=o.id, no=2).one()
+        pm = os.path.join(os.environ["FILES_DIR"], "pm2.json")
+        json.dump({"parts": [dict(part="shelf1", view="front", box=[0.3, 0.4, 0.5, 0.42], outline=[], order=1),
+                             dict(part="side_L", view="front", box=[0.25, 0.2, 0.27, 0.7], outline=[], order=0)]}, open(pm, "w"))
+        if l.drawing is None:
+            l.drawing = db.Drawing(status="preview", engine_version="v11", spec={}, files={})
+        l.drawing.files = dict(l.drawing.files or {}, parts=pm)
+        for r in l.revisions:                                                       # the page shows the issued revision (earlier test)
+            r.files = dict(r.files or {}, parts=pm)
+        q = s.query(db.Question).filter_by(line_id=l.id, key="shelves").first() or db.Question(line_id=l.id, key="shelves", text="How many shelves inside?", options=["1", "2"])
+        q.answer = ""; s.add(q); s.commit()
+        qid = q.id
+    v = c.get(A + "/view/2").text
+    assert 'class="pin qpin"' in v and "Question: How many shelves inside?" in v and 'href="%s/specify/2#questions"' % A in v
+    assert "Shelf (front view)" in v
+    assert 'class="pin qpin"' not in c.get(A + "/view/2?mode=prod").text            # production view: none
+    with db.Session() as s:
+        s.get(db.Question, qid).answer = "2"; s.commit()
+    assert "Question: How many shelves inside?" not in c.get(A + "/view/2").text      # answered: no pin
+    with db.Session() as s:
+        l = s.query(db.OrderLine).join(db.Order).filter(db.Order.source_ref == "Q-2026-10-444", db.OrderLine.no == 2).one()
+        s.get(db.Question, qid).answer = ""
+        l.drawing.files = {k: v_ for k, v_ in (l.drawing.files or {}).items() if k != "parts"}
+        for r in l.revisions:
+            r.files = {k: v_ for k, v_ in (r.files or {}).items() if k != "parts"}
+        s.commit()
+    assert 'class="pin qpin"' not in c.get(A + "/view/2").text                        # old drawing, no part map: none
