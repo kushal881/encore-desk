@@ -41,7 +41,7 @@ def gate(o):
     lay = current(o.id)
     if lay is None:
         return "missing"
-    return "approved" if lay.status == "approved" or lay.client_ok else "open"
+    return "approved" if lay.status == "approved" or lay.client_ok else "open"     # Kushal 06-Dec-2026: a warning only, never a stop
 
 
 T.env.globals["has_layout"] = has_layout
@@ -147,7 +147,7 @@ def open_questions(lay):
 
 @router.get("/orders/{ref}/layout", response_class=HTMLResponse)
 def page(request: Request, ref: str, room: int = 0, step: str = "", item: int = 0, error: str = "", user=User):
-    from . import layoutrooms as LR, layoutfurn as LF, furniture as F, layoutapprove as LA
+    from . import layoutrooms as LR, layoutfurn as LF, furniture as F, layoutapprove as LA, layoutcheck as LC
     o = load(ref)
     lay = current(o.id)
     far = LR.reached(lay)
@@ -169,7 +169,7 @@ def page(request: Request, ref: str, room: int = 0, step: str = "", item: int = 
         with db.Session() as s:
             logs = list(s.scalars(select(db.LayoutRoomLog).where(db.LayoutRoomLog.room_id.in_([r.id for r in rows])).order_by(db.LayoutRoomLog.id.desc()).limit(40)))
     names = {r.id: r.name for r in rows}
-    return T.TemplateResponse(request, "layout.html", ctx(user, o=o, tab="layout", lay=lay, steps=STEPS, at=AT, checks=LF.checks(fv) if step == "check" else None, lib=LF.photos() if step == "furniture" else {}, step=step, far=far, order=LR.ORDER, rows=rows, srow=srow,
+    return T.TemplateResponse(request, "layout.html", ctx(user, o=o, tab="layout", lay=lay, steps=STEPS, at=AT, checks=LC.rows(lay, rows, fv) if step == "check" else None, lib=LF.photos() if step == "furniture" else {}, step=step, far=far, order=LR.ORDER, rows=rows, srow=srow,
                                                            LR=LR, logs=logs, names=names, locked=bool(lay and lay.status in LR.LOCKED),
                                                            rooms=rooms, sel=sel, error=error[:300],
                                                            fv=fv, sitem=sitem, ap=LA.state(lay, rows) if step == "approval" else None,
@@ -204,6 +204,31 @@ def start(ref: str, user=User):
     with db.Session() as s:
         s.get(db.Order, o.id).needs_layout = True; s.commit()
     return RedirectResponse("/orders/%s/layout" % ref, status_code=303)
+
+
+@router.post("/orders/{ref}/layout/site")
+def site_facts(ref: str, ceiling: str = Form(""), lift_w: str = Form(""), lift_d: str = Form(""), lift_h: str = Form(""), door_w: str = Form(""),
+               wheelchair: str = Form(""), user=User):
+    """Site facts asked once per project (Kushal 06-Dec-2026): clear height under the beam / false ceiling, lift and door size,
+    and whether the client asked for a wheelchair route. Empty = not known (the check asks)."""
+    if not _may(user):
+        raise HTTPException(403)
+    o = load(ref)
+    lay = current(o.id)
+    if lay is None:
+        raise HTTPException(404)
+    def mm(v):
+        v = (v or "").strip()
+        if not v:
+            return None
+        if not v.isdigit() or not 300 <= int(v) <= 20000:
+            raise HTTPException(400, "Give sizes in mm, for example 2700")
+        return int(v)
+    with db.Session() as s:
+        x = s.get(db.Layout, lay.id)
+        x.site = dict(ceiling=mm(ceiling), lift_w=mm(lift_w), lift_d=mm(lift_d), lift_h=mm(lift_h), door_w=mm(door_w), wheelchair=bool(wheelchair))
+        s.commit()
+    return RedirectResponse("/orders/%s/layout?step=check#site" % ref, status_code=303)
 
 
 @router.post("/orders/{ref}/layout/none")

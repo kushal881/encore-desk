@@ -60,8 +60,8 @@ def space(key):
         v = _val("sofa_centre_table")
         return "%s from the sofa" % v if v else ""
     if kind == "desk":
-        v = _val("chair_zone")
-        return "Chair space %s from the desk edge" % v if v else ""
+        v, b = _val("chair_zone"), _val("back_to_back")
+        return "%s behind the user to a wall, %s back to back" % (v, b) if v and b else ""
     if kind in ("conference", "round"):
         v = _val("conference_wall")
         return "%s from the table edge to the wall" % v if v else ""

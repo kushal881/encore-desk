@@ -44,15 +44,25 @@ def items(room=None):
 
 
 def test_rules():
-    clear = dict(chair_zone=700, main_aisle=1200, secondary_aisle=900, conference_wall=900, storage_front=900, door_swing=150,
-                 column_passage=600, seating_path=900)
-    sh = F.shapes("desk", 0, 0, 1200, 600, 0, clear)
-    assert sh["F"] == (0, 0, 1200, 600) and sh["Z"] == [(0, 600, 1200, 1300)] and sh["A"] == [(0, 1300, 1200, 2200)]
-    # a desk whose chair zone would fall in another desk's aisle doesn't fit there; its aisle may share another aisle
+    clear = dict(chair_zone=1000, main_aisle=1200, secondary_aisle=900, conference_wall=1050, storage_front=600, door_swing=150,
+                 column_passage=600, seating_path=900, back_to_back=1500, cafe_gap=1200)
+    sh = F.shapes("desk", 0, 0, 1200, 600, 0, clear)                         # Kushal 06-Dec-2026: 1000 to a wall, 1500 back to back
+    assert sh["F"] == (0, 0, 1200, 600) and sh["Z"] == [(0, 600, 1200, 1350)] and sh["W"] == [(0, 600, 1200, 1600)] and sh["A"] == []
+    room = (0, 0, 5000, 5000)
+    assert F.fits(sh, (0, 0, 5000, 1600), [], []) and not F.fits(sh, (0, 0, 5000, 1590), [], [])           # 1000 to the wall
     taken = []; F.take(taken, sh)
-    assert not F.fits(F.shapes("desk", 0, 1300, 1200, 600, 0, clear), (0, 0, 5000, 5000), taken, [])
-    assert F.fits(F.shapes("desk", 0, 2900, 1200, 600, 180, clear), (0, 0, 5000, 5000), taken, [])     # facing, aisles shared
-    assert not F.fits(F.shapes("desk", 0, 2500, 1200, 600, 180, clear), (0, 0, 5000, 5000), taken, [])  # chair zone in the aisle
+    assert F.fits(F.shapes("desk", 0, 2100, 1200, 600, 180, clear), room, taken, [])      # back to back: 1500 between the desks
+    assert not F.fits(F.shapes("desk", 0, 2000, 1200, 600, 180, clear), room, taken, [])  # 1400: chair zones overlap
+    assert not F.fits(F.shapes("storage", 0, 1400, 1200, 400, 0, clear), room, taken, [])  # storage inside the 1000 behind the user
+    assert F.fits(F.shapes("storage", 0, 1600, 1200, 400, 0, clear), room, taken, [])
+    # storage: 600 in front, which may open into a passage (a passage is 900 or more)
+    st = F.shapes("storage", 3000, 0, 1200, 400, 0, clear)
+    assert st["S"] == [(3000, 400, 4200, 1000)]
+    assert F.fits(st, room, [("M", (3000, 400, 5000, 1600))], [])
+    assert not F.fits(st, room, [("Z", (3000, 500, 4200, 900))], [])
+    # cafeteria tables: 1200 between edges
+    t1 = F.shapes("round", 1000, 1000, 900, 900, 0, clear); tk = []; F.take(tk, t1)
+    assert F.fits(F.shapes("round", 3100, 1000, 900, 900, 0, clear), room, tk, []) and not F.fits(F.shapes("round", 3000, 1000, 900, 900, 0, clear), room, tk, [])
     assert F.match("24 linear workstations".split(" ", 1)[1]) == "ws_linear" and F.match("sofa") == "" and F.match("storage") == ""
 
 
@@ -119,7 +129,7 @@ def test_furniture():
         post("/suggest")
     assert post("/furniture-ok").status_code == 303 and LR.reached(lay()) == 4
     ck = c.get(A + "/layout?step=check").text                                 # v5 N29: the Check step lists every rule
-    assert "5. Check" in ck and ">OK<" in ck and "Every seat reaches an exit" in ck and ">Confirm<" in ck
+    assert "5. Check" in ck and ">OK<" in ck and "Every seat reaches a door" in ck and "No dead-end passage" in ck and ">Confirm<" in ck
     assert "Checked" in c.get(A + "/layout?step=furniture").text and "Layout is right" not in c.get(A + "/layout?step=check").text
     # another layout's item can't be moved through this project
     assert c.post(A + "/layout/item/99999/move", data={"dx": 10, "dy": 0}).status_code == 404

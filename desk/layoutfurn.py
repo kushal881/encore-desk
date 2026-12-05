@@ -48,28 +48,6 @@ def view(lay, rows):
                 std_items=standards.items(), n=len(its))
 
 
-def checks(fv):
-    """v5 N29: the Check step. Each rule with its result: ok | ask (confirm by eye) | bad (fix before the client sees it)."""
-    out = []
-
-    def add(st, rule, fix="", go=""):
-        out.append(dict(st=st, rule=rule, fix=fix, go=go))
-    add("bad" if fv["stale"] else "ok", "Layout made from the latest rooms and brief", "The rooms or the brief changed: suggest the layout again" if fv["stale"] else "", "?step=furniture")
-    add("bad" if fv["asks"] else "ok", "Every brief line matched to a library product", ("%s: %s" % (fv["asks"][0][0].name, fv["asks"][0][1]["ask"])) if fv["asks"] else "", "?step=furniture")
-    add("bad" if fv["unplaced"] else "ok", "Every item placed", "%d not placed" % len(fv["unplaced"]) if fv["unplaced"] else "", "?step=furniture")
-    for t in fv["flags"]:
-        add("bad", t, "", "?step=furniture")
-    add("bad" if fv["blocked"] else "ok", "Sizes safe for strength (spans, boards, wall fixing)", "%d unsafe size%s" % (len(fv["blocked"]), "s" if len(fv["blocked"]) != 1 else "") if fv["blocked"] else "", "?step=furniture")
-    cz, ma, sa, sf, ds = (standards_value(k) for k in ("chair_zone", "main_aisle", "secondary_aisle", "storage_front", "door_swing"))
-    nc = len(fv["clash"])
-    add("bad" if nc else "ok", "Chair space %s behind every user; main passage %s, secondary %s after the chair space" % (cz, ma, sa),
-        "%d item%s moved into a clash (red on the plan)" % (nc, "s" if nc != 1 else "") if nc else "", "?step=furniture")
-    add("bad" if nc else "ok", "Door swings (+%s), columns and %s in front of storage kept clear" % (ds, sf), "", "?step=furniture")
-    add("ask", "Every seat reaches an exit along a passage of 900 or more; no long dead end", "Look at the plan: not checked by the desk yet")
-    add("ask", "Biggest part fits the lift, stairs and door; full-height storage under the beam / false ceiling", "Confirm with the site")
-    return out
-
-
 def standards_value(key):
     try:
         return standards.value(key)
@@ -233,6 +211,10 @@ def furniture_ok(ref: str, user=User):
         raise HTTPException(400, "%s: %s" % (v["asks"][0][0].name, v["asks"][0][1]["ask"]))
     if v["flags"] or v["unplaced"] or v["blocked"] or v["clash"]:
         raise HTTPException(400, "Clear the red flags first")
+    from . import layoutcheck
+    bad = [c for c in layoutcheck.rows(lay, rows, v) if c["st"] == "bad"]
+    if bad:
+        raise HTTPException(400, "%s%s" % (bad[0]["rule"], (": " + bad[0]["fix"]) if bad[0]["fix"] else ""))
     with db.Session() as s:
         x = s.get(db.Layout, lay.id)
         if LR.reached(x) < 4:

@@ -177,7 +177,7 @@ def _closed_poly(e, k):
 
 READER_KEYS = ("wall_layers", "rooms", "room_names", "wall_layers_done", "plan_area")   # questions the reader writes; a new read replaces them
 ROLES = (("wall", "Walls"), ("partition", "Partitions (prefab, drywall)"), ("glass", "Glass"), ("door", "Doors"), ("window", "Windows"),
-         ("column", "Columns"), ("beam", "Beams"), ("room_name", "Room names"), ("room_size", "Room sizes"), ("label", "Room labels (name and size)"),
+         ("column", "Columns"), ("beam", "Beams"), ("power", "Floor power / data points"), ("room_name", "Room names"), ("room_size", "Room sizes"), ("label", "Room labels (name and size)"),
          ("ignore", "Nothing to read (furniture, dimensions, title, notes)"))
 ROLE_NAMES = dict(ROLES)
 # The plan-layer table (Kushal 30-Nov-2026, #106): a layer is what the first row whose words its name contains says. Seeds the
@@ -195,15 +195,18 @@ LAYER_SEED = [
     ("room no, eqp, chair, furn, electric, dim, frame, titl, stair, defpoints, hatch, tile, ceiling, light, hvac, plumb, sanitary", "ignore"),
     ("wall, masonry, brick, structure", "wall"),
     ("=text, anno, label, room", "label"),
+    ("floor box, floorbox, flr box, fbox, power point, data point, floor socket, =power, =e-power", "power"),   # Kushal 06-Dec-2026: checked
 ]
 SIZE_RE = re.compile(r"(\d{3,5}(?:\.\d+)?)\s*(?:mm)?\s*[xX×*]\s*(\d{3,5}(?:\.\d+)?)")
 NOT_A_NAME = re.compile(r"[\"':;]|\d\s*/\s*\d|\bltrs?\b|\bcapacity\b|\bcut\s*-?out\b|\bdrain\b|\bht\.?\s*=|^[A-Z]{0,3}\s*-\s*\d+$|\bfloor\b|\bplan\b|\bscale\b|\bnote|\blevel\b|^\W*$|^[\d\s.,x×X\-+=:]+$", re.I)
 
 
 def role_of(name, table=None):
-    """The plan-layer table: -> role (wall, partition, ... ignore) of a layer name, or "" when no row matches."""
+    """The plan-layer table: -> role (wall, partition, ... ignore) of a layer name, or "" when no row matches. Power / data rows
+    are looked at first (an "electrical floor box" layer is power, not ignored as electrical)."""
     n = (name or "").strip().lower()
-    for words, role in (table or LAYER_SEED):
+    rows = list(table or LAYER_SEED)
+    for words, role in [x for x in rows if x[1] == "power"] + [x for x in rows if x[1] != "power"]:
         for w in (x.strip().lower() for x in (words or "").split(",")):
             if w and ((w[1:] == n) if w.startswith("=") else (w in n)):
                 return role
@@ -415,6 +418,17 @@ def read_dxf(path, wall_layers=None, layers=None, area=None, table=None):
     for r, e in ents:
         if r == "beam":
             beams += [dict(a=a, b=b) for a, b in _segments(e, k) if inside(a)]
+    power = []                                                         # floor power / data points (Kushal 06-Dec-2026)
+    for r, e in ents:
+        if r != "power":
+            continue
+        t = e.dxftype()
+        try:
+            p = _pt(e.dxf.insert if t == "INSERT" else e.dxf.center if t == "CIRCLE" else e.dxf.location if t == "POINT" else None, k)
+        except Exception:
+            continue
+        if p and inside(p) and all(math.dist(p, q) > 100 for q in power):
+            power.append(p)
     # ---- rooms: the room labels are the main source (name and W x L); the walls give the shape where it agrees ----
     rooms, polys = [], []
     if walls:
@@ -488,7 +502,7 @@ def read_dxf(path, wall_layers=None, layers=None, area=None, table=None):
                                       options=[t for _, t in ROLES]))
     pts = [p for w in walls for p in (w["a"], w["b"])] + [p for r in rooms for p in r["poly"]] or [[0, 0], [1000, 1000]]
     bbox = [min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)]
-    plan = dict(units="mm", bbox=bbox, walls=walls, doors=doors, windows=windows, columns=columns, beams=beams, rooms=rooms, layers=counts,
+    plan = dict(units="mm", bbox=bbox, walls=walls, doors=doors, windows=windows, columns=columns, beams=beams, rooms=rooms, layers=counts, power=power,
                 area=area_name)
     return plan, questions
 

@@ -112,12 +112,14 @@ def _inside(a, room):
 
 def shapes(kind, x, y, L, D, rot, clear):
     """An item at (x, y) (its footprint's lower-left corner) facing rot (where its front / chair side is: 0 = +y, 90 = +x,
-    180 = -y, 270 = -x). -> dict(F=footprint, Z=[zones], A=[aisle strips])."""
+    180 = -y, 270 = -x). -> dict(F=footprint, Z=[zones], A=[aisle strips], W=[free space], S=[storage fronts]).
+    Kushal 06-Dec-2026: behind a user 1000 to a wall / storage / column / other furniture (W) and 1500 back to back (two Z of
+    750 meet); 600 in front of storage (S), which may open into a passage; 1200 between cafeteria tables (600 round each)."""
     w, d = (L, D) if rot in (0, 180) else (D, L)
     F = (x, y, x + w, y + d)
-    zd, ad, around = {"desk": (clear["chair_zone"], clear["secondary_aisle"], False), "storage": (clear["storage_front"], 0, False),
-                      "seat": (clear["seating_path"], 0, False), "conference": (clear["conference_wall"], 0, True),
-                      "round": (clear["chair_zone"], 0, True)}.get(kind, (0, 0, False))
+    b2b = clear.get("back_to_back") or 2 * clear["chair_zone"]
+    zd, ad, around = {"desk": (b2b / 2, 0, False), "seat": (clear["seating_path"], 0, False), "conference": (clear["conference_wall"], 0, True),
+                      "round": ((clear.get("cafe_gap") or 2 * clear["chair_zone"]) / 2, 0, True)}.get(kind, (0, 0, False))
 
     def front(depth, off=0):
         if rot == 0:
@@ -132,19 +134,32 @@ def shapes(kind, x, y, L, D, rot, clear):
     else:
         Z = [front(zd)] if zd else []
     A = [front(ad, zd)] if ad else []
-    return dict(F=F, Z=Z, A=A)
+    W = [front(clear["chair_zone"])] if kind == "desk" else []
+    S = [front(clear["storage_front"])] if kind == "storage" else []
+    return dict(F=F, Z=Z, A=A, W=W, S=S)
 
 
 def fits(sh, room, taken, hard):
-    """The item's shapes against the room and what is there. taken: [(kind, rect)] kinds F / Z / A / M (main aisle);
-    hard: columns and door swings. The chair zone is never inside an aisle; aisles may share space with aisles."""
-    if not _inside(sh["F"], room) or not all(_inside(z, room) for z in sh["Z"] + sh["A"]):
+    """The item's shapes against the room and what is there. taken: [(kind, rect)] kinds F (footprint) / Z (chair zone) /
+    A (aisle) / M (main aisle) / W (free space behind a user) / S (storage front); hard: columns and door swings.
+    A chair zone is never inside an aisle; aisles share with aisles; free space (W) keeps out furniture only; a storage front
+    keeps out furniture and chair zones but may open into a passage."""
+    W, S = sh.get("W", []), sh.get("S", [])
+    if not _inside(sh["F"], room) or not all(_inside(z, room) for z in sh["Z"] + sh["A"] + W + S):
         return False
-    for r in [sh["F"]] + sh["Z"]:
-        if any(_hit(r, h) for h in hard) or any(_hit(r, t) for k, t in taken):
+    if any(_hit(sh["F"], h) for h in hard) or any(_hit(sh["F"], t) for k, t in taken):
+        return False
+    for r in sh["Z"]:
+        if any(_hit(r, h) for h in hard) or any(_hit(r, t) for k, t in taken if k not in ("W",)):
             return False
     for a in sh["A"]:
-        if any(_hit(a, h) for h in hard) or any(_hit(a, t) for k, t in taken if k in ("F", "Z")):
+        if any(_hit(a, h) for h in hard) or any(_hit(a, t) for k, t in taken if k in ("F", "Z", "S")):
+            return False
+    for r in W:
+        if any(_hit(r, h) for h in hard) or any(_hit(r, t) for k, t in taken if k == "F"):
+            return False
+    for r in S:
+        if any(_hit(r, h) for h in hard) or any(_hit(r, t) for k, t in taken if k in ("F", "Z")):
             return False
     return True
 
@@ -160,7 +175,7 @@ def place_one(kind, L, D, room, taken, hard, clear):
     """-> (x, y, rot, shapes) of the first place the item fits (bottom-left first), or None."""
     for rot in (0, 180, 90, 270):
         w, d = (L, D) if rot in (0, 180) else (D, L)
-        zd = max(clear["chair_zone"], clear["storage_front"], clear["conference_wall"]) + clear["secondary_aisle"]
+        zd = max(clear["chair_zone"], clear["storage_front"], clear["conference_wall"])
         for x, y in _cands(room, taken, w, d):
             for dx, dy in ((0, 0), (0, zd), (zd, 0), (0, -zd), (-zd, 0)) if kind in ("conference", "round") else ((0, 0),):
                 sh = shapes(kind, x + dx, y + dy, L, D, rot, clear)
@@ -169,16 +184,59 @@ def place_one(kind, L, D, room, taken, hard, clear):
     return None
 
 
+def grid_desks(box, taken, hard, clear, L, D, qty, door=None):
+    """Workstations in straight rows (Kushal 06-Dec-2026): desks back to back in pairs of rows, 1500 between the desk edges of
+    users sitting back to back, 1000 from a user to a wall, a 900 passage at the end of the rows (the end nearer the door).
+    Tries rows across and along the room and both ways of starting at the wall; keeps the one that seats the most.
+    -> [(x, y, rot, shapes)] (at most qty)."""
+    b2b = clear.get("back_to_back") or 1500
+    cz = clear["chair_zone"]
+    pw = clear["secondary_aisle"]
+    best = []
+    for axis in ("x", "y"):
+        u0, u1, v0, v1 = (box[0], box[2], box[1], box[3]) if axis == "x" else (box[1], box[3], box[0], box[2])
+        for start in ("desk", "chair"):
+            rows, v, d = [], (v0 if start == "desk" else v0 + cz), ("+" if start == "desk" else "-")
+            while v + D <= v1 + 1:
+                rows.append((v, d))
+                v, d = (v + D + b2b, "-") if d == "+" else (v + D, "+")
+            for pass_at in ("lo", "hi"):
+                if door is not None:
+                    du = door[0] if axis == "x" else door[1]
+                    if (pass_at == "lo") != (abs(du - u0) <= abs(du - u1)):
+                        continue
+                us, u = [], (u0 + pw if pass_at == "lo" else u0)
+                while u + L <= (u1 if pass_at == "lo" else u1 - pw) + 1:
+                    us.append(u); u += L
+                t2, got = list(taken), []
+                for v, d in rows:
+                    for u in us:
+                        if len(got) >= qty:
+                            break
+                        if axis == "x":
+                            x, y, rot = u, v, (0 if d == "+" else 180)
+                        else:
+                            x, y, rot = v, u, (90 if d == "+" else 270)
+                        sh = shapes("desk", x, y, L, D, rot, clear)
+                        if fits(sh, box, t2, hard):
+                            got.append((x, y, rot, sh)); take(t2, sh)
+                if len(got) > len(best):
+                    best = got
+                if len(best) >= qty:
+                    return best
+    return best
+
+
 def take(taken, sh):
     taken.append(("F", sh["F"]))
-    taken += [("Z", z) for z in sh["Z"]] + [("A", a) for a in sh["A"]]
+    taken += [("Z", z) for z in sh["Z"]] + [("A", a) for a in sh["A"]] + [("W", w) for w in sh.get("W", [])] + [("S", x) for x in sh.get("S", [])]
 
 
 # ---- a room ---------------------------------------------------------------------------------------------------------------
 
 def clearances():
     return {k: standards.value(k) for k in ("chair_zone", "main_aisle", "secondary_aisle", "conference_wall", "storage_front",
-                                            "door_swing", "column_passage", "seating_path")}
+                                            "door_swing", "column_passage", "seating_path", "back_to_back", "cafe_gap")}
 
 
 def room_box(plan_room, r):
@@ -271,7 +329,11 @@ def plan_room(plan, r, lines, clear, fixed=()):
         best = None
         for L, D, H in tries:
             t2 = list(taken); got = []
-            for n in range(qty):
+            if x["kind"] == "desk" and qty >= 2:                      # workstations: straight rows with the passages Kushal set
+                doors = [d["at"] for d in plan.get("doors") or [] if box[0] - 300 <= d["at"][0] <= box[2] + 300 and box[1] - 300 <= d["at"][1] <= box[3] + 300]
+                for p in grid_desks(box, t2, hard, clear, L, D, qty, doors[0] if doors else None):
+                    got.append(p); take(t2, p[3])
+            for n in range(len(got), qty):
                 p = place_one(x["kind"], L, D, box, t2, hard, clear)
                 if p is None:
                     break

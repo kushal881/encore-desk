@@ -708,6 +708,7 @@ class Layout(Base):
     plan: Mapped[dict] = mapped_column(JSON, default=dict)
     questions: Mapped[list] = mapped_column(JSON, default=list)          # [dict(key, text, options, answer)]
     plan_ok: Mapped[bool] = mapped_column(Boolean, default=False)        # the designer confirmed the plan as read
+    site: Mapped[dict] = mapped_column(JSON, default=dict)               # Kushal 06-Dec-2026: ceiling, lift_w/d/h, door_w (mm), wheelchair
     furn_flags: Mapped[dict] = mapped_column(JSON, default=dict)         # step 4: dict(flags=[red flags], snapshot=what it was suggested from)
     unverified_ok: Mapped[bool] = mapped_column(Boolean, default=False)  # step 5: "sizes not site-verified: the client's sizes are used" ticked
     designer_ok: Mapped[str] = mapped_column(String(120), default="")    # step 5: who approved as designer ("" = not yet)
