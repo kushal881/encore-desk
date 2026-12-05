@@ -156,7 +156,18 @@ button.pin{min-height:0;padding:0;font:inherit;font-weight:700;font-size:12px;cu
 
   {# ---------------- right: the chat ---------------- #}
   <section class="ccard" id="chat" aria-label="{{ 'Production drawing' if mode == 'prod' else 'Change this drawing' }}">
-    <div class="vbar">{% if mode == 'prod' %}<b style="flex-grow:1;font-size:15px">Production drawing</b>{% else %}<b style="flex-grow:1;font-size:15px">Change this drawing</b><span class="tag info">AI assistant</span>{% endif %}</div>
+    <div class="vbar">{% if mode == 'prod' %}<b style="flex-grow:1;font-size:15px">Production drawing</b>{% else %}<span role="tablist" style="flex-grow:1;display:flex;gap:4px"><button type="button" class="vbtn pri" role="tab" aria-selected="true" data-ptab="chat">Chat</button><button type="button" class="vbtn" role="tab" aria-selected="false" data-ptab="details">Details{% set pd = pdetails(l) %}{% if pd.open %} <span class="count">{{ pd.open }}</span>{% endif %}</button></span><span class="tag info">AI assistant</span>{% endif %}</div>
+    {% if mode != 'prod' %}{% set pd = pdetails(l) %}
+    <div id="pdetails" hidden style="padding:12px;display:flex;flex-direction:column;gap:8px;overflow-y:auto">{# v5 N18 step 2: Chat | Details #}
+      <div class="small sub" style="font-weight:600">Quotation line</div>
+      <div class="small">{{ pd.name or '—' }}{% if pd.qty is not none %} · Qty {{ '%g' % pd.qty }}{% endif %}</div>
+      <div class="small"><span class="sub">Area:</span> {{ pd.areas|join(', ') if pd.areas else 'No area' }}</div>
+      {% if pd.fields %}<table class="small">{% for k, v in pd.fields %}<tr><td class="sub" style="padding:2px 8px 2px 0">{{ k }}</td><td style="padding:2px 0">{{ v }}</td></tr>{% endfor %}</table>{% endif %}
+      <div class="small sub" style="font-weight:600">Description lines</div>
+      {% for x in pd.lines %}<div class="small" style="display:flex;gap:6px;align-items:flex-start"><span class="tag {{ x.cls }}" style="min-width:96px;text-align:center">{{ x.status }}</span><span>{{ x.text }}{% if x.said %}<span class="sub"> · {{ x.said }}</span>{% endif %}</span></div>
+      {% else %}<div class="small sub">No description lines.</div>{% endfor %}
+      <a class="vbtn" href="/orders/{{ o.source_ref }}/specify/{{ l.no }}" style="align-self:flex-start">{{ 'Answer %d question%s'|format(pd.open, '' if pd.open == 1 else 's') if pd.open else 'Edit details' }}</a>
+    </div>{% endif %}
     {% if panel %}
     <div style="padding:12px;display:flex;flex-direction:column;gap:8px" id="panel">
       <div class="small" style="background:#F1EFE9;padding:8px 10px;border-radius:8px">{{ panel }}</div>
@@ -271,5 +282,11 @@ document.getElementById('poptext').addEventListener('keydown',function(e){if(e.k
 function fitPage(){if(window.innerWidth<=900){v.style.height='';return;}var de=document.documentElement;
   for(var i=0;i<3;i++){var over=de.scrollHeight-window.innerHeight;if(Math.abs(over)<1)break;var h=Math.max(420,v.getBoundingClientRect().height-over);if(Math.abs(h-v.getBoundingClientRect().height)<1)break;v.style.height=h+'px';}}
 fitPage();window.addEventListener('resize',fitPage);window.addEventListener('load',fitPage);})();
+</script>
+<script>
+(function(){var t=[].slice.call(document.querySelectorAll('[data-ptab]')),d=document.getElementById('pdetails');if(!t.length||!d)return;   /* v5 N18: Chat | Details */
+  var chat=[].slice.call(d.parentNode.children).filter(function(e){return e!==d&&!e.classList.contains('vbar')});
+  t.forEach(function(b){b.addEventListener('click',function(){var det=b.getAttribute('data-ptab')==='details';d.hidden=!det;
+    chat.forEach(function(e){e.style.display=det?'none':''});t.forEach(function(x){var on=x===b;x.classList.toggle('pri',on);x.setAttribute('aria-selected',on?'true':'false')})})})})();
 </script>
 {% endblock %}

@@ -46,6 +46,8 @@ def test_drawings_menu_twelve_products():
     assert "Product 1 · " in p and "Product 12 · Pedestal 12" in p and "To check" in p
     v = c.get(A + "/view/2").text
     assert "Product 2 · 2 of 12 drawn" in v and "Drawing 2 of" not in v                 # the viewer: which product is open
+    assert 'data-ptab="chat"' in v and 'data-ptab="details"' in v and '<div id="pdetails" hidden' in v   # v5 N18: Chat | Details
+    assert "Description lines" in v and ("Edit details" in v or "Answer " in v)
 
 
 def test_status_chips_issued_approved_changes():

@@ -84,7 +84,25 @@ def _designers(current):
     return names + ([current] if current and current not in names else [])
 
 
+def product_details(l):
+    """v5 N18 step 2 (#202): what the Details tab beside the drawing shows, read only: the quotation line, quantity, areas,
+    the values read from the description and every description line with what the desk made of it. Never fails on old data."""
+    from .reading import account
+    read = getattr(l, "read", None) or {}
+    try:
+        lines = account(read, list(getattr(l, "questions", []) or []))
+    except Exception:
+        lines = []
+    words = dict(read="Read", set_aside="Set aside", unclear="Not understood")
+    return dict(name=getattr(l, "name", "") or "", qty=getattr(l, "qty", None), areas=[a.area for a in getattr(l, "areas", []) or [] if a.area],
+                fields=[(k, v) for k, v in (read.get("fields") or {}).items() if v not in (None, "")],
+                lines=[dict(text=x.get("text", ""), status=words.get(x.get("status"), x.get("status") or ""), cls="ok" if x.get("status") == "read" else "dim" if x.get("status") == "set_aside" else "ask",
+                            said=x.get("said", "")) for x in lines],
+                open=int(getattr(l, "open_count", 0) or 0))
+
+
 T.env.globals["qhead"] = head
+T.env.globals["pdetails"] = product_details
 T.env.globals["qmain"] = main_tab
 
 
