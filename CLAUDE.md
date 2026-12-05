@@ -13,6 +13,7 @@ The Encore Prime Furniture drawing desk (live on Railway, served at portal.encor
 ## The v5 build (Kushal 2-Dec-2026): read this before any work
 - **Mockup v5 (approved):** https://claude.ai/artifact/3GKTZi5ScXuzn4yhvMMD3j. Every screen you build must match it.
 - **Build plan (the source of truth):** https://claude.ai/artifact/8nfRAMWx8a21S3ydjbSKRr. Tabs: Links, Plan (easy → hard), Build order (P0–P7 phases and dates), Time, Existing, Automation. Work in **Build order** sequence; a row starts only when its "Go" box is ticked and its dependencies are live. GitHub issues are titled `[v5 Nxx]` / `[v5 Exx]`.
+- **v5 branch (Kushal 4-Dec-2026):** all v5 work goes into the `v5` branch, not `main`. v5 PRs use base `v5` and merge there only after every test passes. Several v5 items may share one PR, to save test waits. `v5` runs on its own Railway test environment (own database, TEST data). The live desk (`main`) stays as it is; `v5` goes into `main` in one step only when Kushal says v5 is ready. Fixes for the live desk still go to `main` as before.
 - **Daily:** 3 hours of build a day, 11 am – 2 pm IST, Mon–Sat. Claude builds, tests and plans; Kushal decides and approves. Each day ends with a short digest: what merged, a 5-line check per PR, what waits for Kushal.
 - **Odoo (read only):** quotations, contacts and addresses, invoices and payments. An advance payment sits only in the ledger until the invoice exists; it is not linked to the quotation before that, so show it as "advance received (ledger)" matched by client, not by quotation.
 

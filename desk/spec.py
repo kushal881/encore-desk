@@ -509,7 +509,7 @@ def _kitchen(engines_dir, order, line, read, answers, serial, finish, issue):
     for hw in spec.get("hardware", []):
         hw["image"] = None
     Lb, Lw = sum(b["w"] for b in base), sum(w_["w"] for w_ in wall)
-    lh, Hb, Db = m["base"].get("leg_h", 100), m["base"].get("H", 740), m["base"].get("D", 580)
+    lh, Hb, Db = m["base"].get("leg_h", 100), m["base"].get("H", 740), m["base"].get("D", 560)
     code = ("%d x %d x %d" % (Lb, Db, lh + Hb) if base else "") + (" + wall units %d x %d x %d" % (Lw, m["wall"].get("D", 350), m["wall"].get("H", 600)) if wall else "")
     spec["item"] = dict(serial="%02d" % serial, product_name=name.split("(")[0].strip(), product_code=code.strip(" +"), qty=int(line.qty))
     if read["area"]:
