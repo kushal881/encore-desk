@@ -75,6 +75,10 @@ def test_tabs_and_messages_old_data_and_empty():
     r = staff.post(A + "/client-message", data={"text": "Next Monday", "back": "https://evil.example/x"}, follow_redirects=False)
     assert r.headers["location"].startswith(A + "/payments")                                                       # no outside redirect
     assert "Next Monday" in c.get(P + "/messages").text and "Next Monday" in history()
+    rv = staff.get(A + "/review").text                                                                              # also under Client approval
+    assert "Messages with the client (portal)" in rv and "When is delivery?" in rv
+    r = staff.post(A + "/client-message", data={"text": "Noted", "back": A + "/review"}, follow_redirects=False)
+    assert r.headers["location"].startswith(A + "/review")
 
 
 def test_order_waits_for_approval_then_po_then_lock(monkeypatch):
