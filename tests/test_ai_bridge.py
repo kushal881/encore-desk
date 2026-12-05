@@ -682,3 +682,90 @@ def test_old_bridge_drawing_without_hinges_gets_them_in_one_click():
     with db.Session() as s:
         o = s.query(db.Order).filter_by(source_ref="Q-2026-10-444").one()
         assert any("hinges listed on the AI drawing" in m.text for m in o.messages)
+
+
+# ---- v5 N25 (desk #193): the AI's parts list built as boards, when the approved engines can -------------------------------
+
+def test_parts_list_built_as_boards_and_falls_back(monkeypatch):
+    """When the approved engines build a parts list as panels, the AI drawing asks for it (joints, drilling, cutting list) and
+    the box says "Built as boards". If the engine refuses that parts list, it is drawn exactly as before; nothing stops."""
+    skip()
+    from desk import aibridge
+    monkeypatch.setattr(aibridge, "has_panel_build", lambda edir: True)
+    j = _pedestal_request("glass shelf in place of the shutter")
+    real, seen = engines.draw, []
+    def draw_(sp, key, edir=None):
+        seen.append(bool(sp["model"].get("panel_build")))
+        if sp["model"].get("panel_build") and len(seen) == 1:
+            raise RuntimeError("parts list: shelf1 is 0 mm thick")
+        return real(sp, key, edir)
+    monkeypatch.setattr(engines, "draw", draw_)
+    STATE["draw"] = dict(said="Glass", remove=["shutter", "handle_shutter"], set=[], hardware=[], sizes=[],
+                         add=[dict(name="glass_shelf", box=[18, 40, 250, 382, 400, 258], mat="acc")])
+    c.post("%s/bridge/3/ai/%d/draw" % (A, j.id))
+    j = job()
+    assert j.status == "drawn", j.error
+    assert seen == [True, False] and not line(3).drawing.spec["model"].get("panel_build")
+    assert "Built as boards" not in c.get(A + "/view/3").text
+    # second time the engine takes it: kept on the drawing and said in the box
+    j = _pedestal_request("glass shelf again")
+    seen.clear(); seen.append("x")                                    # no refusal this time
+    c.post("%s/bridge/3/ai/%d/draw" % (A, j.id))
+    assert job().status == "drawn", job().error
+    d = line(3).drawing
+    assert d.spec["model"].get("panel_build") is True and d.spec["bridge"]["panel_build"] is True
+    v = c.get(A + "/view/3").text
+    assert "Built as boards" in v and 'id="partslist"' in v and "glass shelf" in v
+    if line(3).drawing.files.get("parts"):                            # engines with the part map: the AI's glass shelf boxed in blue
+        assert 'class="aibox"' in v and "Built by the AI: glass shelf" in v
+
+
+def test_parts_list_rules_for_boards():
+    """Only a plain board parts list goes through the panel rules; old engines (no panel build) never get it."""
+    from desk import aibridge
+    b = lambda n, box, **k: dict(name=n, box=box, **k)
+    ok = [b("side_L", [0, 0, 0, 18, 450, 700]), b("side_R", [382, 0, 0, 400, 450, 700]), b("handle", [10, 0, 10, 20, 5, 30], mat="acc")]
+    assert aibridge.panel_build_ok(ok)
+    assert not aibridge.panel_build_ok(ok[:1] + ok[2:])                                 # one board only
+    assert not aibridge.panel_build_ok(ok + [b("top", [0, 0, 700, 400, 450, 760])])     # a 60 mm solid top
+    assert not aibridge.panel_build_ok(ok + [b("side_L", [0, 0, 0, 18, 450, 700])])     # a name used twice
+    assert not aibridge.panel_build_ok(ok + [dict(name="swing", poly=[[0, 0], [1, 1]], z=[0, 0])])
+    assert not aibridge.panel_build_ok([]) and not aibridge.panel_build_ok(None)
+    d = tempfile.mkdtemp(); os.makedirs(os.path.join(d, "tool"))
+    open(os.path.join(d, "tool", "encore_drawing.py"), "w").write("def build_blocks(m):\n    pass\n")
+    assert not aibridge.has_panel_build(d) and not aibridge.has_panel_build(os.path.join(d, "missing"))
+    open(os.path.join(d, "tool", "encore_drawing.py"), "a").write("def panel_blocks(m):\n    pass\n")
+    assert aibridge.has_panel_build(d)
+
+
+def test_parts_table_beside_the_drawing():
+    """v5 N25: the AI's parts list as a table: size, made of, edge band, which boards it joins, hardware. Old and empty data
+    (no blocks, an outline, no band given) show without failing."""
+    from desk import aibridge
+    blocks = [dict(name="side_L", box=[0, 0, 0, 18, 450, 700]), dict(name="top", box=[18, 0, 682, 382, 450, 700], band4=["2", "0.8", "", "2"]),
+              dict(name="shutter1", box=[0, -18, 0, 400, 0, 700], hardware=[dict(item="Soft-close hinge, 0 crank (full overlay)", qty=2)]),
+              dict(name="leg", box=[0, 0, -100, 40, 40, 0], mat="ms"), dict(name="swing", poly=[[0, 0], [1, 1]], z=[0, 0])]
+    t = {r["name"]: r for r in aibridge.parts_table(blocks)}
+    assert t["side L"]["size"] == "700 x 450 x 18" and t["side L"]["band"] == "standard" and set(t["side L"]["joins"].split(", ")) == {"top", "shutter1"}
+    assert t["top"]["band"] == "2 mm / 0.8 mm / none / 2 mm" and "side L" in t["top"]["joins"]
+    assert t["shutter1"]["hardware"] == "Soft-close hinge, 0 crank (full overlay) x 2"
+    assert t["leg"]["made"] == "MS" and t["leg"]["band"] == "" and t["leg"]["joins"] == ""     # MS part: no band, no board joints
+    assert t["swing"]["size"] == ""
+    assert aibridge.parts_table(None) == [] and aibridge.parts_table([]) == []
+
+
+def test_ai_built_parts_boxed_in_blue():
+    """v5 N25 / hard rule 2: the parts the AI added or moved are boxed in blue on the drawing page; a whole AI product boxes
+    every part; old AI drawings (no marks) and drawings without a part map show none."""
+    from desk import aibridge
+    base = [dict(name="side_L", box=[0, 0, 0, 18, 450, 700]), dict(name="shelf1", box=[18, 0, 300, 382, 450, 318])]
+    out = aibridge.apply_edits(base, dict(remove=[], set=[dict(name="shelf1", box=[18, 0, 350, 382, 450, 368])],
+                                          add=[dict(name="glass_shelf", box=[18, 40, 250, 382, 400, 258], mat="acc")]))
+    assert [b["name"] for b in out if b.get("ai")] == ["shelf1", "glass_shelf"] and not out[0].get("ai")
+    pm = [dict(part="shelf1", view="front", box=[0.1, 0.2, 0.3, 0.22]), dict(part="side_L", view="front", box=[0.05, 0.1, 0.06, 0.5]),
+          dict(part="glass_shelf", view="title", box=[0, 0, 1, 1]), dict(part="glass_shelf", view="iso", box=[0.7, 0.3, 0.8, 0.31])]
+    got = aibridge.ai_boxes(out, pm)
+    assert [(g["name"], g["x"], g["y"]) for g in got] == [("shelf1", 10.0, 20.0), ("glass shelf", 70.0, 30.0)]
+    assert len(aibridge.ai_boxes(base, pm, "new")) == 2                        # a whole product drawn by the AI: every part
+    assert aibridge.ai_boxes(base, pm) == []                                   # old AI drawing: no marks, no boxes
+    assert aibridge.ai_boxes(out, None) == [] and aibridge.ai_boxes(None, pm) == []
