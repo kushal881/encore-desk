@@ -20,7 +20,8 @@
     <div class="small">Status: {% if odoo.on %}<span class="tag ok" id="odoo-state">Connected</span>{% else %}<span class="tag bad" id="odoo-state">Not connected</span>{% endif %}</div>
     {% if odoo.on %}<div class="small">Odoo: {{ odoo.host or '—' }}{% if odoo.db %} · database {{ odoo.db }}{% endif %}</div>
     {% if odoo.status %}<div class="sub small" id="odoo-status">{{ odoo.status }}</div>{% endif %}
-    {% endif %}
+    {% else %}<div class="sub small">Set ODOO_URL and ODOO_KEY in Railway to connect.</div>{% endif %}
+    <div class="small">Read only: never writes to Odoo.</div>
     <div id="odoo-sync" style="display:flex;flex-direction:column;gap:6px;border-top:1px solid #EEECE6;padding-top:8px;margin-top:4px">
       <div style="font-weight:600">Clients, contacts and addresses</div>
       <div class="small">Copied from Odoo{% if odoo.minutes %} every {{ odoo.minutes }} minutes{% endif %}: {{ odoo.n_clients }} clients, {{ odoo.n_contacts }} contacts, {{ odoo.n_addresses }} addresses.</div>
@@ -33,7 +34,7 @@
 
   <div class="card" id="email" style="gap:10px">
     <div style="font-weight:600;font-size:17px">Email check</div>
-    <div class="small">SMTP_PASSWORD in Railway: {% if mail_on %}<span class="tag ok" id="smtp-state">set</span>{% else %}<span class="tag bad" id="smtp-state">not set</span>{% endif %}</div>
+    <div class="small">SMTP_PASSWORD in Railway: {% if mail_on %}<span class="tag ok" id="smtp-state">set</span>{% else %}<span class="tag bad" id="smtp-state">not set</span> No email can go out. Add the Google app password of {{ smtp_user }} in Railway as SMTP_PASSWORD.{% endif %}</div>
     <div class="sub small">Sent from {{ sender }}</div>
     {% if result %}<div class="card" role="status" id="email-result" style="border-color:{{ '#0E6B5C' if result.startswith('Test email sent') else '#B91C1C' }};background:{{ '#F3FAF8' if result.startswith('Test email sent') else '#FDE8E8' }};padding:8px 12px">{{ result }}</div>{% endif %}
     <form method="post" action="/settings/test-email" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">

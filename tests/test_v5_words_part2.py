@@ -76,7 +76,7 @@ def test_old_bridge_drawing_shows_plain_words():
         h = c.get(url).text
         assert not BANNED.search(h), (url, BANNED.search(h).group(0))
     h = c.get(A + "/products").text
-    assert "Drawn by" in h and ">Engine<" not in h and ">Bridge<" not in h
+    assert ">Size<" in h and ">Engine<" not in h and ">Bridge<" not in h
 
 
 def test_empty_values_no_drawing_and_no_area():

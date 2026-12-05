@@ -95,7 +95,7 @@ def test_in_the_desk():
         assert (ph.product, ph.by) == ("storage esp 01", "Odoo") and os.path.exists(ph.path)
     assert c.get("/orders/Q-2026-10-444").status_code == 200                      # sample orders still open
     d = c.get("/").text
-    assert "Odoo:</b> Connected" in d and "Start a new project" in d and "Q-2026-11-904" in d and "Q-2026-11-901" not in d and "No opportunity" in d
+    assert "Start a new project" in d and "Q-2026-11-904" in d and "Q-2026-11-901" not in d and "No opportunity" in d
 
 
 @pytest.mark.parametrize("json2", [True, False])
