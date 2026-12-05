@@ -350,6 +350,10 @@ class EngineRequest(Base):
     decided_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     note: Mapped[str] = mapped_column(Text, default="")
     option: Mapped[str] = mapped_column(String(4), default="")            # A: this client only (product file) | B: engine change
+    group_key: Mapped[str] = mapped_column(String(200), default="")      # v5 N24: the same improvement asked again is one request
+    cases: Mapped[list] = mapped_column(JSON, default=list)               # v5 N24: every product that needed it [{ref, no, text, by, at}]
+    parts: Mapped[list] = mapped_column(JSON, default=list)               # v5 N24: the parts the AI built (parts list table)
+    picture: Mapped[str] = mapped_column(Text, default="")                # v5 N24: the AI drawing's picture (path on the server)
 
 
 class ChangeRequest(Base):
@@ -543,6 +547,36 @@ class ProdPreview(Base):
     engine_version: Mapped[str] = mapped_column(String(80), default="")
     made_by: Mapped[str] = mapped_column(String(120), default="")
     made_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class BuildAck(Base):
+    """v5 N20: an answer to one item of the hidden build check of a drawing. Amber items are confirmed by the designer; a red
+    item is kept as it is only by Kushal or Sushil. An answer holds for the drawing made at drawing_at (a redraw asks again)."""
+    __tablename__ = "build_ack"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    line_id: Mapped[int] = mapped_column(ForeignKey("order_line.id"))
+    drawing_at: Mapped[str] = mapped_column(String(40), default="")
+    key: Mapped[str] = mapped_column(String(200))
+    state: Mapped[str] = mapped_column(String(20), default="confirmed")       # confirmed (amber) | kept (red, admin)
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class HelpAsk(Base):
+    """v5 N13: "I'm not sure" -> Ask someone. A person drawing asks Kushal or Sushil about a question or a build-check item of
+    one product; the answer comes back to the product's chat."""
+    __tablename__ = "help_ask"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_ref: Mapped[str] = mapped_column(String(80))
+    line_no: Mapped[int] = mapped_column(default=0)
+    about: Mapped[str] = mapped_column(String(220), default="")              # q:<question id> | b:<build-check key>
+    topic: Mapped[str] = mapped_column(Text, default="")                    # the question or check, as shown
+    note: Mapped[str] = mapped_column(Text, default="")
+    asked_by: Mapped[str] = mapped_column(String(120), default="")
+    asked_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    answer: Mapped[str] = mapped_column(Text, default="")
+    answered_by: Mapped[str] = mapped_column(String(120), default="")
+    answered_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class PortalMessage(Base):

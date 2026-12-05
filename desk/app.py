@@ -602,6 +602,10 @@ def _why_not_ready(l):
         return "a change request is waiting for yes or no"
     if not l.drawing or l.drawing.status != "preview":
         return "no preview" if not l.drawing else "it could not be drawn"
+    from . import buildcheck                                            # v5 N20: the hidden build check
+    why = buildcheck.blocking(l)
+    if why:
+        return why
     return _old_engine(l)
 
 
@@ -611,6 +615,7 @@ SHORT_WHY = (("approved by the client, locked", "locked"), ("Accept or Undo", "a
              ("finishes not set", "finishes"), ("questions to answer", "questions"), ("a description line answered", "hand check"),
              ("a change request is waiting", "change to confirm"), ("it could not be drawn", "can't be drawn"),
              ("no preview", "no preview"), ("it was drawn with drawing version", "draw again (new version)"),
+             ("the build check found", "to fix"), ("the build check has", "to confirm"),
              ("it was drawn with engines", "draw again (new version)"))                                   # old wording
 
 
@@ -1248,13 +1253,16 @@ def view(request: Request, ref: str, no: int, rev: int = 0, s: int = 1, mode: st
         pinned = {p_["id"] for p_ in qpins}
         qopen = [dict(id=q_.id, text=q_.text, options=[o_ for o_ in (q_.options or []) if o_][:6], pin=q_.id in pinned,
                       rejected=q_.rejected) for q_ in l.questions if not q_.answer]
+    from . import buildcheck                                          # v5 N20: the hidden build check (red / amber)
+    build = buildcheck.items(l) if mode == "client" and not rev_q else dict(state="none", list=[], red=0, amber=0)
+    bpins = buildcheck.pins(build, _part_map(l, skey)) if mode == "client" and sheet == 1 and not rev_q else []
     ai_boxes = []                                                     # v5 N25: the parts the AI built, boxed in blue on sheet 1
     if bx and bx.get("is_ai") and mode == "client" and sheet == 1 and not rev_q and l.drawing is not None:
         ai_boxes = __import__("desk.aibridge", fromlist=["ai_boxes"]).ai_boxes(((l.drawing.spec or {}).get("model") or {}).get("blocks"), _part_map(l, skey), bx.get("kind") or "change")
     from . import sketch as _sketch
     sk = _sketch.box(l) if mode == "client" else None                  # #103 part 6: Read this sketch
     return T.TemplateResponse(request, "view.html", ctx(user, o=o, l=l, tab="p%d" % l.no, sh=sh, src=sh["src"], title=sh["title"], shown=sh["r"], key=skey, base_key=sh["key"],
-                              bx=bx, bridge_check=bridge.CHECK, sk=sk, qpins=qpins, qopen=qopen, ai_boxes=ai_boxes,
+                              bx=bx, bridge_check=bridge.CHECK, sk=sk, qpins=qpins, qopen=qopen, ai_boxes=ai_boxes, build=build, bpins=bpins, may_keep=bridge._is_admin(user), asks=askhelp.for_line(ref, no), explain=askhelp.explain,
                               panel=_panel_state(o, l, sh, mode), perm_wait=_perm_waiting(o, l), turns=turns, cmp=cmp_, box=box, ai_on=assistant.configured(),
                               rev_q=rev_q, mode=mode, prod=prod, img=img, big=big, sheet=sheet, pages=pages, url=url, step=step, steps=viewer.STEPS,
                               prev_no=drawn[i - 1] if i > 0 else None, next_no_=drawn[i + 1] if i + 1 < len(drawn) else None, count=len(drawn), pos=i + 1,
@@ -1608,7 +1616,8 @@ def approvals(request: Request, tab: str = "engine", show: int = 0, user=User):
         chg_ = s.scalars(select(db.ChangeRequest).order_by(db.ChangeRequest.id.desc())).all()
         tasks = s.scalars(select(db.Task).order_by(db.Task.id.desc()).limit(30)).all()
     rows = {"engine": [dict(kind="engine", id=r.id, title=r.text, product=r.product, order_ref=r.order_ref, asked_by=r.asked_by, at=r.asked_at,
-                            status=r.status, option=r.option, decided_by=r.decided_by, note=r.note) for r in eng],
+                            status=r.status, option=r.option, decided_by=r.decided_by, note=r.note,
+                            cases=list(r.cases or []), parts=list(r.parts or []), picture=bool(r.picture)) for r in eng],   # v5 N24
             "after": [dict(kind="after_approval", id=r.id, title=r.text, product=r.product, order_ref=r.order_ref, asked_by=r.asked_by, at=r.asked_at,
                            status=r.status, option="", decided_by=r.decided_by, note=r.note, line_no=r.line_no) for r in chg_ if r.kind == "after_approval"],
             "revision": [dict(kind="revision", id=r.id, title=r.text, product=r.product, order_ref=r.order_ref, asked_by=r.asked_by, at=r.asked_at,
@@ -1618,8 +1627,22 @@ def approvals(request: Request, tab: str = "engine", show: int = 0, user=User):
     counts = {k: sum(1 for x in v if x["status"] == "asked") for k, v in rows.items()}
     sel = next((x for x in rows[tab] if x["id"] == show), None) or next((x for x in rows[tab] if x["status"] == "asked"), None) or (rows[tab][0] if rows[tab] else None)
     from .layoutapprove import needs as _layout_needs
-    return T.TemplateResponse(request, "approvals.html", ctx(user, layouts=[x for x in _layout_needs(user) if x["text"].startswith("Layout to approve")], nav="appr", tab=tab, tabs=APPROVAL_TABS, rows=rows[tab], counts=counts, sel=sel,
+    helps = askhelp.open_asks() if bridge._is_admin(user) else []     # v5 N13: questions from the team
+    return T.TemplateResponse(request, "approvals.html", ctx(user, helps=helps, layouts=[x for x in _layout_needs(user) if x["text"].startswith("Layout to approve")], nav="appr", tab=tab, tabs=APPROVAL_TABS, rows=rows[tab], counts=counts, sel=sel,
                               can=auth.can_decide(user, sel["kind"]) if sel else False, tasks=tasks))
+
+
+@app.get("/approvals/engine/{rid}/picture")
+def improvement_picture(rid: int, user=User):
+    """v5 N24: the picture of the drawing an improvement request was written from."""
+    if auth.level(user) == "staff":
+        raise HTTPException(403)
+    with db.Session() as s:
+        r = s.get(db.EngineRequest, rid)
+        p = r.picture if r else ""
+    if not p or not os.path.exists(p):
+        raise HTTPException(404)
+    return FileResponse(p)
 
 
 @app.post("/approvals/{kind}/{rid}/{decision}")
@@ -1676,6 +1699,20 @@ def _perm_waiting(o, l):
         return s.scalars(select(db.ChangeRequest).where(db.ChangeRequest.kind == "after_approval", db.ChangeRequest.order_ref == o.source_ref,
                                                         db.ChangeRequest.line_no == l.no, db.ChangeRequest.status == "asked")
                          .order_by(db.ChangeRequest.id.desc())).first()
+
+
+@app.post("/orders/{ref}/view/{no}/buildcheck")
+def buildcheck_ack(ref: str, no: int, key: str = Form(...), user=User):
+    """v5 N20: confirm an amber item of the build check, or keep a red one as it is (Kushal or Sushil only)."""
+    from . import buildcheck
+    o = load(ref)
+    l = next((x for x in o.lines if x.no == no), None)
+    if l is None or l.drawing is None:
+        raise HTTPException(404)
+    why = buildcheck.ack(l, key, user, bridge._is_admin(user))
+    if why:
+        raise HTTPException(403 if "Only Kushal" in why else 400, why)
+    return RedirectResponse(_view_url(ref, no) + "#checks", status_code=303)
 
 
 @app.post("/orders/{ref}/view/{no}/permission")
@@ -2962,6 +2999,8 @@ def dict2rev(r, sp):
 
 
 from . import aibridge                                                # issue #95: AI bridge drawings
+from . import askhelp                                                 # v5 N13: I'm not sure -> Ask someone
+app.include_router(askhelp.router)
 from . import review as _review                                       # v5 N12: Client approval (desk)
 app.include_router(_review.router)
 app.include_router(aibridge.router)
