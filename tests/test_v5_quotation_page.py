@@ -191,3 +191,18 @@ def test_i_product_subtab_opens_the_product_that_needs_work():
     r = c.get(A + "/product", follow_redirects=False)
     assert r.status_code == 303 and re.search(r"/orders/%s/(view|specify)/[1-3]$" % REF, r.headers["location"])
     assert c.get("/orders/NO-SUCH-REF/product").status_code == 404                  # empty value: unknown quotation
+
+
+def test_j_details_tab_beside_the_drawing():
+    """N18 step 2: Chat | Details beside the drawing; Details is read only and says what the desk read from each line.
+    Old data and empty values: a product with no description shows 'No description lines'."""
+    from desk import quotepage
+    from types import SimpleNamespace
+    pd = quotepage.product_details(SimpleNamespace(name="Pedestal", qty=2.0, areas=[], read={}, questions=[], open_count=0))
+    assert pd["lines"] == [] and pd["fields"] == [] and pd["areas"] == [] and pd["open"] == 0
+    pd = quotepage.product_details(SimpleNamespace())                              # nothing at all: still a page
+    assert pd["name"] == "" and pd["qty"] is None
+    from desk.app import load
+    l = next(x for x in load(REF).lines if x.no == 1)
+    pd = quotepage.product_details(l)
+    assert pd["name"] == l.name and all(x["status"] in ("Read", "Set aside", "Not understood") for x in pd["lines"])
