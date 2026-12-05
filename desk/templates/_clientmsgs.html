@@ -1,0 +1,11 @@
+{# v5 N21: the client's general portal messages and Encore's answers, on the desk; `back` is the page to return to #}
+<section class="card" id="clientmsgs" aria-label="Messages with the client" style="display:flex;flex-direction:column;gap:6px">
+  <b>Messages with the client (portal)</b>
+  {% for m in cmsgs %}<div style="align-self:{{ 'flex-end' if m.side == 'encore' else 'flex-start' }};max-width:85%;background:{{ '#EEF7F4' if m.side == 'encore' else '#F1EFE9' }};border-radius:10px;padding:6px 10px">
+    <div class="small"><b>{{ m.who }}</b>{% if m.side == 'client' %} (client){% endif %} · {{ m.at|when }}</div><div>{{ m.text }}</div></div>
+  {% else %}<div class="sub small">No general messages from the client.</div>{% endfor %}
+  <form method="post" action="/orders/{{ o.source_ref }}/client-message" class="row" style="gap:8px">
+    <input type="hidden" name="back" value="{{ back }}">
+    <label for="cm" style="position:absolute;left:-9999px">Write to the client</label>
+    <input id="cm" name="text" required placeholder="Write to the client (shows on their portal)" style="flex:1 1 240px"><button class="btn sm">Send</button></form>
+</section>

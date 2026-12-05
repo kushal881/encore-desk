@@ -1,0 +1,13 @@
+{# v5 N22: changes asked to a locked order; `side` is who is looking (encore | client); the other side answers #}
+{% for c in st.changes %}<div class="row" style="gap:8px;padding:6px 0;border-top:1px solid #F0EEE8;flex-wrap:wrap">
+  <span style="flex:1 1 260px"><b>{{ 'Encore' if c.side == 'encore' else 'Client' }}</b> ({{ c.by }}): {{ c.text }}</span>
+  {% if c.status == 'asked' and c.side != side %}
+    <form method="post" action="{{ base }}/order/change/{{ c.id }}/accept"><button class="btn sm">Accept</button></form>
+    <form method="post" action="{{ base }}/order/change/{{ c.id }}/decline"><button class="btn sm">Decline</button></form>
+  {% else %}<span class="tag">{{ 'Waiting for an answer' if c.status == 'asked' else c.status|capitalize }}{% if c.answered_by %} · {{ c.answered_by }}{% endif %}</span>{% endif %}
+</div>{% endfor %}
+{% if st.locked and not st.open_change %}
+<form method="post" action="{{ base }}/order/change" class="row" style="gap:8px;margin-top:6px">
+  <label for="chg" style="position:absolute;left:-9999px">Ask for a change to the order</label>
+  <input id="chg" name="text" required placeholder="Ask for a change to the order (what and why)" style="flex:1 1 240px"><button class="btn sm">Ask</button></form>
+{% endif %}

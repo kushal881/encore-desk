@@ -2962,6 +2962,8 @@ def dict2rev(r, sp):
 
 
 from . import aibridge                                                # issue #95: AI bridge drawings
+from . import review as _review                                       # v5 N12: Client approval (desk)
+app.include_router(_review.router)
 app.include_router(aibridge.router)
 from . import sketch as _sketch_mod                                   # issue #95 / #103 part 6: Read this sketch
 app.include_router(_sketch_mod.router)
@@ -2986,3 +2988,6 @@ from .prodsets import router as _prodsets                            # v5 N23: t
 app.include_router(_prodsets)
 from .cutedit import router as _cutedit                              # v5 N27: the cutting layout editor
 app.include_router(_cutedit)
+from . import portalmsg as _portalmsg, ordering as _ordering          # v5 N21 portal Messages, N22 Order and payments
+app.include_router(_portalmsg.router)
+app.include_router(_ordering.router)
