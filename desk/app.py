@@ -2365,6 +2365,13 @@ def make_sets(request: Request, ref: str, kind: str, job_order: str = Form(""), 
     if o.quote_open:                                                   # screen 8: drawings and quotation must match first
         from .quotes import lock_reason
         raise HTTPException(400, lock_reason(o.id))
+    line_sets(o, kind, job_order, job_order_date, deadline, joinery, user)
+    return _after(request, ref)
+
+
+def line_sets(o, kind, job_order="", job_order_date="", deadline="", joinery="", user=None, only=None):
+    """Makes the production / subcontractor drawings of the order's issued products (only: those product numbers).
+    -> (made [text], failed [text]). Raises HTTPException when the deadline is missing. v5 N23 uses it for a production set."""
     details = dict(job_order=job_order.strip() or o.job_order or "TBC", job_order_date=job_order_date.strip() or "TBC", deadline=deadline.strip() or "TBC")
     made, failed, made_sets = [], [], []
     deadline = deadline.strip() or (o.delivery_date if kind == "PRODUCTION" else "")
@@ -2379,7 +2386,7 @@ def make_sets(request: Request, ref: str, kind: str, job_order: str = Form(""), 
             s.get(db.Order, o.id).job_order = job_order.strip()[:80]
         for l in o.lines:
             r = l.last_rev
-            if r is None:
+            if r is None or (only is not None and l.no not in only):
                 continue
             prev = s.scalars(select(db.ProductionSet).where(db.ProductionSet.line_id == l.id, db.ProductionSet.kind == kind, db.ProductionSet.revision_id == r.id)
                              .order_by(db.ProductionSet.id.desc())).first()
@@ -2434,7 +2441,9 @@ def make_sets(request: Request, ref: str, kind: str, job_order: str = Form(""), 
             storage.keep(f.get("pdf"), "%s/Other/Production/%d-%s" % (folder, ps_.id, storage.safe(f.get("name") or os.path.basename(f.get("pdf", "")))))
         if ps_.drilling:
             storage.keep(ps_.drilling, "%s/Other/Production/%d-Drilling list.xlsx" % (folder, ps_.id))
-    return _after(request, ref)
+    return made, failed
+
+
 
 
 @app.post("/orders/{ref}/bom")
@@ -2992,6 +3001,8 @@ def dict2rev(r, sp):
 from . import aibridge                                                # issue #95: AI bridge drawings
 from . import askhelp                                                 # v5 N13: I'm not sure -> Ask someone
 app.include_router(askhelp.router)
+from . import review as _review                                       # v5 N12: Client approval (desk)
+app.include_router(_review.router)
 app.include_router(aibridge.router)
 from . import sketch as _sketch_mod                                   # issue #95 / #103 part 6: Read this sketch
 app.include_router(_sketch_mod.router)
@@ -3012,6 +3023,8 @@ app.include_router(_layoutsend)
 app.include_router(_layoutportal)
 from .quotepage import router as _quotepage                          # v5 N11: the quotation header, locked steps, Start early
 app.include_router(_quotepage)
+from .prodsets import router as _prodsets                            # v5 N23: the Production tab and production sets
+app.include_router(_prodsets)
 from . import portalmsg as _portalmsg, ordering as _ordering          # v5 N21 portal Messages, N22 Order and payments
 app.include_router(_portalmsg.router)
 app.include_router(_ordering.router)

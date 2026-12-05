@@ -464,6 +464,23 @@ class ProductionSet(Base):
     drilling_note: Mapped[str] = mapped_column(Text, default="")         # holes counted, or why it could not be made
 
 
+class ProdBatch(Base):
+    """v5 N23 (mockup v5, Quotation > Production): a production set, picked from the approved drawings of a quotation (S1, S2 ...).
+    Holds what the engines made for the products in it: the complete BOM, a BOM per product, the cutting diagrams, the panel
+    and board labels; the production and department drawings are the products' own production sets. revs = {product no:
+    revision id} it was made from: when a product has a newer revision the set is flagged to be made again (redo)."""
+    __tablename__ = "prod_batch"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("order_.id"))
+    no: Mapped[int] = mapped_column(Integer, default=1)
+    revs: Mapped[dict] = mapped_column(JSON, default=dict)
+    files: Mapped[dict] = mapped_column(JSON, default=dict)             # {complete_bom, product_bom: {no: path}, cutting, labels, boardlabels}
+    errors: Mapped[dict] = mapped_column(JSON, default=dict)            # {part: reason} for what could not be made
+    note: Mapped[str] = mapped_column(Text, default="")
+    made_by: Mapped[str] = mapped_column(String(120), default="")
+    made_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class ProdChange(Base):
     """A construction change on a product's production drawing (screen 11): frame, supports, joinery, hardware placement,
     edge band, cut sizes. Allowed only when the client drawing stays exactly as approved. Before release it changes the
@@ -501,6 +518,9 @@ class Mark(Base):
     turn_id: Mapped[int] = mapped_column(Integer, default=0)            # issue #82: the AI message it went out with (0 = a chip not sent yet)
     client_no: Mapped[int] = mapped_column(Integer, default=0)          # issue #94: the number the client saw (1, 2, 3 in their request); 0 = staff marker / old data
     ask_id: Mapped[int] = mapped_column(Integer, default=0)             # issue #94: the client's change request (approval record) it was sent with
+    decision: Mapped[str] = mapped_column(String(20), default="")          # v5 N12: "" | accepted | edited | not (a client's point, decided by Encore)
+    decision_text: Mapped[str] = mapped_column(Text, default="")          # v5 N12: the point as edited by Encore
+    decided_by: Mapped[str] = mapped_column(String(120), default="")
 
 
 class Review(Base):
