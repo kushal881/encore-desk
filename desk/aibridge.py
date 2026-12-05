@@ -381,13 +381,13 @@ def apply_edits(base, reply):
             continue
         nb = dict(b)
         if b["name"] in sets:
-            nb.update(box=[float(v) for v in sets[b["name"]]["box"]][:6], mat=sets[b["name"]].get("mat", b.get("mat", "board")))
+            nb.update(box=[float(v) for v in sets[b["name"]]["box"]][:6], mat=sets[b["name"]].get("mat", b.get("mat", "board")), ai=True)
         out.append(nb)
     names = {b["name"] for b in out}
     for b in reply.get("add") or []:
         nm = b["name"] if b["name"] not in names else "%s_%d" % (b["name"], len(out) + 1)
         names.add(nm)
-        out.append(dict(name=nm, box=[float(v) for v in b["box"]][:6], mat=b.get("mat", "board"), overall=bridgecheck.counts_in_overall(nm),
+        out.append(dict(name=nm, ai=True, box=[float(v) for v in b["box"]][:6], mat=b.get("mat", "board"), overall=bridgecheck.counts_in_overall(nm),
                         rgb=next((x.get("rgb") for x in base if x.get("mat") == b.get("mat", "board") and x.get("rgb")), [120, 101, 79])))
     for b in out:
         if len(b["box"]) != 6 or any(b["box"][i + 3] <= b["box"][i] for i in range(3)):
@@ -669,6 +669,23 @@ def parts_table(blocks):
         hw = ", ".join("%s x %s" % (h.get("item", ""), h.get("qty", 1)) for h in b.get("hardware") or [] if h.get("item"))
         rows.append(dict(name=n.replace("_", " "), size=size, made=made, band=band, joins=", ".join(j.replace("_", " ") for j in joins), hardware=hw))
     return rows
+
+
+def ai_boxes(blocks, part_map, kind="change"):
+    """v5 N25 / hard rule 2: where the parts the AI built sit on the sheet, as blue boxes: [dict(x, y, w, h, name)] in % of the
+    sheet. A change marks the parts it added or moved ("ai" on the block); a whole product drawn by the AI marks every part.
+    Old drawings (no "ai" marks) and drawings without a part map show none."""
+    if not blocks or not part_map:
+        return []
+    names = {b.get("name") for b in blocks if b.get("ai") or kind == "new"}
+    out = []
+    for q in part_map:
+        if q.get("part") not in names or q.get("view") not in ("front", "side", "top", "iso") or q.get("kind") in ("hole", "bore", "drill", "opening"):
+            continue
+        x0, y0, x1, y1 = q["box"]
+        out.append(dict(x=round(x0 * 100, 2), y=round(y0 * 100, 2), w=round(max(x1 - x0, 0.004) * 100, 2), h=round(max(y1 - y0, 0.004) * 100, 2),
+                        name=q["part"].replace("_", " ")))
+    return out
 
 
 def has_panel_build(edir):

@@ -716,6 +716,8 @@ def test_parts_list_built_as_boards_and_falls_back(monkeypatch):
     assert d.spec["model"].get("panel_build") is True and d.spec["bridge"]["panel_build"] is True
     v = c.get(A + "/view/3").text
     assert "Built as boards" in v and 'id="partslist"' in v and "glass shelf" in v
+    if line(3).drawing.files.get("parts"):                            # engines with the part map: the AI's glass shelf boxed in blue
+        assert 'class="aibox"' in v and "Built by the AI: glass shelf" in v
 
 
 def test_parts_list_rules_for_boards():
@@ -750,3 +752,20 @@ def test_parts_table_beside_the_drawing():
     assert t["leg"]["made"] == "MS" and t["leg"]["band"] == "" and t["leg"]["joins"] == ""     # MS part: no band, no board joints
     assert t["swing"]["size"] == ""
     assert aibridge.parts_table(None) == [] and aibridge.parts_table([]) == []
+
+
+def test_ai_built_parts_boxed_in_blue():
+    """v5 N25 / hard rule 2: the parts the AI added or moved are boxed in blue on the drawing page; a whole AI product boxes
+    every part; old AI drawings (no marks) and drawings without a part map show none."""
+    from desk import aibridge
+    base = [dict(name="side_L", box=[0, 0, 0, 18, 450, 700]), dict(name="shelf1", box=[18, 0, 300, 382, 450, 318])]
+    out = aibridge.apply_edits(base, dict(remove=[], set=[dict(name="shelf1", box=[18, 0, 350, 382, 450, 368])],
+                                          add=[dict(name="glass_shelf", box=[18, 40, 250, 382, 400, 258], mat="acc")]))
+    assert [b["name"] for b in out if b.get("ai")] == ["shelf1", "glass_shelf"] and not out[0].get("ai")
+    pm = [dict(part="shelf1", view="front", box=[0.1, 0.2, 0.3, 0.22]), dict(part="side_L", view="front", box=[0.05, 0.1, 0.06, 0.5]),
+          dict(part="glass_shelf", view="title", box=[0, 0, 1, 1]), dict(part="glass_shelf", view="iso", box=[0.7, 0.3, 0.8, 0.31])]
+    got = aibridge.ai_boxes(out, pm)
+    assert [(g["name"], g["x"], g["y"]) for g in got] == [("shelf1", 10.0, 20.0), ("glass shelf", 70.0, 30.0)]
+    assert len(aibridge.ai_boxes(base, pm, "new")) == 2                        # a whole product drawn by the AI: every part
+    assert aibridge.ai_boxes(base, pm) == []                                   # old AI drawing: no marks, no boxes
+    assert aibridge.ai_boxes(out, None) == [] and aibridge.ai_boxes(None, pm) == []
