@@ -1,16 +1,48 @@
+{# v5 N11 (desk #194, mockup v5 "Quotation"): Clients › client › quotation, the main tabs, the 7-step bar with the Next line,
+   and the Drawings sub-tabs. Every old address keeps its page; it only opens under its new tab. #}
+{% set qh = qhead(o) %}{% set mt = qmain(tab) %}{% set R = '/orders/' ~ o.source_ref %}
 <nav class="subnav" aria-label="This order">
-  <a href="/">Dashboard</a><span aria-hidden="true">&rsaquo;</span>
-  <b>{{ o.source_ref }}</b> <span class="sub crumbname" title="{{ o.client.name }}">{{ o.client.name }}</span>
+  <a href="/clients">Clients</a><span aria-hidden="true">&rsaquo;</span>
+  {% if qh.client_id %}<a class="crumbname" href="/clients/{{ qh.client_id }}" title="{{ o.client.name }}">{{ o.client.name }}</a>{% else %}<span class="sub crumbname" title="{{ o.client.name }}">{{ o.client.name }}</span>{% endif %}<span aria-hidden="true">&rsaquo;</span>
+  <b>{{ o.source_ref }}</b>
   <span style="flex-grow:1;flex-shrink:1;min-width:0"></span>
-  <a class="tab {{ 'on' if tab == 'overview' }}" href="/orders/{{ o.source_ref }}">Order summary</a>
-  <a class="tab {{ 'on' if tab == 'files' }}" href="/orders/{{ o.source_ref }}/files" {% if tab == 'files' %}aria-current="page"{% endif %}>Files</a>
-  {% if has_layout(o) %}<a class="tab {{ 'on' if tab == 'layout' }}" href="/orders/{{ o.source_ref }}/layout">Layout</a>{% endif %}
-  <a class="tab {{ 'on' if (tab or '')[:1] == 'p' }}" href="/orders/{{ o.source_ref }}/products" {% if (tab or '')[:1] == 'p' %}aria-current="page"{% endif %}>Products and drawings</a>
-  <a class="tab {{ 'on' if tab == 'specify' }}" href="/orders/{{ o.source_ref }}/specify">Fill in product details</a>
-  <a class="tab {{ 'on' if tab == 'work' }}" href="/orders/{{ o.source_ref }}/work">Client conversation{% if o.client_open %} <span class="count" title="The client asked for changes">{{ o.client_open }}</span>{% endif %}</a>
-  <a class="tab {{ 'on' if tab == 'issue' }}" href="/orders/{{ o.source_ref }}/issue">Send to client</a>
-  <a class="tab {{ 'on' if tab == 'changes' }}" href="/orders/{{ o.source_ref }}/changes">Odoo quotation changes{% if o.quote_open %} <span class="count">{{ o.quote_open }}</span>{% endif %}</a>
+  <a class="tab {{ 'on' if mt == 'files' }}" href="{{ R }}/files" {% if mt == 'files' %}aria-current="page"{% endif %}>Files</a>
+  {% if has_layout(o) %}<a class="tab {{ 'on' if mt == 'layout' }}" href="{{ R }}/layout" {% if mt == 'layout' %}aria-current="page"{% endif %}>Layout</a>{% endif %}
+  <a class="tab {{ 'on' if mt == 'drawings' }}" href="{{ R }}/products" {% if mt == 'drawings' %}aria-current="page"{% endif %}>Drawings{% if o.quote_open %} <span class="count" title="The Odoo quotation changed">{{ o.quote_open }}</span>{% endif %}</a>
+  <a class="tab {{ 'on' if mt == 'approval' }}" href="{{ R }}/work" {% if mt == 'approval' %}aria-current="page"{% endif %}>Client approval{% if o.client_open %} <span class="count" title="The client asked for changes">{{ o.client_open }}</span>{% endif %}</a>
+  {% for k, t in (('payments', 'Order and payments'), ('production', 'Production')) %}
+  <a class="tab {{ 'on' if mt == k }} {{ 'lock' if k in qh.locks }}" href="{{ R }}/{{ k }}" {% if mt == k %}aria-current="page"{% endif %}{% if k in qh.locks %} title="{{ qh.locks[k] }}"{% endif %}>{{ t }}{% if k in qh.locks %} <span class="small">(locked)</span>{% endif %}</a>
+  {% endfor %}
 </nav>
+<div class="qbar" role="region" aria-label="Where this quotation stands">
+  <ol class="qsteps">
+    {% for t in qh.steps %}<li class="{{ 'now' if loop.index0 == qh.step else 'done' if loop.index0 < qh.step else '' }}"{% if loop.index0 == qh.step %} aria-current="step"{% endif %}><span class="dot">{% if loop.index0 < qh.step %}&#10003;{% else %}{{ loop.index }}{% endif %}</span>{{ t }}</li>{% endfor %}
+  </ol>
+  <div class="qnext small"><span class="sub">Deliver:</span> {{ qh.deliver or '—' }}{% if qh.invoice %} · <span class="sub">Invoice:</span> {{ qh.invoice }}{% endif %} · {{ qh.products }} product{{ '' if qh.products == 1 else 's' }}
+    <span style="flex-grow:1"></span>
+    <a class="btn sm" href="{{ R }}/changes">Odoo quotation</a>
+    <a class="btn sm {{ 'primary' if tab == 'overview' }}" href="{{ R }}" {% if tab == 'overview' %}aria-current="page"{% endif %}>Project details and actions</a></div>
+</div>
+{% if mt == 'drawings' %}
+<nav class="dsub" aria-label="Drawings">
+  {% for k, t, u in (('products', 'Products', '/products'), ('specify', 'Fill in product details', '/specify'), ('issue', 'Send to client', '/issue'), ('changes', 'Odoo quotation changes', '/changes')) %}
+  {% if k != 'changes' or o.quote_open or tab == 'changes' %}<a class="{{ 'on' if tab == k or (k == 'products' and (tab or '')[:1] == 'p' and tab != 'products' and (tab or '')[1:].isdigit()) }}" href="{{ R }}{{ u }}" {% if tab == k %}aria-current="page"{% endif %}>{{ t }}{% if k == 'changes' and o.quote_open %} <span class="count">{{ o.quote_open }}</span>{% endif %}</a>{% endif %}
+  {% endfor %}
+</nav>
+{% endif %}
+<style>
+.subnav a.tab.lock{color:#A9A6A0}
+.qbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;padding:6px 24px;background:#fff;border-bottom:1px solid #E3E1DA}
+.qsteps{list-style:none;display:flex;flex-wrap:wrap;gap:2px 14px;margin:0;padding:0}
+.qsteps li{display:flex;align-items:center;gap:6px;font-size:12px;color:#5B5F66}
+.qsteps .dot{width:20px;height:20px;border-radius:10px;background:#F1EFE9;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600}
+.qsteps li.done{color:#0E6B5C}.qsteps li.done .dot{background:#E3F1EE}.qsteps li.now{color:#17191C;font-weight:600}.qsteps li.now .dot{background:#17191C;color:#fff}
+.qnext{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1 1 360px;min-width:0}
+.dsub{display:flex;flex-wrap:wrap;gap:2px;padding:0 24px;background:#fff;border-bottom:1px solid #E3E1DA}
+.dsub a{padding:8px 12px;color:#5B5F66;font-weight:500;font-size:13px;border-bottom:2px solid transparent;text-decoration:none}
+.dsub a.on{color:#0E6B5C;border-bottom-color:#0E6B5C}
+@media(max-width:820px){.qbar,.dsub{padding-left:14px;padding-right:14px}}
+</style>
 
 {% if o.quote_open and tab != 'changes' %}<div role="alert" style="background:#FDE8E8;color:#B91C1C;padding:10px 24px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-bottom:1px solid #F5C2C2">
   <b>Odoo quotation: {{ o.quote_open }} change{{ '' if o.quote_open == 1 else 's' }} to handle.</b> <span>Issue and production are locked.</span>
