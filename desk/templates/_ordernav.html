@@ -29,7 +29,7 @@
       <label class="sub" for="qd-des">Designer</label><select id="qd-des" name="designer"><option value="">Not set</option>{% for n in qh.designers %}<option {{ 'selected' if n == o.designer }}>{{ n }}</option>{% endfor %}</select>
       <label class="sub" for="qd-by">Needed by</label><input id="qd-by" type="date" name="needed_by" value="{{ o.needed_by or '' }}">
       <label class="sub" for="qd-br">Brief for the designer</label><textarea id="qd-br" name="brief" rows="2">{{ o.brief or '' }}</textarea>
-      <span></span><span><button class="sm primary">Save</button></span>
+      <span></span><span><button class="sm primary">Save details</button></span>
     </form>
     <div class="qacts">
       <form method="post" action="{{ R }}/recheck"><button class="sm">Check Odoo again</button></form>
