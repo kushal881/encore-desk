@@ -1978,9 +1978,6 @@ def send_to_client(request: Request, ref: str, folder_no: str = Form(""), nos: s
         return _back(ref, "Fill in To, Subject and Message.")
     if nos.strip() == "none":
         return _back(ref, "Tick at least one drawing to send.")
-    from .layout import gate as _layout_gate
-    if _layout_gate(load(ref)) == "open" and re.findall(r"\d+", nos):  # v5 N29: a layout not approved yet keeps new drawings back
-        return _back(ref, "The layout is not approved by the client yet. Send the layout first, or mark No layout needed.")
     if re.findall(r"\d+", nos):
         try:
             issue(ref, folder_no=folder_no, nos=nos, back="issue", user=user)
@@ -3039,3 +3036,5 @@ app.include_router(_ordering.router)
 
 from . import library as _library                                          # v5 N28: Product library
 app.include_router(_library.router)
+from . import layoutsync as _layoutsync                                    # Kushal 06-Dec-2026: layout and quotation in step
+app.include_router(_layoutsync.router)

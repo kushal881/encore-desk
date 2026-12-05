@@ -37,7 +37,7 @@ def test_without_odoo_standard_items_show():
     h = c.get("/library?c=Seating").text
     assert "Linear workstation" not in h
     one = c.get("/library/sws_linear").text
-    assert "1050 / 1200 / 1350 / 1500" in one and "Chair space 700 from the desk edge" in one and "Not in Odoo" in one
+    assert "1050 / 1200 / 1350 / 1500" in one and "1000 behind the user to a wall, 1500 back to back" in one and "Not in Odoo" in one
     assert c.get("/library/snothing").status_code == 404
     assert "No product found." in c.get("/library?q=zzzz").text
 

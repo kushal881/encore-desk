@@ -28,6 +28,19 @@
   {% if i <= far %}<a role="listitem" href="?step={{ k }}" class="lstep {{ 'on' if k == step }} {{ 'done' if i < far }}" style="text-decoration:none" {{ 'aria-current=step' if k == step }}><b>{{ '&#10003;'|safe if i < far else loop.index }}</b>{{ label }}</a>
   {% else %}<span role="listitem" class="lstep" title="{{ 'Comes next' if i <= far + 1 else 'Not reached yet' }}" style="opacity:.6"><b>{{ loop.index }}</b>{{ label }}</span>{% endif %}{% endfor %}
 </div>
+{% if lay and rows %}{% set lc = layout_compare(o, lay) %}
+<div class="card" id="lsync" style="flex-direction:row;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;margin:0 0 8px">
+  <span class="small" style="font-weight:600">Quotation and layout</span>
+  {% if lc.q_missing %}<span class="tag ask" title="{% for l, k in lc.q_missing %}Product {{ l.no }} · {{ l.name }}&#10;{% endfor %}">{{ lc.q_missing|length }} quotation product{{ 's' if lc.q_missing|length != 1 }} not on the layout</span>
+  {% if may %}<form method="post" action="/orders/{{ o.source_ref }}/layout/from-quote" style="display:flex;gap:4px;align-items:center">
+    <label class="sr" for="fqroom">Room</label><select id="fqroom" name="room" style="min-height:32px">{% for r in rows %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select>
+    <button class="sm" style="white-space:nowrap">Add to the brief</button></form>{% endif %}{% endif %}
+  {% if lc.l_missing %}<span class="tag ask" title="{% for g in lc.l_missing %}{{ g.qty }} x {{ g.name }} {{ g.L }} x {{ g.D }}&#10;{% endfor %}">{{ lc.l_missing|length }} layout product{{ 's' if lc.l_missing|length != 1 }} not in the quotation</span>
+  {% if may %}<form method="post" action="/orders/{{ o.source_ref }}/layout/to-products"><button class="sm" style="white-space:nowrap">Add to the drawings</button></form>{% endif %}{% endif %}
+  {% if not lc.q_missing and not lc.l_missing %}<span class="tag ok">In step</span>{% endif %}
+  <span style="flex-grow:1"></span>
+  {% if may %}<form method="post" action="/orders/{{ o.source_ref }}/draw"><input type="hidden" name="back" value="products"><button class="sm primary" style="white-space:nowrap">Make product drawings</button></form>{% endif %}
+</div>{% endif %}
 <div class="lw">
   <section class="lplan" aria-label="Floor plan">
     <div class="tools">

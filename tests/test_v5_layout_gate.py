@@ -1,6 +1,6 @@
-"""v5 N29 (Kushal 5-Dec-2026): the Layout step comes before the product drawings go to the client. Covers: an old order
+"""v5 N29 (Kushal 5-Dec-2026): the Layout step comes before the product drawings go to the client, as a warning only (Kushal 06-Dec-2026). Covers: an old order
 with no layout (tab shown, Send page asks, sending is not blocked), "No layout needed" and its undo, a layout not approved
-by the client (new drawings wait), an approved layout (no banner), and an empty value (no_layout empty = not marked).
+by the client (warned, still sent), an approved layout (no banner), and an empty value (no_layout empty = not marked).
 Needs no engines."""
 import os, sys, tempfile
 os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(tempfile.mkdtemp(), "t.sqlite3")
@@ -43,9 +43,9 @@ def test_layout_before_drawings():
         s.add(db.Layout(order_id=o.id, status="approval", by="test")); s.commit()
     assert layout.gate(order()) == "open"
     s = c.get(A + "/issue").text
-    assert "Layout: not approved by the client yet." in s
+    assert "Layout: not approved by the client yet." in s and "You can still send." in s
     r = c.post(A + "/send", data={"to": "x@example.com", "subject": "s", "body": "b", "nos": "1"}, follow_redirects=False)
-    assert r.status_code == 303 and "layout%20is%20not%20approved" in r.headers["location"]
+    assert "layout" not in r.headers.get("location", "").lower()           # Kushal 06-Dec-2026: a warning only, never a stop
     # approved by the client: no banner
     with db.Session() as s:
         lay = s.query(db.Layout).one(); lay.status, lay.client_ok = "approved", "Mr Singh"; s.commit()
@@ -58,7 +58,8 @@ def test_layout_rules_on_standards():
     assert "Layout rules" in h and "Back to back: 1500" in h and "Every seat reaches an exit" in h
     with db.Session() as s:
         r = {x.key: x for x in s.query(db.Standard).filter_by(kind="rule")}
-        assert r["rule_b2b"].confirmed and not r["rule_dead_end"].confirmed        # Kushal's 03-Dec rules confirmed; proposals draft
+        assert r["rule_b2b"].confirmed and r["rule_dead_end"].confirmed and "rule_seat_run" not in r   # answered 06-Dec: kept / dropped
+        assert "only when the client asks" in r["rule_wheelchair"].item.lower() and "1200 between table edges" in r["rule_cafe"].item
         n = len(r)
     c.get("/standards")
     with db.Session() as s:

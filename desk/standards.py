@@ -93,6 +93,17 @@ SEED = [
     ("clearance", "window_access", "In front of windows and AC units", "", "", "", 600, None, ""),
     ("clearance", "sofa_centre_table", "Sofa to centre table", "", "", "", 400, 450, ""),
     ("clearance", "seating_path", "Walking path round a seating group", "", "", "", 900, None, ""),
+    # Kushal 06-Dec-2026 (layout rules, answered one by one)
+    ("clearance", "back_to_back", "Back to back: desk edge to desk edge", "", "", "", 1500, None, "1350-1499 tight"),
+    ("clearance", "exit_path", "Every seat to an exit: passage at least", "", "", "", 900, None, ""),
+    ("clearance", "dead_end", "Dead-end passage at most", "", "", "", 6000, None, ""),
+    ("clearance", "two_exits_over", "Two ways out when a room holds more than (people)", "", "", "", 50, None, ""),
+    ("clearance", "cafe_gap", "Cafeteria: between table edges (chairs both sides)", "", "", "", 1200, None, ""),
+    ("clearance", "counter_front", "Clear in front of a serving / reception counter", "", "", "", 1200, None, ""),
+    ("clearance", "ceiling_spare", "Full-height storage: spare under the beam / false ceiling", "", "", "", 100, None, ""),
+    ("clearance", "meeting_seat", "Meeting table length per seat", "", "", "", 700, None, "600 least"),
+    ("clearance", "power_reach", "Workstation cluster to a floor power / data point, at most", "", "", "", 1500, None, ""),
+    ("clearance", "wheelchair_turn", "Wheelchair turning space (only when the client asks)", "", "", "", 1500, None, "route 900 wide"),
     ("limit", "shelf_span_18", "18 mm shelf span (else a support)", "", "", "", 900, 800, "preferred 800"),
     ("limit", "top_span_25", "25 mm table top between legs without a mid support", "", "", "", 1800, None, ""),
     ("limit", "top_overhang", "Top overhang past a leg / frame", "", "", "", 300, None, ""),
@@ -111,18 +122,65 @@ SEED += [("layer", "layer_%d" % (i + 1), words, "", "", "", None, None, role) fo
 FIELDS = ("item", "l", "d", "h", "value", "preferred", "note")
 
 
+# Kushal's decisions of 06-Dec-2026: applied once to rows nobody has edited by hand since they were seeded.
+DECIDED = {
+    "chair_zone": dict(item="Behind a user: desk edge to a wall / storage / column / other furniture", value=1000, preferred=None, note="900-999 tight"),
+    "storage_front": dict(item="In front of storage with shutters / drawers", value=600, preferred=None, note="900 when it opens into a passage"),
+    "conference_wall": dict(item="Conference / meeting: table edge to wall", value=1050, preferred=None, note="900-1049 tight"),
+    "secondary_aisle": dict(item="Secondary passage", value=900, preferred=None, note=""),
+    "main_aisle": dict(item="Main passage: entry to exits, cabins and meeting rooms", value=1200, preferred=1500, note=""),
+}
+DECIDED_BY = "Kushal 06-Dec-2026"
+NEW_DECIDED = {"back_to_back", "exit_path", "dead_end", "two_exits_over", "cafe_gap", "counter_front", "ceiling_spare", "meeting_seat", "power_reach", "wheelchair_turn"}
+RULES_DECIDED = {           # key -> (new text or None, confirmed); "" text = rule dropped
+    "seat_run": ("", False),
+    "cabin_small": ("Cabins: always ask which manager table (no size picked from the room)", True),
+    "storage_front": ("Door swings clear; 600 in front of storage shutters, 900 when the storage opens into a passage; 450 for drawers", True),
+    "tall_window": ("Mid / full-height storage not in front of a window, AC unit, DB or shaft (600 access); low storage may sit under a window", True),
+    "wheelchair": ("Only when the client asks: one wheelchair route 900 wide with a 1500 turning space at the cafeteria and toilets", True),
+    "cafe": ("1200 between table edges with chairs; 1200 serving passage at the counter", True),
+    "delivery": ("Biggest part fits the lift, stairs and door, else knock-down (a warning, never a stop)", True),
+    "recommend": ("Library products, standard size first, every pick shows why; custom items allowed, marked custom", True),
+}
+
+
 def seed(s):
-    """Adds the draft rows that are missing (by key). Rows already there are never changed."""
-    have = {x.key for x in s.scalars(select(db.Standard))}
+    """Adds the rows that are missing (by key). Rows already there are never changed, except once for Kushal's decisions of
+    06-Dec-2026 on rows nobody edited by hand (still "draft" / "proposed")."""
+    rows = {x.key: x for x in s.scalars(select(db.Standard))}
+    have = set(rows)
+    for key, f in DECIDED.items():
+        x = rows.get(key)
+        if x is not None and x.changed_by.startswith("draft"):
+            s.add(db.StandardLog(standard_id=x.id, item=x.item, field="value", old=str(x.value), new=str(f["value"]), by=DECIDED_BY))
+            for k, v in f.items():
+                setattr(x, k, v)
+            x.confirmed, x.changed_by = True, DECIDED_BY
+    for key, (text, ok) in RULES_DECIDED.items():
+        x = rows.get("rule_" + key)
+        if x is None or not (x.changed_by.startswith("proposed") or x.changed_by.startswith("Kushal 03")):
+            continue
+        if text == "":
+            s.delete(x)                                                   # dropped by Kushal
+        else:
+            x.item, x.confirmed, x.changed_by = text, ok, DECIDED_BY
+    for x in rows.values():                                               # every other proposed rule was answered "yes"
+        if x.kind == "rule" and x.changed_by.startswith("proposed"):
+            x.confirmed, x.changed_by = True, DECIDED_BY
     n = 0
     for i, (kind, key, item, l, d, h, value, pref, note) in enumerate(SEED):
         if key not in have:
-            s.add(db.Standard(kind=kind, key=key, item=item, l=l, d=d, h=h, value=value, preferred=pref, note=note, order=i, confirmed=False, changed_by="draft (#102)"))
+            x = db.Standard(kind=kind, key=key, item=item, l=l, d=d, h=h, value=value, preferred=pref, note=note, order=i, confirmed=False, changed_by="draft (#102)")
+            if key in DECIDED or key in NEW_DECIDED:
+                for k, v in DECIDED.get(key, {}).items():
+                    setattr(x, k, v)
+                x.confirmed, x.changed_by = True, DECIDED_BY
+            s.add(x)
             n += 1
     for i, (key, rule, area) in enumerate(RULES):
-        if "rule_" + key not in have:
-            s.add(db.Standard(kind="rule", key="rule_" + key, item=rule, note=area, order=1000 + i, confirmed=key in CONFIRMED_RULES,
-                              changed_by="Kushal 03-Dec-2026" if key in CONFIRMED_RULES else "proposed (v5 N30)"))
+        text = RULES_DECIDED.get(key, (rule,))[0]
+        if "rule_" + key not in have and text:
+            s.add(db.Standard(kind="rule", key="rule_" + key, item=text, note=area, order=1000 + i, confirmed=True, changed_by=DECIDED_BY))
             n += 1
     return n
 
