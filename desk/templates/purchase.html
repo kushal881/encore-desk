@@ -22,6 +22,5 @@
       <span class="sub">Page {{ page + 1 }} of {{ pages }}</span>
       <a class="btn sm" aria-label="Next page" href="?page={{ [page + 1, pages - 1]|min }}{{ qs }}">›</a><a class="btn sm" aria-label="Last page" href="?page={{ pages - 1 }}{{ qs }}">»</a></div>{% endif %}
   </div>
-  <div class="sub small">Bought-out items are the quotation lines with the Odoo route Buy (not Manufacture), and every chair. Services, installation and transport are not listed.</div>
 </div>
 {% endblock %}

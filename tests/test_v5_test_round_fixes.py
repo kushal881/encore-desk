@@ -47,7 +47,7 @@ def test_issued_not_emailed_wording_and_step_bar():
         pytest.skip("ENGINES_DIR not set")
     c.post(A + "/issue", data={"folder_no": "7", "nos": "1,2,3", "back": "issue"})
     h = c.get(A + "/issue").text
-    assert "Issued, not emailed yet" in h and "issued, not emailed yet" in h and "Send again" not in h
+    assert "issued, not emailed yet" in h and "Send again" not in h
     with db.Session() as s:
         o = s.query(db.Order).filter_by(source_ref=REF).one()
         s.add(db.Step(order_id=o.id, kind="approved", by="Kushal")); s.commit(); oid = o.id

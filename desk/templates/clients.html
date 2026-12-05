@@ -26,6 +26,5 @@
       <span class="sub">Page {{ page + 1 }} of {{ pages }}</span>
       <a class="btn sm" aria-label="Next page" href="?page={{ [page + 1, pages - 1]|min }}{{ qs }}">›</a><a class="btn sm" aria-label="Last page" href="?page={{ pages - 1 }}{{ qs }}">»</a></div>{% endif %}
   </div>
-  <div class="sub small">Clients, contacts and addresses are added or changed in Odoo only.</div>
 </div>
 {% endblock %}

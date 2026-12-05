@@ -5,7 +5,6 @@
   <div class="card">
     <h1 style="margin:0 0 6px;font-size:22px">Drawing improvements</h1>
     <div style="font-weight:600">Ask for a drawing improvement</div>
-    <div class="sub">Use this when the desk cannot draw a product or a detail. The administrator decides. Nothing changes in any drawing until the improvement is built and approved.</div>
     <form class="row" method="post" action="/engine-requests">
       <label class="sr" for="t">What should the desk be able to draw</label>
       <input type="text" id="t" name="text" required placeholder="For example: conference table with a wire box in the centre">
@@ -29,7 +28,7 @@
       <tr><th>Request</th><th>Asked by</th><th>Status</th><th>{{ 'Decision' if is_admin else 'Note' }}</th></tr>
       {% for r in rows %}
       <tr>
-        <td><b>{{ r.text }}</b>{% if r.product %}<div class="sub small">Product: {{ r.product }}</div>{% endif %}{% if r.order_ref %}<div class="sub small">Order <a href="/orders/{{ r.order_ref }}">{{ r.order_ref }}</a></div>{% endif %}</td>
+        <td><b>{{ r.text }}</b>{% if r.product %}<div class="sub small">Product: {{ r.product }}</div>{% endif %}{% if r.order_ref %}<div class="sub small">Order <a href="/orders/{{ r.order_ref }}/products">{{ r.order_ref }}</a></div>{% endif %}</td>
         <td class="small">{{ r.asked_by }}<div class="sub">{{ r.asked_at|when }}</div></td>
         <td><span class="tag {{ {'asked':'ask','approved':'info','engine_work':'info','built':'ok','declined':'dim'}[r.status] }}">{{ {'asked':'Waiting for decision','approved':'Approved' ~ (', this client only' if r.option == 'A' else ', to be built'),'engine_work':'Being built','built':'Built and live','declined':'Declined'}[r.status] }}</span>
           {% if r.decided_by %}<div class="sub small">{{ r.decided_by }}, {{ r.decided_at|when }}</div>{% endif %}</td>

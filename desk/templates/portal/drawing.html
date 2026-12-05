@@ -76,7 +76,7 @@ main{max-width:1440px}
       </div>
     </div>
     <div class="pbar" style="border-top:1px solid #EEECE6;border-bottom:0">
-      <span class="sub small" style="flex-grow:1">{% if d.status != 'approved' %}Click anywhere on the drawing to add a marker with your comment.{% else %}This drawing is approved and locked for manufacturing.{% endif %}{% if d.finishes %} · Finishes: {% for u, c in d.finishes %}{{ c }}{{ ', ' if not loop.last }}{% endfor %}{% endif %}</span>
+      <span class="sub small" style="flex-grow:1">{% if d.status != 'approved' %}Click the drawing where something should change.{% else %}This drawing is approved and locked for manufacturing.{% endif %}{% if d.finishes %} · Finishes: {% for u, c in d.finishes %}{{ c }}{{ ', ' if not loop.last }}{% endfor %}{% endif %}</span>
       <a href="{{ base }}/d/{{ d.r.id }}/pdf" target="_blank" rel="noopener">Open PDF</a>
     </div>
   </section>

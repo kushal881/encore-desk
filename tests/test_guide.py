@@ -38,14 +38,12 @@ def test_pages():
     assert "Getting started" in h and "Contents" in h and "Directors Guide" not in h
     assert c.get("/guide/directors").status_code == 403 and c.get("/guide/nope").status_code == 404
     assert 'href="/guide" class="item' in c.get("/").text
-    assert "New here?" in c.get("/").text
-    c.post("/guide/dismiss")
-    assert "New here?" not in c.get("/").text                           # hidden for this person only
+    assert "New here?" not in c.get("/").text                           # v5: no guide card on the dashboard (Settings > Guide)
     h = c.get("/new").text
     assert 'href="/guide/staff#start-a-project"' in h                    # the "?" next to the title
     as_(1)                                                              # the administrator: both guides
     assert "Directors Guide" in c.get("/guide").text and "Approvals" in c.get("/guide/directors").text
-    assert "Directors guide" in c.get("/").text                         # the card points admins at their guide
+    assert 'href="/guide"' in c.get("/settings").text                   # Settings > Guide
     assert 'href="/guide/directors#approvals"' in c.get("/approvals").text
     as_(2)                                                              # the secondary administrator reads it too
     assert c.get("/guide/directors").status_code == 200

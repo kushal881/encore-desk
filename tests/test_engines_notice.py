@@ -50,12 +50,12 @@ def test_check_rules(repo, capsys):
 def test_notice_for_administrators_only(repo, monkeypatch):
     c.post("/login/dev/1")                                                     # Kushal, administrator
     h = c.get("/").text
-    assert BANNER not in h and POPUP not in h and "checks for a newer approved version every hour" in h
+    assert BANNER not in h and POPUP not in h and "In use:" in c.get("/settings").text      # v5: engines card under Settings
     assert "Check for a new approved version" not in h                          # the old button is gone
 
     repo["tag"] = "v17"; engines.check_newer()
     h = c.get("/").text
-    assert "Engines v17 is ready." in h and POPUP in h and 'action="/engines/refresh"' in h
+    assert POPUP in h and "Engines v17 is ready." in c.get("/settings").text and 'action="/engines/refresh"' in c.get("/settings").text
     assert POPUP in c.get("/orders/Q-2026-10-444").text                         # the popup shows on any page
 
     c.post("/logout"); c.post("/login/dev/2")                                  # a drawing user: nothing
@@ -72,7 +72,7 @@ def test_notice_for_administrators_only(repo, monkeypatch):
     assert r.headers["location"] == "/orders/Q-2026-10-444"
     assert c.post("/engines/dismiss", headers={"referer": "https://evil.example//x"}, follow_redirects=False).headers["location"] == "/"
     h = c.get("/").text
-    assert POPUP not in h and "Engines v17 is ready." in h
+    assert POPUP not in h and "Engines v17 is ready." in c.get("/settings").text
     repo["tag"] = "v18"; engines.check_newer()
     assert POPUP in c.get("/").text and "Engines v18" in c.get("/").text
 
@@ -94,7 +94,7 @@ def test_notice_for_administrators_only(repo, monkeypatch):
     monkeypatch.setattr(engines, "_download", lambda v: "/engines/" + v)
     r = c.post("/engines/refresh", follow_redirects=False)
     assert r.status_code == 303 and engines.VERSION == "v17" and engines.NEWER == ""
-    h = c.get("/").text
+    h = c.get("/settings").text
     assert BANNER not in h and POPUP not in h and "v17" in h
     with db.Session() as s:
         assert s.query(db.Revision).filter_by(number="Encore-Nov-2026-07-01").one().engine_version == "v16"

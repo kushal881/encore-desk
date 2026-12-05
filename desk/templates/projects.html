@@ -3,18 +3,13 @@
 {% block body %}
 <div class="page">
   <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
-    <div style="flex-grow:1"><div class="sub small">Design · all drawing projects</div><h1 style="margin:0;font-size:22px">Projects</h1></div>
-    <a class="btn" href="/new#remake">Past orders / Remake</a>
-    <a class="btn primary big" href="/new">New project</a>
+    <h1 style="margin:0;font-size:22px;flex-grow:1">Design</h1>
+    <a class="btn" href="/new#remake">Remake</a>
+    <a class="btn" href="/new">New project</a>
   </div>
-  <div class="tiles" role="list" aria-label="Projects by stage">
-    {% for label in steps %}{% set i = loop.index %}
-    <a role="listitem" class="tile {{ 'on' if stage == i }}" style="flex:1 1 120px;padding:10px 12px{% if stage == i %};background:#E3F1EE{% endif %}"
-       href="/projects?show={{ 'Completed' if i == 8 else ('Active' if show == 'Completed' else show) }}&stage={{ 0 if stage == i else i }}&sp={{ sp|urlencode }}&q={{ q|urlencode }}"
-       aria-label="{{ counts[i-1] }} projects at {{ i }} {{ label }}. {{ 'Show all stages' if stage == i else 'Show only these' }}.">
-      <div class="sub small">{{ i }} {{ label }}</div><div class="n" style="font-size:22px">{{ counts[i-1] }}</div></a>
-    {% endfor %}
-  </div>
+  <nav class="row" aria-label="Quotations by stage" style="gap:6px;flex-wrap:wrap">
+    {% for k, t, n in chips %}<a class="btn sm{{ ' primary' if f == k }}" href="/projects?f={{ k }}&show={{ show }}&q={{ q|urlencode }}"{% if f == k %} aria-current="page"{% endif %}>{{ t }} {{ n }}</a>{% endfor %}
+  </nav>
   <div class="card">
     <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
       <div style="font-weight:600;flex-grow:1">{{ title }} ({{ rows|length }})</div>
@@ -38,17 +33,15 @@
     </form>
     {% if rows %}
     <div class="scroll"><table>
-      <tr><th>Project</th><th>Folder</th><th>Stage</th><th>Drawings</th><th>Needs attention</th><th>Last activity</th><th></th></tr>
+      <tr><th>Quotation</th><th>Client</th><th>Products</th><th>Stage</th><th>Needs attention</th><th>Updated</th></tr>
       {% for r in rows %}
       <tr>
-        <td><b>{{ r.client }}</b>{% if r.archived %} <span class="tag dim" title="{{ r.archived_reason }}">Archived</span>{% endif %}{% if r.bridge %} <span class="tag info" title="{{ r.bridge }} product{{ 's' if r.bridge > 1 }} with parts drawn by the AI">AI drew parts</span>{% endif %}<div class="sub small">{{ r.ref }}{% if r.salesperson %} · {{ r.salesperson }}{% endif %}</div></td>
-        <td class="small">{{ r.folder or '—' }}</td>
-        <td style="min-width:150px"><div class="small" style="font-weight:600;color:{{ '#0E6B5C' if r.st == 8 else '#3A3E45' }}">{{ r.stage }}{% if r.check %} <span class="sub" style="font-weight:400">· {{ r.check }}</span>{% endif %}</div>
-          <div style="display:flex;gap:2px;margin-top:4px" aria-hidden="true">{% for x in steps %}<span style="flex:1;height:5px;border-radius:2px;background:{{ '#0E6B5C' if loop.index < r.st or r.st == 8 else ('#D97706' if loop.index == r.st else '#E3E1DA') }}"></span>{% endfor %}</div></td>
-        <td>{{ r.done }} / {{ r.total }}</td>
+        <td style="white-space:nowrap"><a href="/orders/{{ r.ref }}/products">{{ r.ref }}</a>{% if r.archived %} <span class="tag dim" title="{{ r.archived_reason }}">Archived</span>{% endif %}</td>
+        <td>{{ r.client }}{% if r.bridge %} <span class="tag info" title="{{ r.bridge }} product{{ 's' if r.bridge > 1 }} with parts drawn by the AI">AI drew parts</span>{% endif %}</td>
+        <td>{{ r.total }}</td>
+        <td><span class="tag {{ 'ok' if r.key in ('approved', 'production', 'completed') else 'info' if r.key == 'sent' else 'ask' }}" title="{{ r.stage }}{% if r.check %} · {{ r.check }}{% endif %}">{{ r.stage_text }}</span></td>
         <td>{% if r.flag %}<span class="tag {{ 'bad' if 'change' in r.flag.lower() or 'request' in r.flag.lower() or 'could not' in r.flag else 'ask' }}">{{ r.flag }}</span>{% endif %}</td>
         <td class="sub small" style="white-space:nowrap">{{ r.last|when }}</td>
-        <td><a class="btn" href="/orders/{{ r.ref }}" style="padding:6px 14px">Open</a></td>
       </tr>
       {% endfor %}
     </table></div>

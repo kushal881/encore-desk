@@ -4,11 +4,17 @@
 {# v5 N10 (mockup v5, Client): Quotations, Details, Contacts, Addresses. Read from the desk's Odoo copy (N08); nothing is
    written to Odoo. Portal access per contact applies to every quotation of the client (Kushal 4-Dec-2026, desk #191);
    emails are changed in Odoo only. #}
+<style>
+.tabs .tab{display:inline-flex;align-items:center;min-height:38px;padding:0 14px;border:1px solid #D6D3CA;border-radius:10px;background:#fff;color:#17191C;text-decoration:none;font-weight:600;font-size:14px}
+.tabs .tab.on{background:#17191C;border-color:#17191C;color:#fff}
+a.chip{display:inline-flex;align-items:center;min-height:30px;padding:0 12px;border:1px solid #D6D3CA;border-radius:16px;background:#fff;color:#17191C;text-decoration:none;font-size:13px}
+a.chip.on{background:#E3F1EE;border-color:#0E6B5C;color:#0E6B5C;font-weight:600}
+</style>
 <div class="page">
   <div class="sub small"><a href="/clients">Clients</a> › {{ c.name }}</div>
   <div class="card" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px">
     <div style="flex-grow:1"><h1 style="margin:0;font-size:20px">{{ c.name }}</h1>
-      <div class="sub">{% if c.gst %}GSTIN {{ c.gst }} · {% endif %}{{ quots|length }} quotation{{ 's' if quots|length != 1 }} · {{ 'kept in step with Odoo' if c.odoo_id else 'made on the desk from a quotation; matched to Odoo at the next sync' }}</div></div>
+      <div class="sub">{% if c.gst %}GSTIN {{ c.gst }} · {% endif %}{{ quots|length }} quotation{{ 's' if quots|length != 1 }}</div></div>
     <div style="display:flex;flex-wrap:wrap;gap:6px">{% for k, t, cl in chips %}{% if counts[k] %}<span class="tag {{ cl }}">{{ counts[k] }} {{ t|lower }}</span>{% endif %}{% endfor %}</div>
   </div>
   <div class="tabs" role="tablist" style="display:flex;flex-wrap:wrap;gap:6px">
@@ -26,7 +32,7 @@
     <div class="scroll"><table>
       <tr><th>Quotation</th><th>Delivery site</th><th style="text-align:right">Products</th><th>Stage</th><th>Updated</th></tr>
       {% for x in rows %}
-      <tr><td style="white-space:nowrap"><a href="/orders/{{ x.ref }}"><b>{{ x.ref }}</b></a></td><td class="small">{{ x.site or '—' }}</td>
+      <tr><td style="white-space:nowrap"><a href="/orders/{{ x.ref }}/products"><b>{{ x.ref }}</b></a></td><td class="small">{{ x.site or '—' }}</td>
         <td style="text-align:right">{{ x.products }}</td><td><span class="tag {{ labels[x.stage][1] }}">{{ labels[x.stage][0] }}</span></td>
         <td class="sub small" style="white-space:nowrap">{{ (x.updated|when)[:11] }}</td></tr>
       {% else %}

@@ -71,7 +71,7 @@ def test_b_every_old_address_opens_under_its_tab():
     d = head("/issue")
     assert 'class="on" href="%s/issue" aria-current="page">Send to client<' % A in d
     s = head()                                                                     # the summary page, its panel open
-    assert 'class="btn sm primary" href="%s" aria-current="page">Summary' % A in s and '<details class="qdetails" open>' in s
+    assert "Summary</a>" not in s and '<details class="qdetails" open>' in s      # v5 UI trim: no Summary button
     assert '<details class="qdetails">' in head("/products")                       # folded on every other tab
 
 

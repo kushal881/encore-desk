@@ -71,7 +71,7 @@ def test_project():
     h = c.get(A).text
     assert "Waiting for the client&#39;s approval" in h and "Record approval" in h and ">Waiting</div>" not in h
     d = c.get("/").text
-    assert "<th>Next</th>" in d and "Waiting for the client&#39;s approval &rsaquo;" in d
+    assert "Your next steps" in d and "Q-2026-10-444/products" in d            # v5: the dashboard is tiles + next steps
 
 
 def test_remove():

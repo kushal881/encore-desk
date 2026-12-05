@@ -43,7 +43,10 @@ def rows_for(o):
     for l in sorted(o.lines, key=lambda x: x.no):
         key, text, cls = status_of(o, l)
         areas = [a.area for a in getattr(l, "areas", [])] or [NO_AREA]
+        mdl = (((l.drawing.spec or {}).get("model") or {}) if getattr(l, "drawing", None) is not None else {})
+        sz = (mdl.get("L"), mdl.get("D"), mdl.get("H")) if all(mdl.get(k) for k in "LDH") else (((getattr(l, "read", None) or {}).get("size")) or ())
         out.append(dict(no=l.no, name=l.name.split("(")[0].strip(), area=areas[0], areas=", ".join(areas), qty=l.qty,
+                        size="L%s D%s H%s" % tuple(sz[:3]) if len(sz) >= 3 else "",
                         by="AI" if getattr(l, "bridge", False) else ("Desk" if l.drawing is not None or l.revisions else "—"),
                         key=key, text=text, cls=cls, bridge=bool(getattr(l, "bridge", False)), url="/orders/%s/view/%d" % (o.source_ref, l.no) if (l.drawing or l.revisions) else "/orders/%s/specify/%d" % (o.source_ref, l.no),
                         pick=key not in ("approved", "cancelled"),                  # approved / locked: shown, never ticked

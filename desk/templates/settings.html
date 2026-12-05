@@ -20,12 +20,11 @@
     <div class="small">Status: {% if odoo.on %}<span class="tag ok" id="odoo-state">Connected</span>{% else %}<span class="tag bad" id="odoo-state">Not connected</span>{% endif %}</div>
     {% if odoo.on %}<div class="small">Odoo: {{ odoo.host or '—' }}{% if odoo.db %} · database {{ odoo.db }}{% endif %}</div>
     {% if odoo.status %}<div class="sub small" id="odoo-status">{{ odoo.status }}</div>{% endif %}
-    {% else %}<div class="sub small">The desk uses its sample quotations until ODOO_URL and ODOO_KEY are set in Railway.</div>{% endif %}
-    <div class="small">Reads: quotations, customers, contacts, addresses, invoices and payments.</div>
-    <div class="small">Never writes: quotations and customers are made only in Odoo.</div>
+    {% else %}<div class="sub small">Set ODOO_URL and ODOO_KEY in Railway to connect.</div>{% endif %}
+    <div class="small">Read only: never writes to Odoo.</div>
     <div id="odoo-sync" style="display:flex;flex-direction:column;gap:6px;border-top:1px solid #EEECE6;padding-top:8px;margin-top:4px">
       <div style="font-weight:600">Clients, contacts and addresses</div>
-      <div class="small">Copied from Odoo{% if odoo.minutes %} every {{ odoo.minutes }} minutes{% endif %}: {{ odoo.n_clients }} clients, {{ odoo.n_contacts }} contacts, {{ odoo.n_addresses }} addresses. Add or change them in Odoo; they appear here after the next sync.</div>
+      <div class="small">Copied from Odoo{% if odoo.minutes %} every {{ odoo.minutes }} minutes{% endif %}: {{ odoo.n_clients }} clients, {{ odoo.n_contacts }} contacts, {{ odoo.n_addresses }} addresses.</div>
       {% if odoo.sync %}<div class="small" id="odoo-sync-last">Last sync {{ odoo.sync.at|when }}{% if odoo.sync.by %} by {{ odoo.sync.by }}{% endif %}:
         {% if odoo.sync.ok %}<span>{{ odoo.sync.text }}</span>{% else %}<span class="tag bad">Not done</span> {{ odoo.sync.text }}{% endif %}</div>
       {% else %}<div class="sub small" id="odoo-sync-last">Not synced yet.</div>{% endif %}
@@ -35,8 +34,8 @@
 
   <div class="card" id="email" style="gap:10px">
     <div style="font-weight:600;font-size:17px">Email check</div>
-    <div class="small">SMTP_PASSWORD in Railway: {% if mail_on %}<span class="tag ok" id="smtp-state">set</span>{% else %}<span class="tag bad" id="smtp-state">not set</span> Email cannot go out (no sign-in codes, no drawings). Add the Google app password of {{ smtp_user }} in Railway as SMTP_PASSWORD.{% endif %}</div>
-    <div class="sub small">Sent from {{ sender }} · signs in to {{ smtp_host }} as {{ smtp_user }}. The password itself is never shown.</div>
+    <div class="small">SMTP_PASSWORD in Railway: {% if mail_on %}<span class="tag ok" id="smtp-state">set</span>{% else %}<span class="tag bad" id="smtp-state">not set</span> No email can go out. Add the Google app password of {{ smtp_user }} in Railway as SMTP_PASSWORD.{% endif %}</div>
+    <div class="sub small">Sent from {{ sender }}</div>
     {% if result %}<div class="card" role="status" id="email-result" style="border-color:{{ '#0E6B5C' if result.startswith('Test email sent') else '#B91C1C' }};background:{{ '#F3FAF8' if result.startswith('Test email sent') else '#FDE8E8' }};padding:8px 12px">{{ result }}</div>{% endif %}
     <form method="post" action="/settings/test-email" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
       <div class="f" style="flex:2 1 240px"><label for="te" class="small">Send a test email to</label><input id="te" name="to" type="text" inputmode="email" autocomplete="off" required placeholder="name@example.com" value="{{ to }}"></div>
@@ -44,11 +43,16 @@
     </form>
 
     <div style="font-weight:600;margin-top:6px">Last 10 emails</div>
-    <div class="sub small">Every email the desk sends: sign-in codes, drawings, invitations, alerts. Sign-in codes are hidden.</div>
     {% for m in sends %}<div class="small send" style="display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid #EEECE6;padding-top:4px">
       <span style="flex:0 0 130px">{{ m.at|when }}</span><span style="flex:1 1 200px">to {{ m.to }}</span><span style="flex:1 1 200px" class="sub">{{ m.kind }} · {{ m.subject }}</span>
       <span style="flex:2 1 240px">{% if m.ok %}<span class="tag ok">sent</span>{% else %}<span class="tag bad">not sent</span> {{ m.error }}{% endif %}</span></div>
     {% else %}<div class="sub small">No emails recorded yet.</div>{% endfor %}
   </div>
+  {% if engine_version %}<div class="card" id="engines" style="gap:6px">
+    <div style="font-weight:600;font-size:17px">Engines</div>
+    <div class="small">In use: <b>{{ engine_version }}</b></div>
+    {% if engines_newer and is_admin %}<div class="tag ask" role="status">Engines {{ engines_newer }} is ready.
+      <form method="post" action="/engines/refresh" style="display:inline;margin-left:8px"><button class="primary sm">Update</button></form></div>{% endif %}
+  </div>{% endif %}
 </div>
 {% endblock %}

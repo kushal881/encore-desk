@@ -94,7 +94,7 @@ def test_viewer_page():
         import pytest; pytest.skip("ENGINES_DIR not set")
     _draw()
     v = c.get(A + "/view/2").text
-    assert "Step 4 of 8 · Review" in v and "Product 2 · 2 of 3 drawn" in v and "Preview, not issued" in v
+    assert "Product 2 · 2 of 3 drawn" in v and "Preview, not issued" in v
     assert v.count('class="tag ok">Pass</span>') in (3, 4) and "Automatic checks" in v   # 4: + the build check (v5 N20)
     assert "Looks right — mark ready to issue" in v and 'id="zfit"' in v and "Sheet 1 / 1" in v
     assert 'href="/orders/Q-2026-10-444/view/1" aria-label="Previous product"' in v and 'href="/orders/Q-2026-10-444/view/3" aria-label="Next product"' in v

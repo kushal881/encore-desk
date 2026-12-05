@@ -55,7 +55,7 @@ def test_designer_has_no_settings():
 def test_odoo_not_connected_is_said_plainly():
     as_(KUSHAL)
     h = c.get("/settings").text
-    assert 'id="odoo-state">Not connected<' in h and "ODOO_URL and ODOO_KEY" in h and "Never writes" in h
+    assert 'id="odoo-state">Not connected<' in h and "ODOO_URL and ODOO_KEY" in h and "never writes" in h
 
 
 def test_odoo_connected_shows_where_never_the_key(monkeypatch):

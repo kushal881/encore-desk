@@ -531,9 +531,9 @@ def open_order(ref: str = Form(""), user=User):
     with db.Session() as s:
         on_desk = s.scalar(select(db.Order).where(db.Order.source_ref == ref)) is not None
     if on_desk:
-        return RedirectResponse("/orders/%s" % quote(ref), status_code=303)
+        return RedirectResponse("/orders/%s/products" % quote(ref), status_code=303)
     if re.search(r"\d", ref):
-        return RedirectResponse("/orders/%s" % quote(ref.upper() if ref.lower().startswith("q-") else ref), status_code=303)
+        return RedirectResponse("/orders/%s/products" % quote(ref.upper() if ref.lower().startswith("q-") else ref), status_code=303)
     return RedirectResponse("/new?q=%s" % quote(ref), status_code=303)
 
 

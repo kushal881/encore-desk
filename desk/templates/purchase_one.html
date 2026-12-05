@@ -7,7 +7,7 @@
     <div style="flex-grow:1"><h1 style="margin:0;font-size:20px">{{ q.ref }}{% if q.job %} · {{ q.job }}{% endif %}</h1>
       <div class="sub">{{ q.client }} · {{ items|length }} bought-out item{{ 's' if items|length != 1 }}{% if q.archived %} · taken off the active lists{% endif %}</div></div>
     <a class="btn" href="/purchase/{{ q.ref }}/export.xlsx">Export</a>
-    <a class="btn" href="/orders/{{ q.ref }}">Open the quotation</a>
+    <a class="btn" href="/orders/{{ q.ref }}/products">Open the quotation</a>
   </div>
   <div class="card">
     <div class="scroll"><table>
