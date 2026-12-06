@@ -145,6 +145,7 @@ def test_the_14_rules():
     plan, r = room(9000, 6000, [[4500, 0]], windows=[dict(a=[2000, 6000], b=[5000, 6000])])
     desk = it(1, "desk", 2000, 3000, 1200, 600, rot=180)                      # chairs south, user faces north: window in front
     side = it(2, "desk", 7800, 2000, 1200, 600, rot=90)                       # user faces west: windows at the side
+    plan["bbox"] = [0, 0, 9000, 6000]
     lay = NS(plan=plan, site={})
     rows = LC.rows(lay, [r], fv([desk, side]))
     assert by_rule(rows, "Windows at the users' side")["st"] == "ask" and "1 workstation face" in by_rule(rows, "Windows at the users' side")["fix"]
@@ -162,6 +163,9 @@ def test_the_14_rules():
     assert by_rule(LC.rows(lay, [r], fv([desk])), "legs not on floor boxes")["st"] == "bad"
     plan["power"] = [[2600, 3300]]
     assert by_rule(LC.rows(lay, [r], fv([desk])), "legs not on floor boxes")["st"] == "ok"
+    plan["trenches"] = [dict(a=[3200, 2000], b=[3200, 5000])]                  # a floor trench under the desk's right leg
+    assert by_rule(LC.rows(lay, [r], fv([desk])), "legs not on floor boxes")["st"] == "bad"
+    plan["trenches"] = []
     # tall storage: free-standing / at the wall
     loose = it(5, "storage", 4000, 2000, 1200, 400, H=2400, key="storage_full", name="Full height storage")
     wall = it(6, "storage", 4000, 0, 1200, 400, H=2400, key="storage_full", name="Full height storage")
@@ -187,3 +191,60 @@ def test_the_14_rules():
     with db.Session() as s:
         keys = {x.key for x in s.query(db.Standard).filter_by(kind="rule")}
     assert {"rule_travel", "rule_panels", "rule_tall_fixed", "rule_growth", "rule_ws_sizes"} <= keys
+
+
+
+def test_exit_distance_future_seats_and_the_sheet():
+    """The furthest seat's walk to an outside door across the whole floor (30 m, 45 m with sprinklers); a plan with no outside
+    door asks; room for more seats drawn dotted; tall storage marked FIX on the layout sheet."""
+    clear = F.clearances()
+    # a 52 m long hall, outside door at one end; seats at the far end
+    plan, r = room(52000, 4000, [[500, 0]])
+    plan["bbox"] = [0, 0, 52000, 4000]; plan["walls"] = []
+    far = it(1, "desk", 50000, 3400, 1200, 600, rot=180)
+    near = it(2, "desk", 2000, 3400, 1200, 600, rot=180)
+    lay = NS(plan=plan, site={})
+    row = by_rule(LC.rows(lay, [r], fv([far, near])), "Furthest seat to an outside door")
+    assert row["st"] == "bad" and "1 seat farther" in row["fix"]
+    lay.site = dict(sprinklers=True)
+    row = by_rule(LC.rows(lay, [r], fv([far, near])), "Furthest seat to an outside door")
+    assert row["st"] == "bad" and "(sprinklers)" in row["rule"]                 # about 51 m: still over 45
+    plan["doors"].append(dict(at=[51500, 0]))
+    assert by_rule(LC.rows(lay, [r], fv([far, near])), "Furthest seat to an outside door")["st"] == "ok"
+    # a wall across the hall with a doorway: the walk goes through the doorway
+    walled, rw = room(20000, 6000, [[500, 0]])
+    walled["bbox"] = [0, 0, 20000, 6000]
+    walled["walls"] = [dict(a=[10000, 0], b=[10000, 3500], kind="wall"), dict(a=[10000, 4500], b=[10000, 6000], kind="wall")]
+    walled["doors"].append(dict(at=[10000, 4000]))                           # an inside doorway, not an outside door
+    ft, ids = LC.floor_travel(walled, [it(1, "desk", 18000, 0, 1200, 600)], clear, 30000)
+    assert ft and ft > 18 and ids == []                                        # round the wall, through the doorway
+    # no outside door: measured to the room's door, asked
+    inner, ri = room(8000, 6000, [[4000, 3000]])
+    inner["bbox"] = [-5000, -5000, 13000, 11000]
+    assert by_rule(LC.rows(NS(plan=inner, site={}), [ri], fv([it(1, "desk", 0, 0, 1200, 600)])), "Furthest seat to an outside door")["st"] == "ask"
+    # future seats: dotted outlines counted
+    big, rb = room(12000, 8000, [[6000, 0]])
+    desks = [it(i, "desk", 1000 + i * 1200, 0, 1200, 600) for i in range(6)]
+    for d in desks:
+        d.room_id = 1
+    fut, need = LC.future_seats(NS(plan=big, site=dict(growth=10)), [rb], desks, clear)
+    assert need == 1 and len(fut) == 1
+    assert LC.future_seats(NS(plan=big, site={}), [rb], desks, clear) == ([], 0)
+
+
+def test_layout_sheet_marks_fix_and_future():
+    c.post("/logout"); c.post("/login/dev/1")
+    from desk import layoutout, layoutapprove as LA
+    import pymupdf
+    l = lay()
+    with db.Session() as s:
+        x = s.get(db.Layout, l.id); x.site = dict(growth=10); s.commit()
+        rid = s.query(db.LayoutRoom).filter_by(layout_id=l.id).first().id
+        s.add(db.LayoutItem(layout_id=l.id, room_id=rid, line=99, n=1, std_key="storage_full", kind="storage", name="Full height storage", L=900, D=400, H=2400,
+                            x=100, y=100, rot=0, placed=True)); s.commit()
+    from desk.app import load
+    path = LA._out(load(R), lay(), "pdf")
+    t = pymupdf.open(path)[0].get_text()
+    assert "FIX" in t and "fixed to the wall or back to back" in t and "room for 10% more seats" in t
+    dx = LA._out(load(R), lay(), "dxf")
+    assert "FIX TO WALL" in open(dx, errors="ignore").read()

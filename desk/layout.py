@@ -175,7 +175,8 @@ def page(request: Request, ref: str, room: int = 0, step: str = "", item: int = 
                                                            fv=fv, sitem=sitem, ap=LA.state(lay, rows) if step == "approval" else None,
                                                            odoo=__import__("desk.layoutout", fromlist=["odoo_list"]).odoo_list(lay, rows) if step == "approval" and LR.reached(lay) >= 4 else [],
                                                            svg=planmod.svg(lay.plan, room, items=LF.svg_items(lay, rows, item, fv["clash"]) if fv else None,
-                                                                           outlines=[F.room_box(p, r) for r in rows for p in rooms if p["id"] == r.room and LR.differs(r)])
+                                                                           outlines=[F.room_box(p, r) for r in rows for p in rooms if p["id"] == r.room and LR.differs(r)],
+                                                                           future=LC.future_seats(lay, rows, LF.items(lay), F.clearances())[0] if fv else None)
                                                                if lay and (lay.plan or {}).get("walls") else "",
                                                            summary=planmod.summary(lay.plan) if lay and lay.plan else "", may=_may(user),
                                                            open_q=open_questions(lay) if lay else [], converter=bool(planmod.converter()), dwg_out=planmod.dwg_out_ready()))
@@ -208,7 +209,7 @@ def start(ref: str, user=User):
 
 @router.post("/orders/{ref}/layout/site")
 def site_facts(ref: str, ceiling: str = Form(""), lift_w: str = Form(""), lift_d: str = Form(""), lift_h: str = Form(""), door_w: str = Form(""),
-               wheelchair: str = Form(""), growth: str = Form(""), user=User):
+               wheelchair: str = Form(""), growth: str = Form(""), sprinklers: str = Form(""), user=User):
     """Site facts asked once per project (Kushal 06-Dec-2026): clear height under the beam / false ceiling, lift and door size,
     and whether the client asked for a wheelchair route. Empty = not known (the check asks)."""
     if not _may(user):
@@ -230,7 +231,7 @@ def site_facts(ref: str, ceiling: str = Form(""), lift_w: str = Form(""), lift_d
         if g and (not g.isdigit() or not 0 <= int(g) <= 50):
             raise HTTPException(400, "Future seats: a percentage from 0 to 50")
         x.site = dict(ceiling=mm(ceiling), lift_w=mm(lift_w), lift_d=mm(lift_d), lift_h=mm(lift_h), door_w=mm(door_w), wheelchair=bool(wheelchair),
-                      growth=int(g) if g else 0)
+                      growth=int(g) if g else 0, sprinklers=bool(sprinklers))
         s.commit()
     return RedirectResponse("/orders/%s/layout?step=check#site" % ref, status_code=303)
 
