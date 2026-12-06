@@ -21,6 +21,7 @@
       <label class="small">Lift W x D x H (mm)<br><input name="lift_w" inputmode="numeric" value="{{ st.lift_w or '' }}" style="width:80px" aria-label="Lift width"> <input name="lift_d" inputmode="numeric" value="{{ st.lift_d or '' }}" style="width:80px" aria-label="Lift depth"> <input name="lift_h" inputmode="numeric" value="{{ st.lift_h or '' }}" style="width:80px" aria-label="Lift height"></label>
       <label class="small">Narrowest door / stair (mm)<br><input name="door_w" inputmode="numeric" value="{{ st.door_w or '' }}" style="width:110px"></label>
       <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="wheelchair" value="1" {{ 'checked' if st.wheelchair }}> Client asked for a wheelchair route</label>
+      <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="sprinklers" value="1" {{ 'checked' if st.sprinklers }}> Building has sprinklers (45 m to an exit)</label>
       <label class="small">Room for more seats, if the client asks (%)<br><input name="growth" inputmode="numeric" value="{{ st.growth or '' }}" placeholder="e.g. 10" style="width:90px"></label>
       {% if may and not locked %}<button class="sm">Save</button>{% endif %}
     </form>

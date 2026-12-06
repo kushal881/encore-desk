@@ -44,7 +44,7 @@ RULES = [
     ("delivery", "Biggest part fits the lift, stairs and door; otherwise knock-down", "Site and delivery"),
     ("recommend", "Only library products; standard size first; every pick shows why", "Recommend"),
     # Kushal 06-Dec-2026 (2): Claude's 14 suggestions, taken as proposed
-    ("travel", "Furthest seat to an exit at most 30 m along the passages (National Building Code, offices)", "Movement"),
+    ("travel", "Furthest seat to an exit at most 30 m along the passages, 45 m with sprinklers (National Building Code 2016, offices)", "Movement"),
     ("panels", "1000 clear in front of electrical panels (DB), fire extinguishers and hose cabinets", "Movement"),
     ("shutters_passage", "Storage shutters never open into the main passage", "Movement"),
     ("tall_fixed", "Tall storage is fixed to a wall or back to back with another storage (no toppling)", "Storage"),
@@ -53,11 +53,11 @@ RULES = [
     ("density", "Open office at least 60 sq ft (about 5.5 m²) per seat; less is warned as crowded", "Comfort"),
     ("head_room", "Nothing hangs over a passage below 2000: overhead storage only above desks or storage", "Movement"),
     ("pedestal", "Every workstation leaves room under it for a pedestal (450 deep plus drawer pull-out)", "Fit"),
-    ("legs_boxes", "Workstation legs never stand on floor boxes or floor trenches", "Fit"),
+    ("legs_boxes", "Workstation legs never stand on floor boxes or floor trenches (plan layers power / trench)", "Fit"),
     ("meeting_fit", "Meeting rooms: the seats asked fit the table; else the desk suggests the table size", "Meeting"),
     ("ws_sizes", "At most 2 workstation sizes per project; a third needs Kushal's OK (confirm)", "Factory"),
     ("one_series", "One series per area (e.g. ZEE in the open office, Axis in cabins) unless the brief says otherwise (confirm)", "Factory"),
-    ("growth", "Only when the client asks: room for 5-10% more seats, shown as dotted outlines", "Growth"),
+    ("growth", "Only when the client asks: room for 5-10% more seats, drawn dotted on the plan", "Growth"),
 ]
 CONFIRMED_RULES = {"seat_std", "seat_left", "seat_min", "corner", "behind", "b2b", "passage"}
 
@@ -120,7 +120,8 @@ SEED = [
     ("clearance", "power_reach", "Workstation cluster to a floor power / data point, at most", "", "", "", 1500, None, ""),
     ("clearance", "wheelchair_turn", "Wheelchair turning space (only when the client asks)", "", "", "", 1500, None, "route 900 wide"),
     # Kushal 06-Dec-2026 (2): the 14 rules Claude suggested, taken as proposed
-    ("clearance", "travel_max", "Furthest seat to the room's door along the passages, at most", "", "", "", 30000, None, "National Building Code: offices 30 m"),
+    ("clearance", "travel_max", "Furthest seat to an outside door along the passages, at most", "", "", "", 30000, None, "National Building Code: offices 30 m (45 m with sprinklers)"),
+    ("clearance", "travel_max_sprinklered", "Furthest seat to an outside door when the building has sprinklers, at most", "", "", "", 45000, None, "National Building Code: offices 45 m"),
     ("clearance", "panel_front", "Clear in front of electrical panels (DB), fire extinguishers and hose cabinets", "", "", "", 1000, None, ""),
     ("clearance", "head_room", "Head room above a passage, at least", "", "", "", 2000, None, ""),
     ("clearance", "sqft_per_seat", "Open office floor per seat, at least (sq ft)", "", "", "", 60, None, "about 5.5 m²"),
@@ -155,7 +156,7 @@ DECIDED = {
 }
 DECIDED_BY = "Kushal 06-Dec-2026"
 NEW_DECIDED = {"back_to_back", "exit_path", "dead_end", "two_exits_over", "cafe_gap", "counter_front", "ceiling_spare", "meeting_seat", "power_reach", "wheelchair_turn",
-               "travel_max", "panel_front", "head_room", "sqft_per_seat", "pedestal_depth", "ws_sizes_max", "glare_reach"}
+               "travel_max", "travel_max_sprinklered", "panel_front", "head_room", "sqft_per_seat", "pedestal_depth", "ws_sizes_max", "glare_reach"}
 RULES_DECIDED = {           # key -> (new text or None, confirmed); "" text = rule dropped
     "seat_run": ("", False),
     "cabin_small": ("Cabins: always ask which manager table (no size picked from the room)", True),

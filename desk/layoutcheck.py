@@ -200,13 +200,21 @@ def rows(lay, rooms, fv):
             over.append("%s: %d people, %d way out" % (r.name, m["people"], m["doors"]))
         if not m["turn"]:
             turn_rooms.append(r.name)
-        if m["travel"] > _v("travel_max", 30000):
-            far_rooms.append("%s: %.0f m" % (r.name, m["travel"] / 1000))
+        far_rooms.append("%s: %.0f m" % (r.name, m["travel"] / 1000))
         nd = sum(1 for i in its if i.kind == "desk" and i.placed and i.std_key in ("ws_linear", "ws_l"))
         if nd >= 4 and m["area"] * 10.764 / nd < _v("sqft_per_seat", 60):
             crowded.append("%s: %.0f sq ft per seat" % (r.name, m["area"] * 10.764 / nd))
     add("bad" if unreached else "ok", "Every seat reaches a door along a passage of %s or more" % _v("exit_path", 900), "; ".join(unreached))
-    add("bad" if far_rooms else "ok", "Furthest seat to the door at most %.0f m along the passages" % (_v("travel_max", 30000) / 1000), "; ".join(far_rooms))
+    allx = [i for its in by_room.values() for i in its]
+    ft, far_ids = floor_travel(plan, allx, clear, travel_limit(site))
+    lim = travel_limit(site) / 1000
+    if ft is not None:
+        add("bad" if far_ids else "ok", "Furthest seat to an outside door at most %.0f m along the passages%s" % (lim, " (sprinklers)" if site.get("sprinklers") else ""),
+            ("%d seat%s farther; furthest %.0f m" % (len(far_ids), "s" if len(far_ids) != 1 else "", ft)) if far_ids else "Furthest %.0f m" % ft)
+    else:
+        far_rooms = [x for x in far_rooms if float(x.split(": ")[1].split(" ")[0]) > lim]
+        add("bad" if far_rooms else "ask", "Furthest seat to an outside door at most %.0f m along the passages" % lim,
+            "; ".join(far_rooms) or "No outside door found on the plan: measured to each room's door only")
     add("ask" if crowded else "ok", "Open office at least %s sq ft per seat" % _v("sqft_per_seat", 60), "; ".join(crowded))
     add("bad" if dead else "ok", "No dead-end passage longer than %.0f m" % (_v("dead_end", 6000) / 1000), "; ".join(dead))
     add("bad" if over else "ok", "Two ways out of a room for more than %s people" % _v("two_exits_over", 50), "; ".join(over))
@@ -356,7 +364,10 @@ def rows14(add, lay, rooms, by_room, clear, plan, site):
     if ws:
         add("ask" if shallow else "ok", "Room under every workstation for a pedestal (%s deep plus pull-out)" % _v("pedestal_depth", 450), "%d workstation%s too shallow" % (len(shallow), "s" if len(shallow) != 1 else "") if shallow else "")
     # 10. legs not on floor boxes
-    pts = plan.get("power") or []
+    pts = list(plan.get("power") or [])
+    for t in plan.get("trenches") or []:                               # a trench counts as floor boxes every 100 mm along it
+        n = max(1, int(math.dist(t["a"], t["b"]) // 100))
+        pts += [(t["a"][0] + (t["b"][0] - t["a"][0]) * k / n, t["a"][1] + (t["b"][1] - t["a"][1]) * k / n) for k in range(n + 1)]
     on = []
     for i in ws:
         f = shp(i)["F"]
@@ -364,7 +375,7 @@ def rows14(add, lay, rooms, by_room, clear, plan, site):
         if any(e[0] - 75 <= p[0] <= e[2] + 75 and e[1] - 75 <= p[1] <= e[3] + 75 for e in ends for p in pts):
             on.append(i)
     if ws and pts:
-        add("bad" if on else "ok", "Workstation legs not on floor boxes", "%d workstation%s with a leg on a floor box" % (len(on), "s" if len(on) != 1 else "") if on else "")
+        add("bad" if on else "ok", "Workstation legs not on floor boxes or trenches", "%d workstation%s with a leg on a floor box / trench" % (len(on), "s" if len(on) != 1 else "") if on else "")
     # 11. meeting rooms: seats the table holds
     meet = [i for i in allits if i.kind in ("conference", "round") and i.std_key in ("conference", "meeting_round")]
     for i in meet:
@@ -383,21 +394,98 @@ def rows14(add, lay, rooms, by_room, clear, plan, site):
             mixed.append(r.name)
     if ws:
         add("ask" if mixed else "ok", "One series per area", "Mixed in " + ", ".join(mixed) if mixed else "")
-    # 14. growth: only when the client asks
-    pct = site.get("growth") or 0
-    if pct and ws:
-        need = max(1, int(math.ceil(len(ws) * pct / 100.0)))
-        room_space = 0
-        for r in rooms:
-            pr = next((p for p in plan.get("rooms") or [] if p["id"] == r.room), None)
-            its = [i for i in by_room.get(r.id) or [] if i.placed]
-            w1 = [i for i in its if i.std_key in ("ws_linear", "ws_l")]
-            if pr is None or not w1:
-                continue
-            taken = []
-            for i in its:
-                F.take(taken, shp(i))
-            hard = [(c0, c1, c2, c3) for c0, c1, c2, c3 in [(min(p[0] for p in c), min(p[1] for p in c), max(p[0] for p in c), max(p[1] for p in c)) for c in plan.get("columns") or []]]
-            room_space += len(F.grid_desks(F.room_box(pr, r), taken, hard, clear, w1[0].L, w1[0].D, need))
-        add("ok" if room_space >= need else "ask", "Room for %s%% more seats (asked by the client)" % pct,
-            "Space for %d more, %d asked" % (room_space, need) if room_space < need else "Space for %d more seats" % room_space)
+    # 14. growth: only when the client asks (drawn dotted on the plan)
+    if (site.get("growth") or 0) and ws:
+        fut, need = future_seats(lay, rooms, allits, clear)
+        add("ok" if len(fut) >= need else "ask", "Room for %s%% more seats (asked by the client)" % site["growth"],
+            "Space for %d more, %d asked (dotted on the plan)" % (len(fut), need) if len(fut) < need else "Space for %d more seats, dotted on the plan" % len(fut))
+
+
+
+def _seg_cells(a, b, box, ny, nx, mark):
+    n = max(1, int(math.dist(a, b) // 50))
+    for t in range(n + 1):
+        x = a[0] + (b[0] - a[0]) * t / n; y = a[1] + (b[1] - a[1]) * t / n
+        cy, cx = int((y - box[1]) // CELL), int((x - box[0]) // CELL)
+        if 0 <= cy < ny and 0 <= cx < nx:
+            mark[cy, cx] = True
+
+
+def exits(plan):
+    """Doors to outside: doors within 600 of the plan's outer edge (the building outline)."""
+    x0, y0, x1, y1 = plan.get("bbox") or [0, 0, 0, 0]
+    return [d["at"] for d in plan.get("doors") or [] if min(d["at"][0] - x0, x1 - d["at"][0], d["at"][1] - y0, y1 - d["at"][1]) <= 600]
+
+
+def floor_travel(plan, items, clear, limit=30000):
+    """Kushal 06-Dec-2026: the furthest seat's walk to an outside door, across the whole floor (walls block, doorways open).
+    -> (metres or None when the plan shows no outside door, [item ids farther than allowed])."""
+    ex = exits(plan)
+    if not ex or not plan.get("bbox"):
+        return None, []
+    box = plan["bbox"]
+    blocks = []
+    for c in plan.get("columns") or []:
+        blocks.append((min(p[0] for p in c), min(p[1] for p in c), max(p[0] for p in c), max(p[1] for p in c)))
+    placed = [i for i in items if i.placed and i.kind != "under"]
+    for i in placed:
+        blocks.append(F.shapes(i.kind, i.x, i.y, i.L, i.D, i.rot, clear)["F"])
+    free, dist = _grid(box, blocks)
+    ny, nx = free.shape
+    wall = np.zeros_like(free)
+    for w in plan.get("walls") or []:
+        _seg_cells(w["a"], w["b"], box, ny, nx, wall)
+    for d in plan.get("doors") or []:                                 # doorways stay open
+        cy, cx = int((d["at"][1] - box[1]) // CELL), int((d["at"][0] - box[0]) // CELL)
+        r = int(600 // CELL)
+        wall[max(0, cy - r):cy + r + 1, max(0, cx - r):cx + r + 1] = False
+    walk = free & ~wall & (dist >= 300)
+    seeds = []
+    for d in ex:
+        cy, cx = int((d[1] - box[1]) // CELL), int((d[0] - box[0]) // CELL)
+        r = int(900 // CELL)
+        seeds += [(y, x) for y in range(cy - r, cy + r + 1) for x in range(cx - r, cx + r + 1)]
+    seen, steps = _flood(walk, seeds)
+    worst, far = 0, []
+    for i in placed:
+        if i.kind not in ("desk", "round", "conference", "seat"):
+            continue
+        for zz in (F.shapes(i.kind, i.x, i.y, i.L, i.D, i.rot, clear)["Z"] or []):
+            y0, x0 = int((zz[1] - 600 - box[1]) // CELL), int((zz[0] - 600 - box[0]) // CELL)
+            y1, x1 = int((zz[3] + 600 - box[1]) // CELL), int((zz[2] + 600 - box[0]) // CELL)
+            blk = steps[max(0, y0):min(ny, y1 + 1), max(0, x0):min(nx, x1 + 1)]
+            if (blk >= 0).any():
+                t = int(blk[blk >= 0].min()) * CELL + 900
+                worst = max(worst, t)
+                if t > limit:
+                    far.append(i.id)
+                break
+    return worst / 1000.0, far
+
+
+def travel_limit(site):
+    """30 m to an outside door; 45 m when the building has sprinklers (National Building Code 2016, offices)."""
+    return _v("travel_max_sprinklered", 45000) if (site or {}).get("sprinklers") else _v("travel_max", 30000)
+
+
+def future_seats(lay, rooms, items, clear):
+    """Room for more seats when the client asks (site fact "growth" %): -> [footprints] to draw dotted, and how many were asked."""
+    pct = (lay.site or {}).get("growth") or 0
+    ws = [i for i in items if i.placed and i.kind == "desk" and i.std_key in ("ws_linear", "ws_l")]
+    if not pct or not ws:
+        return [], 0
+    need = max(1, int(math.ceil(len(ws) * pct / 100.0)))
+    plan, out = lay.plan or {}, []
+    for r in rooms:
+        pr = next((p for p in plan.get("rooms") or [] if p["id"] == r.room), None)
+        its = [i for i in items if i.room_id == r.id and i.placed]
+        w1 = [i for i in its if i.std_key in ("ws_linear", "ws_l")]
+        if pr is None or not w1 or len(out) >= need:
+            continue
+        taken = []
+        for i in its:
+            F.take(taken, F.shapes(i.kind, i.x, i.y, i.L, i.D, i.rot, clear))
+        box = F.room_box(pr, r)
+        hard = F.obstacles(plan, box, clear)                              # columns and door swings, as for the real seats
+        out += [p[3]["F"] for p in F.grid_desks(box, taken, hard, clear, w1[0].L, w1[0].D, need - len(out))]
+    return out, need
