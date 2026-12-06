@@ -30,6 +30,13 @@ The Encore Prime Furniture drawing desk (live on Railway, served at portal.encor
 5. Wording: "Product 1, 2…", never "Line 1".
 6. **No drawing** for bought-out items (Odoo route Buy, not Manufacture), services, and installation / transportation / delivery / freight lines. The desk sets these aside before the engine (`desk/nodrawing.py`); never send them to the engine.
 
+## Shared with the Field Sales app (Kushal 6-Dec-2026)
+The field sales app is rebuilt in `kushal881/encore-field` (chat "Field sales app design and handoff"). The desk v5 build keeps priority. In the last v5 phase ("Field Sales pages (from the field app build)", planned, waiting for the field chat's handoff note: do not start it) a "Field Sales" heading with the field admin pages comes into the desk's side menu at portal.encoreprimefurniture.com: their own files, one menu line, one connecting line (`app.include_router`), using the desk's sign-in, user list and roles; their data comes from the field server.
+- **Shared items (do not change without a flag):** the side menu in `desk/templates/base.html`; sign-in and the user list with roles (`desk/auth.py`, `db.User`); the Salesperson role (`sales`); the read-only copy of Odoo clients and contacts (`db.Client`, `db.ClientContact`, `desk/odoosync.py`); client portal access by contact email (`db.PortalAccess`, `ClientContact.portal`, `desk/issuing.py` ensure_access / client_rules / from_source); the product library (`desk/library.py`, `db.LibraryProduct`).
+- **Any desk work that changes a shared item:** say so in the summary to Kushal and raise an issue in `kushal881/encore-field` describing the change (what changed, why, what the field pages must do).
+- **Never change anything in `kushal881/encore-field`** (raising an issue there is the only action).
+- Odoo: the desk stays read-only. The field app writes clients, contacts and leads to Odoo with its own Odoo user; they reach the desk's client copy through the normal sync (only companies with a quotation or order).
+
 ## How to work
 - Start every new piece of work by writing the plan **into its GitHub issue** (what exists, what changes, what is new) before writing code.
 - **One screen or one feature per branch and pull request.** Never push straight to `main`.  Claude opens the PR; it is merged only after every test passes (Kushal 2-Dec-2026).
@@ -51,7 +58,7 @@ When Kushal says "work the issue queue": read the open GitHub issues in this rep
 - GitHub Actions (`.github/workflows/tests.yml`) runs all tests on every pull request against the newest approved engine version from `kushal881/encore-approved` (needs the `ENGINES_READ_TOKEN` repository secret).
 - `encore-engines` already has `engine-check.yml`, `tool/regress.py` and `tool/regress_fingerprints.json`: use these as the golden-drawing check.
 - Portal links in emails use Railway's `DESK_URL` (live: `https://portal.encoreprimefurniture.com`); without it they use whatever address the page was opened on. No email text has the address written in.
-- Railway project `fantastic-renewal` is the separate Field Sales App. Don't touch it while working on the desk.
+- Railway project `fantastic-renewal` is the separate Field Sales App. Don't touch it while working on the desk (see "Shared with the Field Sales app").
 
 ## Testing
 1. **Unit tests** for rules: stage moves, quotation change matrix, revision raising (qty-only change after issue raises a revision), roles and permissions, portal access list, approval records.
