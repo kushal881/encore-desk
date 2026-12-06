@@ -136,3 +136,54 @@ def test_layout_and_quotation_in_step():
     # the Send page only warns
     s = c.get(A + "/issue").text
     assert "You can still send." in s
+
+
+def test_the_14_rules():
+    """Kushal 06-Dec-2026 (2): Claude's 14 suggestions, taken as proposed."""
+    c.post("/logout"); c.post("/login/dev/1")
+    clear = F.clearances()
+    plan, r = room(9000, 6000, [[4500, 0]], windows=[dict(a=[2000, 6000], b=[5000, 6000])])
+    desk = it(1, "desk", 2000, 3000, 1200, 600, rot=180)                      # chairs south, user faces north: window in front
+    side = it(2, "desk", 7800, 2000, 1200, 600, rot=90)                       # user faces west: windows at the side
+    lay = NS(plan=plan, site={})
+    rows = LC.rows(lay, [r], fv([desk, side]))
+    assert by_rule(rows, "Windows at the users' side")["st"] == "ask" and "1 workstation face" in by_rule(rows, "Windows at the users' side")["fix"]
+    assert by_rule(rows, "electrical panels")["st"] == "ask"                    # none on the plan (old layout): confirm
+    plan["panels"] = [[2600, 2400]]
+    assert by_rule(LC.rows(lay, [r], fv([desk])), "electrical panels")["st"] == "bad"
+    plan["panels"] = [[8900, 5900]]
+    assert by_rule(LC.rows(lay, [r], fv([desk])), "electrical panels")["st"] == "ok"
+    assert by_rule(rows, "Furthest seat")["st"] == "ok" and by_rule(rows, "Room under every workstation")["st"] == "ok"
+    assert by_rule(rows, "At most 2 workstation sizes")["st"] == "ok"
+    three = [desk, it(3, "desk", 2000, 1000, 1350, 600), it(4, "desk", 5000, 1000, 1500, 750)]
+    assert by_rule(LC.rows(lay, [r], fv(three)), "At most 2 workstation sizes")["st"] == "ask"
+    # legs on floor boxes
+    plan["power"] = [[2050, 3300]]
+    assert by_rule(LC.rows(lay, [r], fv([desk])), "legs not on floor boxes")["st"] == "bad"
+    plan["power"] = [[2600, 3300]]
+    assert by_rule(LC.rows(lay, [r], fv([desk])), "legs not on floor boxes")["st"] == "ok"
+    # tall storage: free-standing / at the wall
+    loose = it(5, "storage", 4000, 2000, 1200, 400, H=2400, key="storage_full", name="Full height storage")
+    wall = it(6, "storage", 4000, 0, 1200, 400, H=2400, key="storage_full", name="Full height storage")
+    assert by_rule(LC.rows(lay, [r], fv([loose])), "Tall storage fixed")["st"] == "bad"
+    assert by_rule(LC.rows(lay, [r], fv([wall])), "Tall storage fixed")["st"] == "ok"
+    # overhead storage over the floor
+    oh = it(7, "storage", 6000, 4000, 1000, 350, H=600, key="overhead", name="Overhead storage")
+    assert by_rule(LC.rows(lay, [r], fv([desk, oh])), "Nothing hangs over a passage")["st"] == "bad"
+    # cabins: back to the door
+    cab = it(8, "desk", 4000, 2000, 1800, 900, rot=180, key="director_table", name="Director table")   # faces north, door south
+    assert by_rule(LC.rows(lay, [r], fv([cab])), "Cabins: the manager faces the door")["st"] == "ask"
+    cab.rot = 0
+    assert by_rule(LC.rows(lay, [r], fv([cab])), "Cabins: the manager faces the door")["st"] == "ok"
+    # crowded open office
+    small, rs = room(4000, 3000, [[2000, 0]])
+    tight = [it(10 + k, "desk", (k % 3) * 1200, (k // 3) * 1500, 1200, 600) for k in range(6)]
+    assert by_rule(LC.rows(NS(plan=small, site={}), [rs], fv(tight)), "sq ft per seat")["st"] == "ask"
+    # growth only when asked
+    assert not any("more seats" in x["rule"] for x in rows)
+    lay.site = dict(growth=10)
+    g = by_rule(LC.rows(lay, [r], fv([desk, side])), "more seats")
+    assert g["st"] == "ok" and "Space for" in g["fix"]
+    with db.Session() as s:
+        keys = {x.key for x in s.query(db.Standard).filter_by(kind="rule")}
+    assert {"rule_travel", "rule_panels", "rule_tall_fixed", "rule_growth", "rule_ws_sizes"} <= keys

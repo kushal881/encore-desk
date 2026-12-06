@@ -208,7 +208,7 @@ def start(ref: str, user=User):
 
 @router.post("/orders/{ref}/layout/site")
 def site_facts(ref: str, ceiling: str = Form(""), lift_w: str = Form(""), lift_d: str = Form(""), lift_h: str = Form(""), door_w: str = Form(""),
-               wheelchair: str = Form(""), user=User):
+               wheelchair: str = Form(""), growth: str = Form(""), user=User):
     """Site facts asked once per project (Kushal 06-Dec-2026): clear height under the beam / false ceiling, lift and door size,
     and whether the client asked for a wheelchair route. Empty = not known (the check asks)."""
     if not _may(user):
@@ -226,7 +226,11 @@ def site_facts(ref: str, ceiling: str = Form(""), lift_w: str = Form(""), lift_d
         return int(v)
     with db.Session() as s:
         x = s.get(db.Layout, lay.id)
-        x.site = dict(ceiling=mm(ceiling), lift_w=mm(lift_w), lift_d=mm(lift_d), lift_h=mm(lift_h), door_w=mm(door_w), wheelchair=bool(wheelchair))
+        g = (growth or "").strip().rstrip("%")
+        if g and (not g.isdigit() or not 0 <= int(g) <= 50):
+            raise HTTPException(400, "Future seats: a percentage from 0 to 50")
+        x.site = dict(ceiling=mm(ceiling), lift_w=mm(lift_w), lift_d=mm(lift_d), lift_h=mm(lift_h), door_w=mm(door_w), wheelchair=bool(wheelchair),
+                      growth=int(g) if g else 0)
         s.commit()
     return RedirectResponse("/orders/%s/layout?step=check#site" % ref, status_code=303)
 

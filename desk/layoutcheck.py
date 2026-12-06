@@ -47,18 +47,21 @@ def _grid(box, blocks):
 
 
 def _flood(ok, seeds):
+    """-> (reached mask, steps from the nearest seed; -1 where not reached)."""
+    from collections import deque
     ny, nx = ok.shape
-    seen = np.zeros_like(ok)
-    st = [(y, x) for y, x in seeds if 0 <= y < ny and 0 <= x < nx and ok[y, x]]
-    for y, x in st:
-        seen[y, x] = True
-    while st:
-        y, x = st.pop()
+    dist = np.full(ok.shape, -1, dtype=np.int32)
+    q = deque()
+    for y, x in seeds:
+        if 0 <= y < ny and 0 <= x < nx and ok[y, x] and dist[y, x] < 0:
+            dist[y, x] = 0; q.append((y, x))
+    while q:
+        y, x = q.popleft()
         for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             a, b = y + dy, x + dx
-            if 0 <= a < ny and 0 <= b < nx and ok[a, b] and not seen[a, b]:
-                seen[a, b] = True; st.append((a, b))
-    return seen
+            if 0 <= a < ny and 0 <= b < nx and ok[a, b] and dist[a, b] < 0:
+                dist[a, b] = dist[y, x] + 1; q.append((a, b))
+    return dist >= 0, dist
 
 
 def _thin(m):
@@ -134,8 +137,8 @@ def movement(plan, r, items, clear):
         cy, cx = cell(d)
         reach = int(1000 // CELL)
         seeds += [(y, x) for y in range(cy - reach, cy + reach + 1) for x in range(cx - reach, cx + reach + 1)]
-    seen = _flood(walk, seeds)
-    seats, unreached, people = 0, [], 0
+    seen, steps = _flood(walk, seeds)
+    seats, unreached, people, travel = 0, [], 0, 0
     for i in placed:
         sh = F.shapes(i.kind, i.x, i.y, i.L, i.D, i.rot, clear)
         n = {"desk": 1, "round": 4, "conference": max(2, int(2 * max(i.L, i.D) // 700)), "seat": max(1, int(max(i.L, i.D) // 600))}.get(i.kind, 0)
@@ -148,12 +151,15 @@ def movement(plan, r, items, clear):
             y0, x0 = cell((zz[0] - 600, zz[1] - 600)); y1, x1 = cell((zz[2] + 600, zz[3] + 600))
             y0, x0 = max(0, y0), max(0, x0); y1, x1 = min(seen.shape[0] - 1, y1), min(seen.shape[1] - 1, x1)
             if y1 >= y0 and x1 >= x0 and seen[y0:y1 + 1, x0:x1 + 1].any():
+                blk = steps[y0:y1 + 1, x0:x1 + 1]
+                travel = max(travel, int(blk[blk >= 0].min()) * CELL + 1000)   # + the walk from the door seed area
                 ok = True; break
         if not ok:
             unreached.append(i.id)
     dead = _dead_ends(_thin(seen), [cell(d) for d in doors], int(1500 // CELL)) if seen.any() else 0
     turn = bool((free & (dist >= _v("wheelchair_turn", 1500) / 2)).any())
-    return dict(seats=seats, unreached=unreached, dead_end=dead, doors=len(doors), turn=turn, people=people, box=box)
+    area = (box[2] - box[0]) * (box[3] - box[1]) / 1e6
+    return dict(seats=seats, unreached=unreached, dead_end=dead, doors=len(doors), turn=turn, people=people, box=box, travel=travel, area=area)
 
 
 def rows(lay, rooms, fv):
@@ -178,7 +184,7 @@ def rows(lay, rooms, fv):
         "%d item%s moved into a clash (red on the plan)" % (nc, "s" if nc != 1 else "") if nc else "")
     add("bad" if nc else "ok", "Door swings and columns clear; %s in front of storage (900 when it opens into a passage)" % clear["storage_front"])
     # movement, room by room
-    unreached, dead, over, turn_rooms = [], [], [], []
+    unreached, dead, over, turn_rooms, far_rooms, crowded = [], [], [], [], [], []
     for r in rooms:
         its = by_room.get(r.id) or []
         if not its:
@@ -194,7 +200,14 @@ def rows(lay, rooms, fv):
             over.append("%s: %d people, %d way out" % (r.name, m["people"], m["doors"]))
         if not m["turn"]:
             turn_rooms.append(r.name)
+        if m["travel"] > _v("travel_max", 30000):
+            far_rooms.append("%s: %.0f m" % (r.name, m["travel"] / 1000))
+        nd = sum(1 for i in its if i.kind == "desk" and i.placed and i.std_key in ("ws_linear", "ws_l"))
+        if nd >= 4 and m["area"] * 10.764 / nd < _v("sqft_per_seat", 60):
+            crowded.append("%s: %.0f sq ft per seat" % (r.name, m["area"] * 10.764 / nd))
     add("bad" if unreached else "ok", "Every seat reaches a door along a passage of %s or more" % _v("exit_path", 900), "; ".join(unreached))
+    add("bad" if far_rooms else "ok", "Furthest seat to the door at most %.0f m along the passages" % (_v("travel_max", 30000) / 1000), "; ".join(far_rooms))
+    add("ask" if crowded else "ok", "Open office at least %s sq ft per seat" % _v("sqft_per_seat", 60), "; ".join(crowded))
     add("bad" if dead else "ok", "No dead-end passage longer than %.0f m" % (_v("dead_end", 6000) / 1000), "; ".join(dead))
     add("bad" if over else "ok", "Two ways out of a room for more than %s people" % _v("two_exits_over", 50), "; ".join(over))
     if site.get("wheelchair"):
@@ -225,6 +238,7 @@ def rows(lay, rooms, fv):
             hi = [i for i in full if i.H + _v("ceiling_spare", 100) > ceil]
             add("bad" if hi else "ok", "Full-height storage under the beam / false ceiling (%s clear) with %s spare" % (ceil, _v("ceiling_spare", 100)),
                 "%d storage%s too tall" % (len(hi), "s" if len(hi) != 1 else "") if hi else "")
+    rows14(add, lay, rooms, by_room, clear, plan, site)
     # delivery: only a warning (Kushal)
     lift = [site.get(k) for k in ("lift_w", "lift_d", "lift_h")]
     door = site.get("door_w")
@@ -254,3 +268,136 @@ def _touches(a, w, m):
         if _gap(a, (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)) <= m:
             return True
     return False
+
+
+def _front_dir(rot):
+    """The direction a user faces (towards the desk): the opposite of the chair side."""
+    return {0: (0, -1), 90: (-1, 0), 180: (0, 1), 270: (1, 0)}.get(rot % 360, (0, -1))
+
+
+def rows14(add, lay, rooms, by_room, clear, plan, site):
+    """The 14 rules Kushal took on 06-Dec-2026 (Claude's suggestions)."""
+    allits = [i for its in by_room.values() for i in its if i.placed]
+    desks = [i for i in allits if i.kind == "desk"]
+    stor = [i for i in allits if i.kind == "storage"]
+    shp = lambda i: F.shapes(i.kind, i.x, i.y, i.L, i.D, i.rot, clear)
+    # 2. panels: 1000 clear in front
+    panels = plan.get("panels") or []
+    if allits:
+        if not panels:
+            add("ask", "%s clear in front of electrical panels (DB), extinguishers and hose cabinets" % _v("panel_front", 1000), "None marked on the plan: confirm on site", "?step=plan")
+        else:
+            near = [i for i in allits if i.kind != "under" and min(_gap(shp(i)["F"], p) for p in panels) < _v("panel_front", 1000)]
+            add("bad" if near else "ok", "%s clear in front of electrical panels (DB), extinguishers and hose cabinets" % _v("panel_front", 1000),
+                ", ".join(sorted({i.name for i in near})) + " too close" if near else "")
+    # 3. storage shutters never open into the main passage
+    into = []
+    for r in rooms:
+        pr = next((p for p in plan.get("rooms") or [] if p["id"] == r.room), None)
+        its = by_room.get(r.id) or []
+        if pr is None or not its:
+            continue
+        m = F.main_aisle(plan, F.room_box(pr, r), clear, sum(1 for i in its if i.kind == "desk"))
+        if m:
+            into += [i for i in its if i.kind == "storage" and i.placed and any(F._hit(s, m) for s in shp(i)["S"])]
+    if stor:
+        add("bad" if into else "ok", "Storage shutters never open into the main passage", "%d storage%s open into it" % (len(into), "s" if len(into) != 1 else "") if into else "")
+    # 4. tall storage fixed to a wall or back to back
+    loose = []
+    for i in [x for x in stor if (x.H or 0) > 1200]:
+        r = next((x for x in rooms if x.id == i.room_id), None)
+        pr = next((p for p in plan.get("rooms") or [] if r and p["id"] == r.room), None)
+        if pr is None:
+            continue
+        box, f = F.room_box(pr, r), shp(i)["F"]
+        back = {0: (f[0], f[1], f[2], f[1]), 180: (f[0], f[3], f[2], f[3]), 90: (f[0], f[1], f[0], f[3]), 270: (f[2], f[1], f[2], f[3])}[i.rot % 360]
+        at_wall = (back[1] == back[3] and min(abs(back[1] - box[1]), abs(back[1] - box[3])) <= 50) or (back[0] == back[2] and min(abs(back[0] - box[0]), abs(back[0] - box[2])) <= 50)
+        b2b = any(j is not i and (j.H or 0) > 900 and _gap(shp(j)["F"], ((back[0] + back[2]) / 2, (back[1] + back[3]) / 2)) <= 50 for j in stor)
+        if not (at_wall or b2b):
+            loose.append(i)
+    if any((x.H or 0) > 1200 for x in stor):
+        add("bad" if loose else "ok", "Tall storage fixed to a wall or back to back with another storage", "%d free-standing" % len(loose) if loose else "")
+    # 5. glare: a window in front of or behind the user (confirm)
+    wins, reach = plan.get("windows") or [], _v("glare_reach", 4000)
+    glare = 0
+    for i in desks:
+        f = shp(i)["F"]; c = ((f[0] + f[2]) / 2, (f[1] + f[3]) / 2); dx, dy = _front_dir(i.rot)
+        for w in wins:
+            (x0, y0), (x1, y1) = w["a"], w["b"]
+            horiz = abs(y1 - y0) < abs(x1 - x0)
+            if dy and horiz and min(x0, x1) - 300 <= c[0] <= max(x0, x1) + 300 and abs(y0 - c[1]) <= reach:
+                glare += 1; break
+            if dx and not horiz and min(y0, y1) - 300 <= c[1] <= max(y0, y1) + 300 and abs(x0 - c[0]) <= reach:
+                glare += 1; break
+    if desks and wins:
+        add("ask" if glare else "ok", "Windows at the users' side, not in front of them or behind them", "%d workstation%s face a window or have one behind" % (glare, "s" if glare != 1 else "") if glare else "")
+    # 6. cabins: the manager faces the door
+    wrong = []
+    for r in rooms:
+        pr = next((p for p in plan.get("rooms") or [] if p["id"] == r.room), None)
+        boss = [i for i in by_room.get(r.id) or [] if i.placed and i.std_key in ("manager_table", "director_table")]
+        if pr is None or not boss:
+            continue
+        doors = _doors(plan, F.room_box(pr, r))
+        for i in boss:
+            f = shp(i)["F"]; c = ((f[0] + f[2]) / 2, (f[1] + f[3]) / 2); dx, dy = _front_dir(i.rot)
+            if doors and not any((d[0] - c[0]) * dx + (d[1] - c[1]) * dy > 0 for d in doors):
+                wrong.append(r.name)
+    if any(i.std_key in ("manager_table", "director_table") for i in allits):
+        add("ask" if wrong else "ok", "Cabins: the manager faces the door, wall or window behind", "Back to the door in " + ", ".join(wrong) if wrong else "")
+    # 8. head room: overhead storage only above desks or storage
+    over = [i for i in allits if i.std_key == "overhead"]
+    hang = [i for i in over if not any(F._hit(shp(i)["F"], shp(j)["F"]) for j in desks + stor if j is not i)]
+    if over:
+        add("bad" if hang else "ok", "Nothing hangs over a passage below %s (overhead storage only above desks / storage)" % _v("head_room", 2000), "%d overhead unit%s over the floor" % (len(hang), "s" if len(hang) != 1 else "") if hang else "")
+    # 9. pedestal space
+    ws = [i for i in desks if i.std_key in ("ws_linear", "ws_l")]
+    shallow = [i for i in ws if i.D < _v("pedestal_depth", 450) + 150]
+    if ws:
+        add("ask" if shallow else "ok", "Room under every workstation for a pedestal (%s deep plus pull-out)" % _v("pedestal_depth", 450), "%d workstation%s too shallow" % (len(shallow), "s" if len(shallow) != 1 else "") if shallow else "")
+    # 10. legs not on floor boxes
+    pts = plan.get("power") or []
+    on = []
+    for i in ws:
+        f = shp(i)["F"]
+        ends = [(f[0], f[1], f[0] + 100, f[3]), (f[2] - 100, f[1], f[2], f[3])] if i.rot % 180 == 0 else [(f[0], f[1], f[2], f[1] + 100), (f[0], f[3] - 100, f[2], f[3])]
+        if any(e[0] - 75 <= p[0] <= e[2] + 75 and e[1] - 75 <= p[1] <= e[3] + 75 for e in ends for p in pts):
+            on.append(i)
+    if ws and pts:
+        add("bad" if on else "ok", "Workstation legs not on floor boxes", "%d workstation%s with a leg on a floor box" % (len(on), "s" if len(on) != 1 else "") if on else "")
+    # 11. meeting rooms: seats the table holds
+    meet = [i for i in allits if i.kind in ("conference", "round") and i.std_key in ("conference", "meeting_round")]
+    for i in meet:
+        seats = 4 if i.kind == "round" else max(2, 2 * int(max(i.L, i.D) // _v("meeting_seat", 700)))
+        add("ok", "Meeting: %s holds %d seats at %s per seat" % (i.name, seats, _v("meeting_seat", 700)))
+    # 12. workstation sizes per project
+    sizes = sorted({(i.L, i.D) for i in ws})
+    if ws:
+        add("ask" if len(sizes) > _v("ws_sizes_max", 2) else "ok", "At most %s workstation sizes in the project" % _v("ws_sizes_max", 2),
+            "%d sizes: %s (Kushal's OK)" % (len(sizes), ", ".join("%dx%d" % s for s in sizes)) if len(sizes) > _v("ws_sizes_max", 2) else "")
+    # 13. one series per area
+    mixed = []
+    for r in rooms:
+        names = {i.name for i in by_room.get(r.id) or [] if i.placed and i.kind == "desk"}
+        if len(names) > 1 and len({i.std_key for i in by_room.get(r.id) or [] if i.kind == "desk"}) == 1:
+            mixed.append(r.name)
+    if ws:
+        add("ask" if mixed else "ok", "One series per area", "Mixed in " + ", ".join(mixed) if mixed else "")
+    # 14. growth: only when the client asks
+    pct = site.get("growth") or 0
+    if pct and ws:
+        need = max(1, int(math.ceil(len(ws) * pct / 100.0)))
+        room_space = 0
+        for r in rooms:
+            pr = next((p for p in plan.get("rooms") or [] if p["id"] == r.room), None)
+            its = [i for i in by_room.get(r.id) or [] if i.placed]
+            w1 = [i for i in its if i.std_key in ("ws_linear", "ws_l")]
+            if pr is None or not w1:
+                continue
+            taken = []
+            for i in its:
+                F.take(taken, shp(i))
+            hard = [(c0, c1, c2, c3) for c0, c1, c2, c3 in [(min(p[0] for p in c), min(p[1] for p in c), max(p[0] for p in c), max(p[1] for p in c)) for c in plan.get("columns") or []]]
+            room_space += len(F.grid_desks(F.room_box(pr, r), taken, hard, clear, w1[0].L, w1[0].D, need))
+        add("ok" if room_space >= need else "ask", "Room for %s%% more seats (asked by the client)" % pct,
+            "Space for %d more, %d asked" % (room_space, need) if room_space < need else "Space for %d more seats" % room_space)
