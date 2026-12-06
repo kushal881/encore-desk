@@ -43,6 +43,21 @@ RULES = [
     ("reception", "1200 clear in front of the counter; waiting seats out of the entry path", "Reception"),
     ("delivery", "Biggest part fits the lift, stairs and door; otherwise knock-down", "Site and delivery"),
     ("recommend", "Only library products; standard size first; every pick shows why", "Recommend"),
+    # Kushal 06-Dec-2026 (2): Claude's 14 suggestions, taken as proposed
+    ("travel", "Furthest seat to an exit at most 30 m along the passages (National Building Code, offices)", "Movement"),
+    ("panels", "1000 clear in front of electrical panels (DB), fire extinguishers and hose cabinets", "Movement"),
+    ("shutters_passage", "Storage shutters never open into the main passage", "Movement"),
+    ("tall_fixed", "Tall storage is fixed to a wall or back to back with another storage (no toppling)", "Storage"),
+    ("glare", "Users sit with windows at their side, not facing a window or with their back to one (confirm)", "Comfort"),
+    ("cabin_door", "Cabins: the manager faces the door with a wall or window behind; the door never hits the table", "Cabins"),
+    ("density", "Open office at least 60 sq ft (about 5.5 m²) per seat; less is warned as crowded", "Comfort"),
+    ("head_room", "Nothing hangs over a passage below 2000: overhead storage only above desks or storage", "Movement"),
+    ("pedestal", "Every workstation leaves room under it for a pedestal (450 deep plus drawer pull-out)", "Fit"),
+    ("legs_boxes", "Workstation legs never stand on floor boxes or floor trenches", "Fit"),
+    ("meeting_fit", "Meeting rooms: the seats asked fit the table; else the desk suggests the table size", "Meeting"),
+    ("ws_sizes", "At most 2 workstation sizes per project; a third needs Kushal's OK (confirm)", "Factory"),
+    ("one_series", "One series per area (e.g. ZEE in the open office, Axis in cabins) unless the brief says otherwise (confirm)", "Factory"),
+    ("growth", "Only when the client asks: room for 5-10% more seats, shown as dotted outlines", "Growth"),
 ]
 CONFIRMED_RULES = {"seat_std", "seat_left", "seat_min", "corner", "behind", "b2b", "passage"}
 
@@ -104,6 +119,14 @@ SEED = [
     ("clearance", "meeting_seat", "Meeting table length per seat", "", "", "", 700, None, "600 least"),
     ("clearance", "power_reach", "Workstation cluster to a floor power / data point, at most", "", "", "", 1500, None, ""),
     ("clearance", "wheelchair_turn", "Wheelchair turning space (only when the client asks)", "", "", "", 1500, None, "route 900 wide"),
+    # Kushal 06-Dec-2026 (2): the 14 rules Claude suggested, taken as proposed
+    ("clearance", "travel_max", "Furthest seat to the room's door along the passages, at most", "", "", "", 30000, None, "National Building Code: offices 30 m"),
+    ("clearance", "panel_front", "Clear in front of electrical panels (DB), fire extinguishers and hose cabinets", "", "", "", 1000, None, ""),
+    ("clearance", "head_room", "Head room above a passage, at least", "", "", "", 2000, None, ""),
+    ("clearance", "sqft_per_seat", "Open office floor per seat, at least (sq ft)", "", "", "", 60, None, "about 5.5 m²"),
+    ("clearance", "pedestal_depth", "Space under a workstation for a pedestal (depth)", "", "", "", 450, None, "plus its drawer pull-out"),
+    ("clearance", "ws_sizes_max", "Workstation sizes in one project, at most (more needs Kushal's OK)", "", "", "", 2, None, ""),
+    ("clearance", "glare_reach", "A window this near in front of / behind a user counts as glare", "", "", "", 4000, None, "confirm"),
     ("limit", "shelf_span_18", "18 mm shelf span (else a support)", "", "", "", 900, 800, "preferred 800"),
     ("limit", "top_span_25", "25 mm table top between legs without a mid support", "", "", "", 1800, None, ""),
     ("limit", "top_overhang", "Top overhang past a leg / frame", "", "", "", 300, None, ""),
@@ -131,7 +154,8 @@ DECIDED = {
     "main_aisle": dict(item="Main passage: entry to exits, cabins and meeting rooms", value=1200, preferred=1500, note=""),
 }
 DECIDED_BY = "Kushal 06-Dec-2026"
-NEW_DECIDED = {"back_to_back", "exit_path", "dead_end", "two_exits_over", "cafe_gap", "counter_front", "ceiling_spare", "meeting_seat", "power_reach", "wheelchair_turn"}
+NEW_DECIDED = {"back_to_back", "exit_path", "dead_end", "two_exits_over", "cafe_gap", "counter_front", "ceiling_spare", "meeting_seat", "power_reach", "wheelchair_turn",
+               "travel_max", "panel_front", "head_room", "sqft_per_seat", "pedestal_depth", "ws_sizes_max", "glare_reach"}
 RULES_DECIDED = {           # key -> (new text or None, confirmed); "" text = rule dropped
     "seat_run": ("", False),
     "cabin_small": ("Cabins: always ask which manager table (no size picked from the room)", True),
