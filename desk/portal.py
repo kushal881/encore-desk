@@ -281,11 +281,40 @@ def page(request, name, email, **kw):
 @router.get("", response_class=HTMLResponse)
 @router.get("/", response_class=HTMLResponse)
 def portal_root(request: Request):
+    """v5 (mockup v5, client portal › Summary): what waits for the client across all their projects, and the latest from Encore."""
     try:
-        current(request)
-        return RedirectResponse("/portal/orders", status_code=303)
+        email = current(request)
     except PortalSignIn:
         return RedirectResponse("/portal/login", status_code=303)
+    from . import ordering
+    rows = [x for x in _orders(email) if not x["past"]]
+    waiting, latest, to_confirm, in_prod = [], [], 0, 0
+    for x in rows:
+        o, st = x["o"], ordering.state(x["o"])
+        confirm = st["approved_all"] and not st["locked"] and not st["waiting"] and x["a"].can_approve
+        to_confirm += bool(confirm); in_prod += o.stage == "production"
+        if x["sum"]["waiting"]:
+            waiting.append(dict(ref=o.source_ref, site=_site(o), href="/portal/orders/%s" % o.source_ref, tag="%d to approve" % x["sum"]["waiting"], cls="ask"))
+        elif confirm:
+            waiting.append(dict(ref=o.source_ref, site=_site(o), href="/portal/orders/%s/order" % o.source_ref, tag="Confirm order", cls="bad"))
+        for d in x["ds"]:
+            if d["r"].issued_at:
+                latest.append((d["r"].issued_at, "Rev %s of %s is ready for you" % (d["r"].rev, d["name"].split("(")[0].strip()), "/portal/orders/%s/d/%d" % (o.source_ref, d["r"].id)))
+        if st["locked"] and st["confirm"] is not None and getattr(st["confirm"], "at", None):
+            latest.append((st["confirm"].at, "Order %s confirmed" % o.source_ref, "/portal/orders/%s/order" % o.source_ref))
+    latest.sort(key=lambda t: t[0], reverse=True)
+    tiles = [("Drawings to approve", sum(x["sum"]["waiting"] for x in rows)), ("Approved", sum(x["sum"]["approved"] for x in rows)),
+             ("Changes you asked", sum(x["sum"]["changes"] for x in rows)), ("Orders to confirm", to_confirm), ("In production", in_prod)]
+    name = next((x["a"].name for x in rows if x["a"].name), "")
+    return page(request, "summary.html", email, tiles=tiles, waiting=waiting[:8], latest=latest[:6], n_wait=tiles[0][1], n_proj=sum(1 for x in rows if x["sum"]["waiting"]),
+                first=name.split(" ")[0] if name else "", can=any(x["a"].can_approve for x in rows), tab="summary", projects=len(rows))
+
+
+def _site(o):
+    """The first line of the delivery address, for the lists."""
+    d = getattr(o, "delivery", None) or []
+    first = d[0] if isinstance(d, list) and d else (d if isinstance(d, str) else "")
+    return str(first).split(",")[0][:60] if first else ""
 
 
 @router.get("/terms", response_class=HTMLResponse)
@@ -319,7 +348,7 @@ def signin(request: Request, email: str = Form(""), code: str = Form(""), keep: 
     err = check_code(e, "signin", code) if listed(e) else "That code is not right. Check the latest email and try again."
     if err:
         return page(request, "login.html", "", step="code", error=err, to=e)
-    return _signed_in(RedirectResponse("/portal/orders", status_code=303), e, bool(keep))
+    return _signed_in(RedirectResponse("/portal", status_code=303), e, bool(keep))
 
 
 @router.get("/link/{token}")
