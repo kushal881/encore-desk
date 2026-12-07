@@ -10,9 +10,9 @@
   <a class="tab {{ 'on' if mt == 'layout' }}" href="{{ R }}/layout" {% if mt == 'layout' %}aria-current="page"{% endif %}>Layout</a>
   <a class="tab {{ 'on' if mt == 'drawings' }}" href="{{ R }}/products" {% if mt == 'drawings' %}aria-current="page"{% endif %}>Drawings{% if o.quote_open %} <span class="count" title="The Odoo quotation changed">{{ o.quote_open }}</span>{% endif %}</a>
   <a class="tab {{ 'on' if mt == 'approval' }}" href="{{ R }}/review" {% if mt == 'approval' %}aria-current="page"{% endif %}>Client approval{% if o.client_open %} <span class="count" title="The client asked for changes">{{ o.client_open }}</span>{% endif %}</a>
-  {% for k, t in (('payments', 'Order and payments'), ('production', 'Production')) %}
+  {% for k, t in (('payments', 'Order and payments'), ('production', 'Production')) %}{% if k != 'production' or sees_production %}
   <a class="tab {{ 'on' if mt == k }} {{ 'lock' if k in qh.locks }}" href="{{ R }}/{{ k }}" {% if mt == k %}aria-current="page"{% endif %}{% if k in qh.locks %} title="{{ qh.locks[k] }}"{% endif %}>{{ t }}{% if k in qh.locks %} <span class="small">(locked)</span>{% endif %}</a>
-  {% endfor %}
+  {% endif %}{% endfor %}
 </nav>
 <div class="qbar" role="region" aria-label="Where this quotation stands">
   <ol class="qsteps">
