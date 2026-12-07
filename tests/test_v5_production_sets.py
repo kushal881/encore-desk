@@ -101,3 +101,16 @@ def test_old_data_page_without_sets():
     """An order made before sets (no ProdBatch, maybe old production drawings) still opens the Production section."""
     as_(KUSHAL)
     assert c.get("/production").status_code == 200
+
+
+def test_sales_sees_no_production_tab():
+    """Go-live test round (Kushal 6-Dec-2026): a salesperson's order tabs leave out Production (it would answer 'Not shown for your role')."""
+    with db.Session() as s:
+        if not s.query(db.User).filter_by(role="sales").first():
+            s.add(db.User(email="sales.t2@encoreprimefurniture.com", name="Sales T2", role="sales")); s.commit()
+        sid = s.query(db.User).filter_by(role="sales").first().id
+    as_(sid)
+    h = c.get(A + "/products").text
+    assert 'href="%s/production"' % A not in h and 'href="%s/payments"' % A in h
+    as_(SUSHIL)
+    assert 'href="%s/production"' % A in c.get(A + "/products").text
