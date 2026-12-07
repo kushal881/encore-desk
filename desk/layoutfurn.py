@@ -48,6 +48,23 @@ def view(lay, rows):
                 std_items=standards.items(), n=len(its))
 
 
+def standards_value(key):
+    try:
+        return standards.value(key)
+    except KeyError:
+        return "—"
+
+
+def photos():
+    """{standard key: library photo url} for the furniture step (the first library product with a photo)."""
+    out = {}
+    with db.Session() as s:
+        for p in s.scalars(select(db.LibraryProduct).where(db.LibraryProduct.active.is_(True), db.LibraryProduct.std_key != "", db.LibraryProduct.photo != "none")
+                           .order_by(db.LibraryProduct.id)):
+            out.setdefault(p.std_key, "/library/p%d/photo" % p.id)
+    return out
+
+
 def svg_items(lay, rows, sel_item=0, clash=None):
     """The furniture as shapes for the plan drawing: footprint, chair / front space (faint), red when flagged."""
     clear = F.clearances()
@@ -194,10 +211,14 @@ def furniture_ok(ref: str, user=User):
         raise HTTPException(400, "%s: %s" % (v["asks"][0][0].name, v["asks"][0][1]["ask"]))
     if v["flags"] or v["unplaced"] or v["blocked"] or v["clash"]:
         raise HTTPException(400, "Clear the red flags first")
+    from . import layoutcheck
+    bad = [c for c in layoutcheck.rows(lay, rows, v) if c["st"] == "bad"]
+    if bad:
+        raise HTTPException(400, "%s%s" % (bad[0]["rule"], (": " + bad[0]["fix"]) if bad[0]["fix"] else ""))
     with db.Session() as s:
         x = s.get(db.Layout, lay.id)
         if LR.reached(x) < 4:
             x.status = "approval"
-        s.add(db.Message(order_id=o.id, who="desk", text="Layout furniture confirmed by %s: %d items." % (user.name, v["n"])))
+        s.add(db.Message(order_id=o.id, who="desk", text="Layout checked by %s: %d items." % (user.name, v["n"])))
         s.commit()
-    return LR._go(ref, "furniture")
+    return LR._go(ref, "approval")

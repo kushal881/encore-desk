@@ -39,7 +39,7 @@ def test_secondary_admin_archives_and_reopens():
         o = s.query(db.Order).filter_by(source_ref="Q-2026-10-444").one()
         assert o.archived_by == "Sushil Singhal" and any("archived by Sushil Singhal: test project" in m.text for m in o.messages)
     p = c.get("/projects?show=All").text
-    row = p.split("Q-2026-10-444")[0].rsplit("<tr", 1)[1]
+    row = p[p.index("Q-2026-10-444"):].split("</tr>")[0]
     assert "Archived</span>" in row                                                       # the Projects page shows the tag
     assert "Q-2026-10-444" not in c.get("/projects").text                                  # off the active list
     assert ">Reopen</button>" in c.get(A).text

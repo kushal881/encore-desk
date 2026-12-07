@@ -1,0 +1,25 @@
+{% extends "portal/base.html" %}
+{% block title %}Messages · {{ o.source_ref }}{% endblock %}
+{% block body %}
+<a class="back" href="/portal/orders">&larr; All orders</a>
+<div><div class="sub">Quotation {{ o.source_ref }}</div><h1>Messages</h1></div>
+{% include "portal/_qtabs.html" %}
+<section class="card" aria-label="About a drawing" style="display:flex;flex-direction:column;gap:0">
+  <b style="margin-bottom:6px">About a drawing</b>
+  {% for p in pts %}<div class="row" style="padding:8px 0;border-top:1px solid #F0EEE8;gap:8px;flex-wrap:wrap">
+    <a style="flex:1 1 260px" href="/portal/orders/{{ o.source_ref }}/d/{{ p.rid }}">Drawing {{ p.product }} · {{ p.name }} · point {{ p.no }}: {{ p.text }}</a>
+    <span class="tag {{ p.cls }}">{{ p.status }}</span></div>
+  {% else %}<div class="sub">You have not marked any changes on a drawing.</div>{% endfor %}
+</section>
+<section class="card" id="general" aria-label="General" style="display:flex;flex-direction:column;gap:8px">
+  <b>General</b>
+  {% if sent %}<div class="okmsg">Sent to Encore.</div>{% endif %}
+  {% for m in msgs %}<div style="align-self:{{ 'flex-end' if m.side == 'client' else 'flex-start' }};max-width:85%;background:{{ '#F1EFE9' if m.side == 'client' else '#EEF7F4' }};border-radius:12px;padding:8px 11px">
+    <div class="small"><b>{{ 'You' if m.side == 'client' and m.who in (a.name, email) else m.who }}</b> · {{ m.at|when }}</div><div>{{ m.text }}</div></div>
+  {% else %}<div class="sub small">No messages yet.</div>{% endfor %}
+  <form method="post" action="/portal/orders/{{ o.source_ref }}/messages" class="row" style="gap:8px">
+    <label for="gm" class="sr" style="position:absolute;left:-9999px">Write to Encore</label>
+    <input id="gm" name="text" placeholder="Write to Encore (not about one drawing)" style="flex:1 1 240px" required>
+    <button class="btn">Send</button></form>
+</section>
+{% endblock %}

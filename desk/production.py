@@ -386,5 +386,6 @@ def production_home(request: Request, tour: int = 0, user=User):
                                  deadline=header_value((ps.details.get("deadline") if ps else o.delivery_date) or "", "Deadline not set")))
         alerts = list(s.scalars(select(db.Task).where(db.Task.assignee == user.name, db.Task.status == "open").order_by(db.Task.id.desc())))
     from .tour import for_desk                                         # issue #43: production's first-time tour
-    return T.TemplateResponse(request, "production_home.html", ctx(user, rows=rows, alerts=alerts, nav="production", hide_back=True,
+    from .prodsets import by_quotation                                  # v5 N23: the sets, by quotation
+    return T.TemplateResponse(request, "production_home.html", ctx(user, rows=rows, alerts=alerts, bysets=by_quotation(), nav="production", hide_back=True,
                                                                     tour_tags=for_desk(user, bool(tour)) if user.role == "production" else ""))

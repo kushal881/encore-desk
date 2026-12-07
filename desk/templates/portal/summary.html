@@ -1,0 +1,20 @@
+{% extends "portal/base.html" %}
+{% block title %}Summary{% endblock %}
+{% block body %}
+{# v5 (mockup v5, client portal › Summary): what waits for the client, across all their projects. #}
+<div><h1>Welcome{{ ', ' ~ first if first }}</h1><div class="sub">{{ client }}{% if can %} · you can approve drawings{% endif %}</div></div>
+{% if n_wait %}<div class="card" style="border-color:#F2B441;background:#FFFBF0;gap:2px"><b>Production can start once all the drawings are approved by you.</b>
+  <div class="sub small">{{ n_wait }} drawing{{ 's' if n_wait != 1 }} {{ 'are' if n_wait != 1 else 'is' }} waiting for your approval across {{ n_proj }} project{{ 's' if n_proj != 1 }}.</div></div>{% endif %}
+<div class="tiles">
+  {% for label, n in tiles %}<a class="tile" href="/portal/orders" style="text-decoration:none;color:inherit"><b>{{ n }}</b><span class="sub">{{ label }}</span></a>{% endfor %}
+</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">
+  <div class="card"><h2>Waiting for you</h2>
+    {% for w in waiting %}<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid #F1EFE9"><a href="{{ w.href }}">{{ w.ref }}{% if w.site %} · {{ w.site }}{% endif %}</a><span class="tag {{ w.cls }}">{{ w.tag }}</span></div>
+    {% else %}<div class="sub">Nothing waits for you.</div>{% endfor %}
+    <div><a href="/portal/orders">All your projects →</a></div></div>
+  <div class="card"><h2>Latest from Encore</h2>
+    {% for at, text, href in latest %}<div class="row small" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid #F1EFE9"><a href="{{ href }}" style="color:inherit">{{ text }}</a><span class="sub">{{ at|when }}</span></div>
+    {% else %}<div class="sub">Nothing new yet.</div>{% endfor %}</div>
+</div>
+{% endblock %}

@@ -215,6 +215,7 @@ def _run(spec, edir):
     output = r.stdout + "\n" + r.stderr
     made = r.returncode == 0 and bool(glob.glob(os.path.join(work, "*.pdf")))
     checks = checks_from(output, made)
+    _run.warnings = [l_.split("WARNING - ", 1)[1].strip()[:400] for l_ in output.splitlines() if "WARNING - " in l_]   # v5 N20
     if not made:
         shutil.rmtree(work, ignore_errors=True)
         lines = [l for l in output.splitlines() if l.strip()]
@@ -281,6 +282,7 @@ def draw(spec, key, edir=None):
             doc[0].get_pixmap(dpi=110).save(res["png"])
             res["pages"] = len(doc)
         res["checks"] = checks
+        res["warnings"] = list(getattr(_run, "warnings", []))          # v5 N20: design-rule warnings (the engine always builds)
         return res
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -360,7 +362,16 @@ def has_cutting(edir=None):
         return False
 
 
-def cutting(specs, key, edir=None, client="Client"):
+def has_plan_edit(edir=None):
+    """True when the approved engines take a cutting plan edited by hand (board_cutting.py --plan-in, desk v5 N27)."""
+    f = os.path.join(edir or ENGINES_DIR or "", "tool", "board_cutting.py")
+    try:
+        return "--plan-in" in open(f, encoding="utf-8").read()
+    except OSError:
+        return False
+
+
+def cutting(specs, key, edir=None, client="Client", plan=None, fill=False):
     """The approved engines' cutting command (tool/board_cutting.py) for a whole order: board cutting diagrams (fence plan,
     one page per board, numbered saw cuts) and 60 x 40 panel labels, from the same cut list as the bill of material with
     the panel-saw rules. specs = {drawing number: issued specification}.
@@ -382,6 +393,18 @@ def cutting(specs, key, edir=None, client="Client"):
         shutil.rmtree(out, ignore_errors=True); os.makedirs(out, exist_ok=True)
         env = {k: v for k, v in os.environ.items() if k not in ("ENCORE_ENGINE_APPROVAL_RUN", "ENCORE_PANEL_SAW")}   # the lock check always applies
         cmd = [sys.executable, "-W", "ignore", os.path.join(tool, "board_cutting.py")] + sorted(serials, key=int) + ["--client=" + work, "--out=" + out]
+        plan_out = ""
+        if has_plan_edit(edir):                                          # v5 N27: keep the plan, for the cutting layout editor
+            plan_out = os.path.join(FILES, key + "-plan.json")
+            cmd.append("--plan-out=" + plan_out)
+            if plan:
+                pin = os.path.join(work, "plan-in.json")
+                json.dump(dict(plan=plan), open(pin, "w", encoding="utf-8"))
+                cmd.append("--plan-in=" + pin)
+                if fill:
+                    cmd.append("--plan-fill")
+        elif plan:
+            raise RuntimeError("The approved engines (%s) cannot take a cutting layout edited by hand yet." % version_label())
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=900, cwd=tool, env=env)
         pdfs = sorted(glob.glob(os.path.join(out, "*.pdf")))
         dia = next((p for p in pdfs if "cutting diagrams" in os.path.basename(p).lower()), None)
@@ -393,7 +416,9 @@ def cutting(specs, key, edir=None, client="Client"):
             msg = next((l for l in reversed(lines) if "Error" in l or "STOP" in l or "serial" in l), lines[-1] if lines else "The engine gave no output.")
             raise RuntimeError(msg.split("Error: ")[-1].strip()[:400])
         m = re.search(r"(\d+) labels", r.stdout)
-        return dict(diagrams=dia, labels=lab, labels_count=int(m.group(1)) if m else 0)
+        warn = [l.split("WARNING - cutting plan: ", 1)[1] for l in r.stdout.splitlines() if "WARNING - cutting plan: " in l]
+        return dict(diagrams=dia, labels=lab, labels_count=int(m.group(1)) if m else 0, plan=plan_out if plan_out and os.path.exists(plan_out) else "",
+                    warnings=warn)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

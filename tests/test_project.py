@@ -53,7 +53,7 @@ def test_project():
     c.post("%s/change/%d/yes" % (A, cid))
     v = c.get(A + "/view/2").text                                              # a new preview: the old markers stay with the old sheet
     assert v.count('class="pin" style="left:') == 0
-    c.post(A + "/marks/2", data={"shown": v.split('name="shown" value="')[1].split('"')[0], "x": "5", "y": "5"})
+    c.post(A + "/marks/2", data={"shown": re.search(r'id="sheet" data-key="([^"]+)"', v).group(1), "x": "5", "y": "5"})   # v5 N20: Ready may wait for a build check
     with db.Session() as s:
         assert sorted(m.no for m in s.query(db.Mark)) == [1, 2]                # numbers run on from the highest one in use
     # dashboard numbers open their drawings
@@ -71,7 +71,7 @@ def test_project():
     h = c.get(A).text
     assert "Waiting for the client&#39;s approval" in h and "Record approval" in h and ">Waiting</div>" not in h
     d = c.get("/").text
-    assert "<th>Next</th>" in d and "Waiting for the client&#39;s approval &rsaquo;" in d
+    assert "Your next steps" in d and "Q-2026-10-444/products" in d            # v5: the dashboard is tiles + next steps
 
 
 def test_remove():

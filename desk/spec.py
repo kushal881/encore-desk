@@ -10,14 +10,22 @@ TEMPLATES = {("workstation", "loop"): "item_workstation_loop_leg.json", ("workst
              ("desk", "loop"): "item_workstation_loop_leg.json", ("desk", "tilted"): "item_workstation_tilted_leg.json", ("centre_table", ""): "item_centre_table_turned_legs.json",
              ("side_table", ""): "item_side_table_round_pedestal.json", ("kitchen", ""): "item_kitchen_straight.json",
              ("storage", "drawers"): "item_pedestal_3drawer.json", ("storage", "mixed"): "item_pedestal_1drawer_1shutter.json",
-             ("planter", ""): "item_cabinet_shutters_partition_shelves.json"}
+             ("planter", ""): "item_cabinet_shutters_partition_shelves.json",
+             ("conference", "chancellor_uni"): "item_chancellor_conference_uni.json", ("conference", "rect"): "item_meeting_table_rect.json",
+             ("conference", "round"): "item_meeting_table_round.json",
+             ("storage", "open"): "item_open_storage.json", ("storage", "console"): "item_console_drawers_over_shutters.json"}
 # issue #129: an all-drawer storage is the engine's drawer cabinet (builder storage_combo, one bay of drawers). There is no starter
 # file for it, so its sheet (finishes, hardware) starts from the 3-drawer pedestal's and its model is the drawer cabinet's.
 # issue #144: drawers and shutters side by side are the same engine builder with a drawer bay and a shutter bay; its sheet
 # (finishes, hardware: channel, hinges, drawer lock, handles) starts from the 1 drawer + 1 shutter pedestal's.
 TEMPLATE_LABELS = {("planter", ""): "planter storage (planter_storage)",
                    ("storage", "drawers"): "drawer cabinet (storage_combo, drawers)",
-                   ("storage", "mixed"): "drawers and shutters (storage_combo, a drawer bay and a shutter bay)"}
+                   ("storage", "mixed"): "drawers and shutters (storage_combo, a drawer bay and a shutter bay)",
+                   ("storage", "open"): "open storage (shelves, no shutters)",
+                   ("storage", "console"): "drawers over shutters (one drawer over each shutter bay)"}
+# engines #68 (Kushal 5-Dec-2026): open storage, every clear shelf span at most 1000, openings about 330 high to take files
+OPEN_SPAN, OPEN_PITCH = 1000, 348
+OPEN_NAME = re.compile(r"\bopen\s+(storage|shel(f|ves)|unit|rack|bookcase)|\bbook\s*(case|shelf)|\bopen\s+shelving", re.I)
 # what the desk draws on the engine as a drawer cabinet; outside these it is an AI bridge drawing + an engine request (rule 2)
 DRAWER_CABINET = dict(drawers=(1, 6), L=(300, 1000), D=(350, 650), H=(400, 1200), front=(120, 450))
 # issue #144: a storage with drawers and shutters, drawn as storage_combo with the bays side by side (equal widths, in the order
@@ -88,7 +96,20 @@ def variant(family, name, fields, description=""):
     if family == "storage":                                            # issue #129: all drawers / drawers with shutters / shutters
         from .reading import storage_parts, all_drawers
         sp = storage_parts(name, description, fields)
+        if OPEN_NAME.search(name) and not re.search(r"shutter|door|drawer", name, re.I):
+            return "open"                                              # engines #68: open storage
+        if sp["drawers"] != 0 and sp["shutters"] and (sp["stacked"] or (sp["shutter_n"] and sp["drawers"] == sp["shutter_n"] and sp["drawers"] >= 2)):
+            return "console"                                           # engines #63: drawers over the shutters, one per bay
         return "drawers" if all_drawers(sp) else "mixed" if sp["drawers"] != 0 else ""
+    if family == "conference":                                         # engines #64: conference and meeting tables
+        text = "%s %s" % (name, description or "")
+        if re.search(r"\bround\b|circular|\bdia(meter)?\b", text, re.I):
+            return "round"
+        if re.search(r"chancellor", text, re.I):
+            return "chancellor_uni" if re.search(r"\buni\b|36\s*mm", text, re.I) else "chancellor"
+        if re.search(r"meeting|discussion", name, re.I) and not re.search(r"vertex|axis|zenith|zee|peak|modulus", name, re.I):
+            return "rect"
+        return ""                                                       # other conference tables: no approved template yet
     if family == "workstation":
         return "c" if re.search(r"\bc[- ]?leg", low) else "tilted" if "tilted" in low else "loop"
     if family == "pedestal":
@@ -180,14 +201,23 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
     if family == "other" and answers.get("family", "").strip().lower() in TYPE_BY_ANSWER:
         family = TYPE_BY_ANSWER[answers["family"].strip().lower()]
     key = (family, variant(family, name, fields, getattr(line, "description", "") or ""))
-    if family == "conference":
+    if family == "conference" and key[1] == "chancellor":
+        raise CannotDraw("The normal Chancellor (25 mm top, 18 gap, 18 board, solid wood edge) has no approved template yet: its solid wood "
+                         "edge does not pass the true-view isometric check. Ask the AI to draw it (AI drawing box on the drawing page); a "
+                         "drawing improvement is asked for.", request="Normal Chancellor conference table (layered top): %s" % name)
+    if family == "conference" and not os.path.exists(os.path.join(engines_dir or "", "templates", TEMPLATES.get(key, "-"))):
         raise CannotDraw("Conference tables are not ready to draw yet: the approved engines can build them (Vertex conference, Peak leg, stadium, "
                          "round) but have no approved starter template for them. This needs a drawing improvement; you can ask for one below.")
     if family == "desk" and key[1] == "metal":
         raise CannotDraw('The quotation asks for this frame: "%s". There is no approved template for a table with this frame '
                          "(the engines know C leg, loop leg and tilted leg). It is not drawn with panel legs or another leg. Ask for a "
                          "drawing improvement below, or ask the AI to draw it." % read.get("frame", {}).get("text", ""))
-    if family == "storage" and re.search(r"\bopen\s+(storage|shel(f|ves)|unit)", name, re.I) and not re.search(r"shutter|door|drawer", name, re.I):
+    if key in (("storage", "open"), ("storage", "console")) and not os.path.exists(os.path.join(engines_dir or "", "templates", TEMPLATES[key])):
+        key = ("storage", "old-" + key[1])                              # older approved engines: no template for it yet
+    if key == ("storage", "old-console"):
+        _combo_fits(name, getattr(line, "description", "") or "", fields)
+        key = ("storage", "mixed")
+    if key == ("storage", "old-open"):
         raise CannotDraw("No approved template for an open storage (shelves, no shutters) yet. It is not drawn as a shutter "
                          "cabinet. This needs a drawing improvement; you can ask for one below, or ask the AI to draw it.",
                          request="Open storage (floor-standing, shelves, no shutters): %s" % name)
@@ -231,10 +261,24 @@ def build(engines_dir, order, line, read, answers, serial, changes=None, finish=
             m["screen"].update({k: changes[c] for c, k in (("screen_w", "w"), ("screen_h", "h")) if c in changes})
         if "raceway" in m and "raceway_L" in changes:
             m["raceway"]["L"] = changes["raceway_L"]
+    elif family == "conference":                                       # engines #64: conference and meeting tables
+        tt = _mm(fields.get("table top"), m.get("top_t", 25))
+        if key[1] == "round":
+            for k in ("L", "D"):
+                m.pop(k, None)
+            m.update(dia=changes.get("dia", L if L == D or not D else max(L, D)), H=H, top_t=tt if tt != 36 else 25)
+        elif key[1] == "rect":
+            m.update(top_t=tt, frame_L=L - 20, frame_D=D - 20, frame_H=H - tt)
+            if "grommet" in m:
+                m["grommet"].update(x=L / 2, y=D / 2)
     elif family == "planter":                                          # engines #46: planter storage ESP 02
         _planter(spec, m, L, D, H, name, getattr(line, "description", "") or "", answers)
     elif family == "storage" and key[1] == "drawers":                 # issue #129: all drawers -> the drawer cabinet
         m = _drawer_cabinet(spec, m, L, D, H, fields, read, answers, name, getattr(line, "description", "") or "")
+    elif family == "storage" and key[1] == "open":                    # engines #68: open storage
+        m = _open_storage(spec, m, L, D, H, fields, read, answers, changes, engines_dir)
+    elif family == "storage" and key[1] == "console":                 # engines #63: drawers over shutters
+        m = _console(spec, m, L, D, H, fields, read, answers, name, getattr(line, "description", "") or "")
     elif family == "storage" and key[1] == "mixed":                   # issue #144: a drawer bay and a shutter bay
         m = _combo(spec, m, L, D, H, fields, read, answers, name, getattr(line, "description", "") or "")
     elif family == "storage":
@@ -578,6 +622,76 @@ def _drawer_cabinet(spec, m0, L, D, H, fields, read, answers, name, description)
     for hw in spec.get("hardware", []):
         if hw.get("desc", "").lower().startswith("telescopic channel"):
             hw["desc"] = "Telescopic channel, normal (%d pair%s)" % (n, "" if n == 1 else "s")
+    return m
+
+
+def _open_storage(spec, m, L, D, H, fields, read, answers, changes, engines_dir=None):
+    """engines #68 (Kushal 5-Dec-2026): the cabinet with no fronts, by the open storage rule of ENCORE_DRAWING_RULES.txt:
+    compartments so every clear shelf span is at most 1000; shelves equally spaced, openings about 330 high (files), unless the
+    description or the answer gives the shelf count. "Rafix" or "adjustable" in the description sets the shelf type when the
+    approved engines have it (the shelf the unit's strength needs stays fixed, by the engine's rule)."""
+    t = _mm(fields.get("material"), m.get("t", 18))
+    n = max(1, math.ceil((L - 2 * t - 0.01) / OPEN_SPAN))
+    inner = H - m.get("foot_h", 10) - m.get("skirting_h", 100) - 2 * t
+    shelves = max(1, round((inner + t) / OPEN_PITCH) - 1)
+    said = (read.get("storage") or {}).get("shelves")
+    if answers.get("shelves", "").strip().isdigit():
+        shelves = int(answers["shelves"])
+    elif said is not None:
+        shelves = said
+    m.update(t=t, shutters=changes.get("shutters", n), shelves=changes.get("shelves", shelves), no_fronts=True)
+    if m["shutters"] > 1:
+        m["groups"] = [1] * m["shutters"]
+    else:
+        m.pop("groups", None)
+    text = " ".join(str(v) for v in fields.values()) + " " + " ".join(x.get("text", "") for x in read.get("lines", []) or [])
+    kind = "rafix" if re.search(r"rafix", text, re.I) else "adjustable" if re.search(r"adjustable\s+shel|shel\w*\s+adjustable", text, re.I) else ""
+    if kind:
+        try:
+            ok = '"rafix"' in open(os.path.join(engines_dir or "", "tool", "encore_drawing.py"), encoding="utf-8").read()
+        except OSError:
+            ok = False
+        if ok:
+            m["shelf_type"] = kind
+    return m
+
+
+def _console(spec, m, L, D, H, fields, read, answers, name, description):
+    """engines #63 (Kushal 2-Dec-2026): drawers in a row across the top, one per bay (fronts 200), shutters below, one per bay
+    (shutters_per_bay 1), or a pair per bay when the quotation names twice as many shutters as drawers."""
+    from .reading import storage_parts
+    sp = storage_parts(name, description, fields)
+    n = sp["drawers"]
+    a = (answers.get("drawers") or "").strip()
+    if a.isdigit():
+        n = int(a)
+    if not n:
+        raise CannotDraw("How many drawers? Answer it on Specify.")
+    ns = sp["shutter_n"] or n
+    if ns not in (n, 2 * n):
+        raise CannotDraw("%d drawers over %d shutters: the engine puts one drawer over one shutter, or over a pair. Ask the AI to "
+                         "draw it (AI drawing box on the drawing page); a drawing improvement is asked for." % (n, ns),
+                         request="Drawers over shutters: %s, %d drawers, %d shutters" % (name.split("(")[0].strip(), n, ns))
+    m.update(t=_mm(fields.get("material"), m.get("t", 18)), bays=n)
+    if ns == n:
+        m["shutters_per_bay"] = 1
+    else:
+        m.pop("shutters_per_bay", None)
+    said = sp["shelves"]
+    if answers.get("shelves", "").strip().isdigit():
+        m["shelves"] = int(answers["shelves"])
+    elif said is not None:
+        m["shelves"] = said
+    sh = n * (1 if ns == n else 2)
+    hinges = sh * (2 if H - m.get("drawer_h", 200) <= 900 else 3)
+    for hw in spec.get("hardware", []):                                  # the counts of this unit, not the template's
+        d = hw.get("desc", "").lower()
+        if "channel" in d:
+            hw["desc"] = "Telescopic channel %d, normal (%d pair%s)" % (m.get("slide_len", 400), n, "" if n == 1 else "s")
+        elif "hinge" in d:
+            hw["desc"] = "Soft-close hinge x%d, %d shutter%s" % (hinges, sh, "" if sh == 1 else "s")
+        elif "lock" in d:
+            hw["desc"] = "Drawer lock x%d|%s" % (n, hw["desc"].split("|", 1)[1]) if "|" in hw["desc"] else "Drawer lock x%d" % n
     return m
 
 

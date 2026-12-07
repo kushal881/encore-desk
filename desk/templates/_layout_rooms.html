@@ -1,6 +1,6 @@
 {# Layout step 2: rooms and site sizes (issues #102 / #103). One row per room; the site size replaces the client's. #}
 <div class="body">
-  <div style="font-weight:600">2. Rooms and site sizes</div>
+  <div style="font-weight:600">2. Rooms</div>
   <div class="small sub">Sizes in mm, width x length. The site size, once measured, replaces the client's size. Every change is recorded.</div>
   {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;color:#B91C1C;padding:10px">{{ error }}</div>{% endif %}
   {% for r in rows %}{% set d = LR.differs(r) %}{% set a = LR.room_asks(r) %}

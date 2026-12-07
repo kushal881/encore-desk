@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Cutting layout S{{ b.no }} · {{ o.source_ref }}{% endblock %}
+{% block body %}
+{# v5 N27 (mockup v5): drag pieces, lock, re-nest, save back to the cutting files (the engine makes the diagrams) #}
+{% include "_ordernav.html" %}
+<div class="page" style="display:flex;flex-direction:column;gap:10px">
+  <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+    <a href="/orders/{{ o.source_ref }}/production?s={{ b.no }}&t=cutting">&larr; S{{ b.no }}</a>
+    <b style="font-size:16px">Cutting layout · S{{ b.no }}</b>
+    {% if b.files.plan_by %}<span class="sub small">last changed by {{ b.files.plan_by }}</span>{% endif %}</div>
+  {% if msg %}<div class="tag bad" role="alert">{{ msg }}</div>{% endif %}
+  {% for w in warnings %}<div class="tag ask" role="status">{{ w }}</div>{% endfor %}
+  {% if not data %}
+    <div class="card sub">This set has no cutting layout to change{% if not can %} (the approved engines cannot take a layout edited by hand yet){% endif %}. Make the set again after the engines are updated.</div>
+  {% else %}
+  <nav class="row" aria-label="Board type" style="gap:6px;flex-wrap:wrap">
+    {% for x in mats %}<a class="tab {{ 'on' if loop.index0 == m }}" href="?m={{ loop.index0 }}">{{ x }} ({{ data.plan[x].sheets|length }})</a>{% endfor %}</nav>
+  <div class="row" style="gap:12px;align-items:flex-start;flex-wrap:wrap">
+    <div id="boards" style="flex:1 1 640px;min-width:0;display:flex;flex-direction:column;gap:12px"></div>
+    <aside class="card" style="flex:0 1 280px;display:flex;flex-direction:column;gap:8px" aria-label="Selected piece">
+      <div id="sel" class="sub small">Click a piece to select it. Drag to move it; arrow keys move it 1 mm (Shift: 10 mm).</div>
+      <div id="selbtns" style="display:none;flex-direction:column;gap:6px">
+        <button type="button" class="btn sm" id="lockb">Lock</button>
+        {% if not mat.grain %}<button type="button" class="btn sm" id="turnb">Turn 90°</button>{% endif %}
+        <label class="small" for="moveto">Move to board</label><select id="moveto"></select>
+      </div>
+      <div id="state" class="small" role="status"></div>
+      {% if can %}
+      <form method="post" id="f" style="display:flex;flex-direction:column;gap:6px">
+        <input type="hidden" name="mat" value="{{ mats[m] }}"><input type="hidden" name="m" value="{{ m }}"><input type="hidden" name="sheets" id="sheets">
+        <button class="btn" name="do" value="save">Save this layout</button>
+        <button class="btn sm" name="do" value="fill">Keep the locked pieces, re-nest the rest</button>
+      </form>
+      <div class="sub small">The engine makes the cutting diagrams and labels again from this layout and checks every board.</div>
+      {% endif %}
+    </aside>
+  </div>
+  <script>
+  (function(){
+    var M = {{ mat|tojson }}, PCS = {{ data.pieces|tojson }}, KERF = {{ data.kerf|tojson }};
+    var L = M.use[0], W = M.use[1], GRAIN = M.grain;
+    var S = M.sheets.map(function(sh){return sh.map(function(p){return {id:p[0],x:p[1],y:p[2],l:p[3],w:p[4],r:p[5],lock:false};});});
+    var sel = null, host = document.getElementById('boards');
+    function clash(a,b){return a.x < b.x+b.l+KERF-0.01 && b.x < a.x+a.l+KERF-0.01 && a.y < b.y+b.w+KERF-0.01 && b.y < a.y+a.w+KERF-0.01;}
+    function bad(k,p){if(p.x<0||p.y<0||p.x+p.l>L+0.01||p.y+p.w>W+0.01)return true;return S[k].some(function(q){return q!==p&&clash(p,q);});}
+    function draw(){
+      host.innerHTML=''; var nbad=0;
+      S.forEach(function(sh,k){
+        var card=document.createElement('div');card.className='card';
+        var used=sh.reduce(function(a,p){return a+p.l*p.w;},0)/(L*W)*100;
+        card.innerHTML='<div class="small"><b>Board '+(k+1)+' of '+S.length+'</b> · '+L+' x '+W+' · used '+used.toFixed(0)+'%'+(GRAIN?' · grain along the length':'')+'</div>';
+        var svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','-10 -10 '+(L+20)+' '+(W+20));
+        svg.setAttribute('style','width:100%;height:auto;touch-action:none;background:#fff');svg.setAttribute('role','img');svg.setAttribute('aria-label','Board '+(k+1));
+        svg.innerHTML='<rect x="0" y="0" width="'+L+'" height="'+W+'" fill="#E8E6E0" stroke="#17191C" stroke-width="3"/>';
+        sh.forEach(function(p){
+          var b_=bad(k,p); if(b_)nbad++;
+          var g=document.createElementNS('http://www.w3.org/2000/svg','g');g.setAttribute('tabindex','0');g.setAttribute('role','button');
+          var info=PCS[p.id]||{};g.setAttribute('aria-label','Piece '+p.id+' '+(info.part||'')+' '+p.l+' x '+p.w+(p.lock?' locked':''));
+          g.innerHTML='<rect x="'+p.x+'" y="'+p.y+'" width="'+p.l+'" height="'+p.w+'" fill="'+(b_?'#FDE8E8':p.lock?'#DDEFE9':'#FFF')+'" stroke="'+(sel===p?'#1D4ED8':b_?'#B91C1C':'#555')+'" stroke-width="'+(sel===p?8:3)+'"/>'+
+            '<text x="'+(p.x+p.l/2)+'" y="'+(p.y+p.w/2)+'" font-size="'+Math.max(18,Math.min(60,p.w/4))+'" text-anchor="middle" dominant-baseline="middle">'+(p.lock?'\u{1F512} ':'')+p.id+' · '+p.l+'x'+p.w+'</text>';
+          g.style.cursor=p.lock?'default':'move';
+          g.addEventListener('pointerdown',function(e){sel=p;pick();if(p.lock){draw();return;}
+            var pt=svg.createSVGPoint(),m0=svg.getScreenCTM().inverse();pt.x=e.clientX;pt.y=e.clientY;var s0=pt.matrixTransform(m0),x0=p.x,y0=p.y;
+            function mv(ev){pt.x=ev.clientX;pt.y=ev.clientY;var c=pt.matrixTransform(m0);p.x=Math.round(x0+c.x-s0.x);p.y=Math.round(y0+c.y-s0.y);draw();}
+            function up(){window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);draw();}
+            window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);e.preventDefault();});
+          g.addEventListener('focus',function(){if(sel!==p){sel=p;pick();}});
+          svg.appendChild(g);
+        });
+        card.appendChild(svg);host.appendChild(card);
+      });
+      document.getElementById('state').textContent=nbad?(nbad+' piece'+(nbad>1?'s':'')+' outside the board or without a saw cut (red). The engine nests such a board again.'):'Every piece is on its board with a saw cut around it.';
+      document.getElementById('sheets').value=JSON.stringify(S.map(function(sh){return sh.map(function(p){return [p.id,p.x,p.y,p.l,p.w,p.r,p.lock];});}));
+    }
+    function where(){for(var k=0;k<S.length;k++){if(S[k].indexOf(sel)>=0)return k;}return -1;}
+    function pick(){var box=document.getElementById('selbtns'),t=document.getElementById('sel');if(!sel){box.style.display='none';return;}
+      var i=PCS[sel.id]||{};t.innerHTML='<b>'+sel.id+'</b> · '+(i.prod||'')+'<br>'+(i.part||'')+' · cut '+sel.l+' x '+sel.w;
+      box.style.display='flex';document.getElementById('lockb').textContent=sel.lock?'Unlock':'Lock';
+      var mt=document.getElementById('moveto'),k=where();mt.innerHTML='';S.forEach(function(_,j){var o=document.createElement('option');o.value=j;o.textContent='Board '+(j+1);if(j===k)o.selected=true;mt.appendChild(o);});
+      var n=document.createElement('option');n.value='new';n.textContent='A new board';mt.appendChild(n);}
+    document.getElementById('lockb').onclick=function(){if(sel){sel.lock=!sel.lock;pick();draw();}};
+    var tb=document.getElementById('turnb');if(tb)tb.onclick=function(){if(sel&&!sel.lock){var t=sel.l;sel.l=sel.w;sel.w=t;sel.r=!sel.r;draw();}};
+    document.getElementById('moveto').onchange=function(e){if(!sel)return;var k=where(),v=e.target.value;S[k].splice(S[k].indexOf(sel),1);
+      if(v==='new'){S.push([sel]);}else{S[+v].push(sel);}sel.x=0;sel.y=0;S=S.filter(function(sh){return sh.length;});pick();draw();};
+    document.addEventListener('keydown',function(e){if(!sel||sel.lock||['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].indexOf(e.key)<0||e.target.tagName==='SELECT')return;
+      var d=e.shiftKey?10:1;if(e.key==='ArrowLeft')sel.x-=d;if(e.key==='ArrowRight')sel.x+=d;if(e.key==='ArrowUp')sel.y-=d;if(e.key==='ArrowDown')sel.y+=d;e.preventDefault();draw();});
+    draw();
+  })();
+  </script>
+  {% endif %}
+</div>
+<style>nav .tab{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:10px;text-decoration:none;color:#17191C;font-weight:600}nav .tab.on{background:#17191C;color:#fff}</style>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Product library · Encore drawing desk{% endblock %}
+{% block body %}
+{# v5 N28 (mockup v5, Product library): Odoo products with photo; sizes and space from Standards. #}
+<style>
+.libgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.libtile{display:block;background:#fff;border:1px solid #E5E2DA;border-radius:8px;padding:14px;color:inherit;text-decoration:none}
+.libtile:hover{border-color:#0E6B5C}
+.libph{height:120px;border-radius:6px;background:linear-gradient(135deg,#F3EDE2,#E7DCC6);display:flex;align-items:center;justify-content:center;flex-direction:column;color:#6B5B3A;font-size:12px;text-align:center;overflow:hidden}
+.libph img{width:100%;height:100%;object-fit:contain;background:#fff}
+</style>
+<div class="page">
+  <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+    <h1 style="margin:0;font-size:22px;flex-grow:1">Product library</h1>
+    {% if odoo_on %}<form method="post" action="/library/sync"><button class="btn">Check Odoo again</button></form>{% endif %}
+  </div>
+  <form method="get" action="/library"><input type="hidden" name="c" value="{{ c }}"><input type="search" name="q" value="{{ q }}" placeholder="Search: name, code, series or area" aria-label="Search the product library" style="width:100%"></form>
+  <nav class="chips" aria-label="Categories">
+    <a class="chip{{ ' on' if c == 'All' }}" href="/library?q={{ q|urlencode }}"{% if c == 'All' %} aria-current="page"{% endif %}>All ({{ total }})</a>
+    {% for x in cats %}<a class="chip{{ ' on' if c == x }}" href="/library?c={{ x|urlencode }}&q={{ q|urlencode }}"{% if c == x %} aria-current="page"{% endif %}>{{ x }} ({{ counts[x] }})</a>{% endfor %}
+  </nav>
+  <div class="libgrid">
+    {% for e in rows %}
+    <a class="libtile" href="/library/{{ e.id }}">
+      <div class="libph">{% if e.odoo and e.has_photo %}<img src="{{ e.photo }}" alt="{{ e.name }}" loading="lazy" onerror="this.parentNode.innerHTML='<b>{{ e.cat }}</b>No photo in Odoo yet'">{% else %}<b>{{ e.cat }}</b>{{ 'No photo in Odoo yet' if e.odoo else 'Not in Odoo yet' }}{% endif %}</div>
+      <div style="margin-top:8px;font-weight:600">{{ e.name }}</div>
+      <div class="sub small">{{ e.code ~ ' · ' if e.code }}{{ e.area }}</div>
+      {% if e.sizes %}<div class="small" style="margin-top:4px">{{ e.sizes }}</div>{% endif %}
+    </a>
+    {% else %}<div class="sub">No product found.</div>{% endfor %}
+  </div>
+</div>
+{% endblock %}

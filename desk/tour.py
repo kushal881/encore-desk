@@ -52,7 +52,7 @@ def script(steps, done_url):
 
 def for_desk(user, replay=False):
     """The tour tags for a desk page, or '' when this person has seen it (unless replayed)."""
-    return script(desk_steps(user), "/tour/done") if (replay or not getattr(user, "tour_done", False)) else ""
+    return script(desk_steps(user), "/tour/done") if replay else ""         # v5: on request only (Guide), never by itself
 
 
 def for_portal(email, replay=False):

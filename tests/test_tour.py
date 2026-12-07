@@ -26,20 +26,19 @@ def as_(uid):
 
 def test_desk_tour():
     as_(3)                                                             # staff
-    s = steps(c.get("/").text)
+    assert not steps(c.get("/").text)                                   # v5: never starts by itself
+    s = steps(c.get("/?tour=1").text)
     assert s and "The menu" in s and "Approvals" not in s
-    assert steps(c.get("/").text)                                       # still there until finished or skipped
     c.post("/tour/done")
-    assert steps(c.get("/").text) is None                               # remembered on the server
     assert steps(c.get("/?tour=1").text)                                # Take the tour again
     as_(1)                                                             # the administrator: two more steps
-    s = steps(c.get("/").text)
+    s = steps(c.get("/?tour=1").text)
     assert "Approvals" in s and "Engines" in s and len(s) == len(tour.STAFF) + 2
     with db.Session() as d:                                            # production: its own tour on its own page
         d.add(db.User(email="production@encoreprimefurniture.com", name="Production", role="production")); d.commit()
         pid = d.query(db.User).filter_by(role="production").one().id
     as_(pid)
-    s = steps(c.get("/production").text)
+    s = steps(c.get("/production?tour=1").text)
     assert s and s[0] == "Production"
     assert 'href="/production?tour=1"' in c.get("/guide").text
 

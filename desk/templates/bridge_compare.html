@@ -1,18 +1,20 @@
 {% extends "base.html" %}
-{% block title %}Redraw on the desk · Product {{ l.no }}{% endblock %}
+{% block title %}{{ 'Rebuild as boards' if boards else 'Redraw on the desk' }} · Product {{ l.no }}{% endblock %}
 {% block body %}
 {# issue #95: before the engine drawing replaces a bridge drawing, both are shown side by side #}
 <div class="page">
-  <h1 style="margin:0;font-size:20px">Product {{ l.no }} · {{ l.name.split('(')[0] }}: the desk can draw it now ({{ ver }})</h1>
-  <div class="sub">Compare the two. "Replace" makes the desk drawing the product's drawing; it is issued as the next revision{% if l.last_rev %} and goes to the client for approval if it differs from the approved drawing{% endif %}. "Keep the AI drawing" changes nothing.</div>
+  {% if boards %}<h1 style="margin:0;font-size:20px">Product {{ l.no }} · {{ l.name.split('(')[0] }}: the same parts built as boards</h1>
+  <div class="sub">The new drawing has the joints, drilling and cutting list of a standard product. "Replace" makes it the product's drawing; check it by hand again before sending. "Keep the AI drawing" changes nothing.</div>
+  {% else %}<h1 style="margin:0;font-size:20px">Product {{ l.no }} · {{ l.name.split('(')[0] }}: the desk can draw it now ({{ ver }})</h1>
+  <div class="sub">Compare the two. "Replace" makes the desk drawing the product's drawing; it is issued as the next revision{% if l.last_rev %} and goes to the client for approval if it differs from the approved drawing{% endif %}. "Keep the AI drawing" changes nothing.</div>{% endif %}
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:16px">
     <div class="card"><div style="font-weight:600">AI drawing (now)</div>
       <img src="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/current.png?v={{ l.drawing.made_at.timestamp()|int }}" alt="The AI drawing" style="width:100%;border:1px solid #E3E1DA;border-radius:8px;background:#fff"></div>
-    <div class="card"><div style="font-weight:600">Engine drawing ({{ ver }})</div>
+    <div class="card"><div style="font-weight:600">{{ 'Built as boards' if boards else 'Engine drawing (%s)'|format(ver) }}</div>
       <img src="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/candidate.png" alt="The desk drawing" style="width:100%;border:1px solid #E3E1DA;border-radius:8px;background:#fff"></div>
   </div>
   <div class="row" style="gap:10px">
-    <form method="post" action="/orders/{{ o.source_ref }}/bridge/{{ l.no }}/redraw"><input type="hidden" name="confirm" value="1"><button class="primary">Replace with the desk drawing</button></form>
+    <form method="post" action="/orders/{{ o.source_ref }}/{{ 'aibridge/%d/boards'|format(l.no) if boards else 'bridge/%d/redraw'|format(l.no) }}"><input type="hidden" name="confirm" value="1"><button class="primary">{{ 'Replace with the boards drawing' if boards else 'Replace with the desk drawing' }}</button></form>
     <a class="btn" href="/orders/{{ o.source_ref }}/view/{{ l.no }}">Keep the AI drawing</a>
   </div>
 </div>

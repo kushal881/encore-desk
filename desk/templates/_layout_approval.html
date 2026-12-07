@@ -1,6 +1,6 @@
 {# Layout step 5: checklist, the designer approves, then Kushal; the layout as PDF / DXF / .dwg (issues #102 / #103). #}
 <div class="body">
-  <div style="font-weight:600">5. Approve and send</div>
+  <div style="font-weight:600">6. Client approval</div>
   {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;color:#B91C1C;padding:10px">{{ error }}</div>{% endif %}
   <div role="list" aria-label="Checklist" style="display:flex;flex-direction:column;gap:4px">
     {% for ok, text in ap.checks %}<div role="listitem" class="small" style="display:flex;gap:6px;color:{{ '#17191C' if ok else '#B91C1C' }}"><span aria-hidden="true">{{ '&#10003;'|safe if ok else '&#9888;'|safe }}</span><span>{{ text }}</span><span class="sr">{{ 'done' if ok else 'not done' }}</span></div>{% endfor %}

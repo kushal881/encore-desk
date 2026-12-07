@@ -34,9 +34,9 @@ def test_issue_words_and_cases():
         o = s.query(db.Order).one(); o.salesperson = ""
         s.commit()
     h = page()
-    assert "Steps 5 – 7</div>" in h and ("Nothing ready yet" in h or "Not ready:" in h)
-    assert ">Portal access</span>" in h and 'aria-label="About portal access"' in h and 'aria-label="About client approval"' in h
-    assert ">Add email</label>" in h and ">Open</a>" in h and "Email to client" not in h       # no email before issue
+    assert "Send drawings to the client" in h and ("Nothing ready yet" in h or "Not ready:" in h) and "Steps 5" not in h
+    assert "Portal access (0)</summary>" in h
+    assert ">Add email</label>" in h and 'name="to"' not in h       # no email before issue
     # Product 1 issued and approved (locked); an AI change waiting on Product 2
     with db.Session() as s:
         o = s.query(db.Order).one()
@@ -55,4 +55,4 @@ def test_issue_words_and_cases():
         s.commit()
     h = page()
     assert "Sent before (1)" in h and "issued and approved" in h and "Approved by Mr Singh" in h
-    assert "Email to client</span>" in h and 'aria-label="Send to client">Send again</button>' in h and "> Can approve</label>" in h
+    assert 'name="to"' in h and 'aria-label="Send to client">Send</button>' in h and "issued, not emailed yet" in h and "> Can approve</label>" in h

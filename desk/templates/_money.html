@@ -1,0 +1,15 @@
+{# v5 N22: invoices and payments from Odoo (read only), shared by the desk and the portal #}
+{% if money is none %}<div class="sub small">Payments from Odoo can't be shown just now.</div>
+{% elif money.error %}<div class="sub small">Payments from Odoo can't be shown just now ({{ money.error }}).</div>
+{% elif money.missing %}<div class="sub small">This quotation is not in Odoo, so there are no invoices or payments to show.</div>
+{% else %}
+<table style="width:100%;border-collapse:collapse;font-size:13px">
+  <tr><th style="text-align:left">Invoice / payment</th><th style="text-align:left">Date</th><th style="text-align:right">Amount (₹)</th><th style="text-align:left">Status</th></tr>
+  {% for i in money.invoices %}<tr><td>Invoice {{ i.name }}</td><td>{{ i.date }}</td><td style="text-align:right">{{ '{:,.0f}'.format(i.total) }}</td>
+    <td>{{ 'Paid' if i.state in ('paid', 'in_payment') else ('Due ₹ ' ~ '{:,.0f}'.format(i.due)) }}</td></tr>{% endfor %}
+  {% for p in money.payments %}<tr><td>{{ 'Advance received (ledger)' if p.ledger else 'Payment ' ~ p.name }}</td><td>{{ p.date }}</td><td style="text-align:right">{{ '{:,.0f}'.format(p.amount) }}</td>
+    <td>{{ 'Not linked to an invoice yet' if p.ledger else 'Received' }}</td></tr>{% endfor %}
+  {% if not money.invoices and not money.payments %}<tr><td colspan="4" class="sub">No invoice or payment yet.</td></tr>{% endif %}
+</table>
+<div class="small sub">Quotation total ₹ {{ '{:,.0f}'.format(money.total) }}{% if money.advance %} · advance received (ledger) ₹ {{ '{:,.0f}'.format(money.advance) }}{% endif %}</div>
+{% endif %}

@@ -25,9 +25,23 @@ LEGS = (("tilted", r"tilted"), ("loop", r"loop[\s-]*leg"), ("c", r"\bc[\s-]*legs
 LEG_NAMES = {"c": "C leg", "loop": "loop leg", "tilted": "tilted leg"}
 
 
+ROUND_SIZE = (re.compile(r"(?:dia(?:meter)?|ø|Ø)\s*\.?\s*(\d{3,4})\s*(?:mm)?\s*[x×*,]?\s*(?:h(?:eight)?\s*)?(\d{3,4})", re.I),
+              re.compile(r"(\d{3,4})\s*(?:mm)?\s*(?:dia(?:meter)?|ø|Ø)\s*[x×*,]?\s*(?:h(?:eight)?\s*)?(\d{3,4})", re.I),
+              re.compile(r"(?<![\w])D\s*(\d{3,4})\s*(?:mm)?\s*[x×*,]?\s*H\s*(\d{3,4})(?![\d])", re.I))
+
+
 def size_of(text):
+    """(L, D, H) in mm, or None. A round top given by its diameter and height ("Dia 1050 x H750", "1050 dia x 750",
+    "D1050 H750" with no L) reads as (dia, dia, H) (engines #64, round meeting tables)."""
     m = SIZE.search(text or "")
-    return tuple(int(v) for v in m.groups()) if m else None
+    if m:
+        return tuple(int(v) for v in m.groups())
+    for rx in ROUND_SIZE:
+        r = rx.search(text or "")
+        if r and not re.search(r"(?<![\w])L\s*\d{3,4}", text or "", re.I):
+            d, h = int(r.group(1)), int(r.group(2))
+            return (d, d, h)
+    return None
 
 
 PLANTER_STYLES = ("Straight", "Curved ends", "Open shelf in the middle")

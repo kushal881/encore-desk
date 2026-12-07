@@ -24,10 +24,23 @@
 @media (max-width:900px){.lw{grid-template-columns:1fr;height:auto}.lplan{height:60vh}}
 </style>
 <div class="lsteps" role="list" aria-label="Layout steps">
-  {% for k, label in steps %}{% set i = loop.index0 %}
+  {% for k, label in steps %}{% set i = at[k] %}
   {% if i <= far %}<a role="listitem" href="?step={{ k }}" class="lstep {{ 'on' if k == step }} {{ 'done' if i < far }}" style="text-decoration:none" {{ 'aria-current=step' if k == step }}><b>{{ '&#10003;'|safe if i < far else loop.index }}</b>{{ label }}</a>
   {% else %}<span role="listitem" class="lstep" title="{{ 'Comes next' if i <= far + 1 else 'Not reached yet' }}" style="opacity:.6"><b>{{ loop.index }}</b>{{ label }}</span>{% endif %}{% endfor %}
 </div>
+{% if lay and rows %}{% set lc = layout_compare(o, lay) %}
+<div class="card" id="lsync" style="flex-direction:row;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;margin:0 0 8px">
+  <span class="small" style="font-weight:600">Quotation and layout</span>
+  {% if lc.q_missing %}<span class="tag ask" title="{% for l, k in lc.q_missing %}Product {{ l.no }} · {{ l.name }}&#10;{% endfor %}">{{ lc.q_missing|length }} quotation product{{ 's' if lc.q_missing|length != 1 }} not on the layout</span>
+  {% if may %}<form method="post" action="/orders/{{ o.source_ref }}/layout/from-quote" style="display:flex;gap:4px;align-items:center">
+    <label class="sr" for="fqroom">Room</label><select id="fqroom" name="room" style="min-height:32px">{% for r in rows %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select>
+    <button class="sm" style="white-space:nowrap">Add to the brief</button></form>{% endif %}{% endif %}
+  {% if lc.l_missing %}<span class="tag ask" title="{% for g in lc.l_missing %}{{ g.qty }} x {{ g.name }} {{ g.L }} x {{ g.D }}&#10;{% endfor %}">{{ lc.l_missing|length }} layout product{{ 's' if lc.l_missing|length != 1 }} not in the quotation</span>
+  {% if may %}<form method="post" action="/orders/{{ o.source_ref }}/layout/to-products"><button class="sm" style="white-space:nowrap">Add to the drawings</button></form>{% endif %}{% endif %}
+  {% if not lc.q_missing and not lc.l_missing %}<span class="tag ok">In step</span>{% endif %}
+  <span style="flex-grow:1"></span>
+  {% if may %}<form method="post" action="/orders/{{ o.source_ref }}/draw"><input type="hidden" name="back" value="products"><button class="sm primary" style="white-space:nowrap">Make product drawings</button></form>{% endif %}
+</div>{% endif %}
 <div class="lw">
   <section class="lplan" aria-label="Floor plan">
     <div class="tools">
@@ -39,10 +52,10 @@
       {% else %}<div class="sub" style="padding:24px">{% if lay and lay.error %}{{ lay.error }}{% else %}No floor plan yet. Upload the client's .dwg or .dxf, or a sketch, on the right.{% endif %}</div>{% endif %}
     </div>
   </section>
-  <section class="lpanel" aria-label="Step {{ order.index(step) + 1 }}">
+  <section class="lpanel" aria-label="Step {{ at[step] + 1 }}">
     {% if step == 'plan' %}
     <div class="body">
-      <div style="font-weight:600">1. Plan</div>
+      <div style="font-weight:600">1. Floor plan</div>
       {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;color:#B91C1C;padding:10px">{{ error }}</div>{% endif %}
       {% if lay %}
         <div class="small sub">{{ {'dwg': 'From the client\'s .dwg (converted on the server)', 'dxf': 'From the client\'s .dxf', 'sketch': 'Read from the client\'s sketch'}[lay.source_kind] }} · {{ lay.by }}, {{ lay.at|when }}</div>
@@ -80,6 +93,9 @@
       </details>
       {% endif %}
     </div>
+    {% if not lay and may %}<div class="foot">{% if o.no_layout %}<span class="tag dim" style="flex-grow:0">No layout needed · {{ o.no_layout }}</span><span style="flex-grow:1"></span>
+      <form method="post" action="/orders/{{ o.source_ref }}/layout/none"><input type="hidden" name="undo" value="1"><button class="sm">Undo</button></form>
+      {% else %}<span class="small sub" style="flex-grow:1">Only a few loose products?</span><form method="post" action="/orders/{{ o.source_ref }}/layout/none"><button class="sm">No layout needed</button></form>{% endif %}</div>{% endif %}
     <div class="foot">
       {% if lay and lay.plan_ok %}<span class="tag ok">&#10003; Plan confirmed</span><span style="flex-grow:1"></span><a class="btn primary" style="padding:0 14px;min-height:44px" href="?step=rooms">Next: rooms &rsaquo;</a>
       {% elif lay and may %}<span class="small sub" style="flex-grow:1">{{ open_q|length }} question{{ 's' if open_q|length != 1 }} open</span>
@@ -89,6 +105,7 @@
     {% elif step == 'rooms' %}{% include "_layout_rooms.html" %}
     {% elif step == 'brief' %}{% include "_layout_brief.html" %}
     {% elif step == 'furniture' %}{% include "_layout_furniture.html" %}
+    {% elif step == 'check' %}{% include "_layout_check.html" %}
     {% elif step == 'approval' %}{% include "_layout_approval.html" %}
     {% endif %}
   </section>

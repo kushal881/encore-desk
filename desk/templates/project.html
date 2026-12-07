@@ -25,7 +25,7 @@
       </div>
       <div class="sub small">{{ issued }} of {{ o.lines|length }} drawings issued · engines in use: {{ latest }}</div>
       {% if can_archive and not o.archived_at %}
-      <details><summary class="small">Archive this project</summary>
+      <details id="archive"><summary class="small">Archive this project</summary>
         <form method="post" action="/orders/{{ o.source_ref }}/archive" style="display:flex;flex-direction:column;gap:6px;margin-top:6px"
               data-confirm="Archive {{ o.source_ref }}?\nIt leaves the active lists and counts. Drawings, revisions, approvals and history are kept, and it can be reopened. The client no longer sees it in the portal.{% if archive_losing %}\nPortal access ends for: {{ archive_losing|join(', ') }}{% endif %}" data-yes="Yes, archive">
           <label class="small" for="arr">Reason</label>
@@ -43,7 +43,7 @@
       {% endfor %}
     </div>{% endif %}
     <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
-      <div class="label" style="flex:1">Products and drawings</div>
+      <div class="label" id="products" style="flex:1">Products and drawings</div>
       <details style="flex-basis:100%;order:2"><summary>+ Add product</summary>
         <form method="post" action="/orders/{{ o.source_ref }}/lines/add" class="card" style="margin-top:8px;gap:8px">
           <label class="label" for="an">Product</label><input id="an" type="text" name="name" required placeholder="e.g. Pedestal 3 drawer">

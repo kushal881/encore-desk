@@ -17,8 +17,8 @@ A, B = "/orders/Q-2026-10-444", "/orders/SAMPLE-REPEAT-1"
 def test_more():
     assert c.get("/", follow_redirects=False).headers["location"] == "/login"
     c.post("/login/dev/3")                                                   # Anchal Dawar, coordinator
-    h = c.get("/").text
-    assert "No active projects" in h and "Q-2026-10-444" in h and "SAMPLE-REPEAT-1" in h      # offered as samples
+    h = c.get("/new").text                                                  # v5: samples are offered on New project
+    assert "Q-2026-10-444" in h and "SAMPLE-REPEAT-1" in h      # offered as samples
     c.get(A + "/work")
     with db.Session() as s:
         qs = {q.key: q.id for q in s.query(db.Question)}
@@ -47,8 +47,8 @@ def test_more():
     assert "Release to production" in h and "Client approval recorded" in h
     h = c.post(A + "/step/released").text
     assert ">Complete</button>" in h
-    d = c.get("/").text
-    assert "In production" in d and f"Encore-{MON}-06-02 Rev A" in d and "3 of 3 issued" in d
+    d = c.get("/projects").text
+    assert "In production" in d and "Q-2026-10-444" in d
     # photograph, kept by product name
     from PIL import Image
     buf = io.BytesIO(); Image.new("RGB", (40, 30), (120, 90, 60)).save(buf, "PNG")
@@ -78,9 +78,7 @@ def test_more():
         assert r.spec["model"] == old.spec["model"] and r.spec["item"]["qty"] == 4 and r.spec["client"]["drawing_id"] == "SAMPLE-REPEAT-1"
         assert os.path.exists(r.files["pdf"])
     c.post(A + "/step/completed")
-    d = c.get("/").text
-    assert "SAMPLE-REPEAT-1" in d and ">Q-2026-10-444<" not in d.split("Start a new project")[0] and "Completed projects (1)" in d
-    assert "Q-2026-10-444" in c.get("/?show=completed").text
+    assert "Q-2026-10-444" in c.get("/projects?show=Completed").text and "Q-2026-10-444" not in c.get("/projects").text
     c.post("/logout"); c.post("/login/dev/1")                                               # Kushal Singhal, administrator
     h = c.get("/engine-requests").text
     assert "Waiting for decision" in h and "Approve" in h

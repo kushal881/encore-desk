@@ -15,9 +15,9 @@ checks (no clashes, true-view isometric), the DXF and the bill of material.
   4. Redraw on the engine (#73) shows the engine drawing beside the bridge drawing before it replaces it.
 Routes are kept here, apart from app.py; app.py includes this router at its end."""
 import copy, re, datetime, logging, os, shutil
-from fastapi import APIRouter, Form, HTTPException
+from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, FileResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from . import assistant, bridge, bridgecheck, db, engines, spec as spec_mod
 from .app import T, User, ctx, load, make_spec, _shown, _view_url, _mark_part
 
@@ -381,13 +381,13 @@ def apply_edits(base, reply):
             continue
         nb = dict(b)
         if b["name"] in sets:
-            nb.update(box=[float(v) for v in sets[b["name"]]["box"]][:6], mat=sets[b["name"]].get("mat", b.get("mat", "board")))
+            nb.update(box=[float(v) for v in sets[b["name"]]["box"]][:6], mat=sets[b["name"]].get("mat", b.get("mat", "board")), ai=True)
         out.append(nb)
     names = {b["name"] for b in out}
     for b in reply.get("add") or []:
         nm = b["name"] if b["name"] not in names else "%s_%d" % (b["name"], len(out) + 1)
         names.add(nm)
-        out.append(dict(name=nm, box=[float(v) for v in b["box"]][:6], mat=b.get("mat", "board"), overall=bridgecheck.counts_in_overall(nm),
+        out.append(dict(name=nm, ai=True, box=[float(v) for v in b["box"]][:6], mat=b.get("mat", "board"), overall=bridgecheck.counts_in_overall(nm),
                         rgb=next((x.get("rgb") for x in base if x.get("mat") == b.get("mat", "board") and x.get("rgb")), [120, 101, 79])))
     for b in out:
         if len(b["box"]) != 6 or any(b["box"][i + 3] <= b["box"][i] for i in range(3)):
@@ -498,7 +498,33 @@ def answer(ref: str, no: int, jid: int, k: int = Form(...), value: str = Form(""
         j.questions = qs
         j.status = "ready" if not open_questions(j) else "asking"
         s.commit()
+    if value:
+        keep_answer(l.id, qs[k].get("text") or "", qs[k].get("options") or [], value, user.name)
     return RedirectResponse(_view_url(ref, no) + "#bridgebox", status_code=303)
+
+
+def chat_key(text):
+    """The key a chat answer is kept under on the product: the same question gets the same key."""
+    import hashlib
+    return "chat:" + hashlib.sha1(assistant._norm(text or "").encode("utf-8")).hexdigest()[:12]
+
+
+def keep_answer(line_id, text, options, value, by):
+    """#154 / v5 N18: an answer given in the chat is kept on the product as an answered question (who, when), so it shows on
+    the product's details and is never asked again by the AI or on the next request. The same question answered again
+    replaces the earlier answer. Empty text or answer: nothing kept."""
+    text, value = " ".join((text or "").split())[:500], " ".join((value or "").split())[:300]
+    if not text or not value:
+        return None
+    key = chat_key(text)
+    with db.Session() as s:
+        q = s.scalar(select(db.Question).where(db.Question.line_id == line_id, db.Question.key == key))
+        if q is None:
+            q = db.Question(line_id=line_id, key=key, text=text, options=[str(o)[:120] for o in options or []][:8])
+            s.add(q)
+        q.answer, q.answered_by, q.answered_at = value, (by or "")[:120], db.now()
+        s.commit()
+        return q.id
 
 
 @router.post("/orders/{ref}/bridge/{no}/ai/{jid}/assume")
@@ -549,6 +575,8 @@ def draw(ref: str, no: int, jid: int, user=User):
         per, _, assumed_hw, _ = bought_in(blocks, base, reply, j.request)    # issue #142: bought-in items on each part's own list
         blocks = put_bought(blocks, per)
         sp["model"] = dict(type="blocks", blocks=blocks)
+        if has_panel_build(edir) and panel_build_ok(blocks):          # v5 N25 (#193): boards built as panels: joints, drilling, cutting
+            sp["model"]["panel_build"] = True
         sizes = [x for x in reply["sizes"]] + [float(a) for _, a in answers if a.replace(".", "", 1).isdigit()]
         if has_block_dims(edir):                                      # engine #50 (v30): a dimension line for every size given
             dims = bridgecheck.dims_for(blocks, sizes, base)
@@ -560,7 +588,13 @@ def draw(ref: str, no: int, jid: int, user=User):
         sp["hardware"] = bridge_hardware(sp.get("hardware") or [], blocks, reply, base, plan=plan, request=j.request)
         key = "%d/line%d/aibridge/%d" % (o.id, no, jid)
         try:
-            files = engines.draw(sp, key, edir)
+            try:
+                files = engines.draw(sp, key, edir)
+            except RuntimeError as e:
+                if "parts list" not in str(e).lower() or not sp["model"].pop("panel_build", None):
+                    raise
+                log.warning("AI bridge %s Product %d request %d: drawn without panel build (%s)", ref, no, jid, e)
+                files = engines.draw(sp, key, edir)                   # the parts list did not suit the panel rules: drawn as before
         except RuntimeError as e:
             if "dimension" not in str(e).lower() or not sp["model"].pop("dims", None):
                 raise
@@ -579,20 +613,23 @@ def draw(ref: str, no: int, jid: int, user=User):
         log.warning("AI bridge %s Product %d request %d: the bill of material could not be made: %s", ref, no, jid, e)
     auto = bridgecheck.run(blocks, sp, files["pdf"], bom_n, sizes, files.get("dxf"), base, bom_why)
     with db.Session() as s:
-        rq = db.EngineRequest(order_ref=ref[:80], product=l.name.split("(")[0].strip(), asked_by=user.name,
-                              text=("AI bridge drawing for Product %d: %s" % (no, j.request)
+        from . import improvements                                    # v5 N24: grouped, with the parts list and a picture
+        rq = improvements.file(s, ref, l.name.split("(")[0].strip(), kind, j.request, user.name,
+                              parts=parts_table(blocks), picture=files.get("png") or "",
+                              text=("AI drawing for Product %d: %s" % (no, j.request)
                                     + (". Answers: " + "; ".join("%s %s" % qa for qa in answers) if answers else "")
                                     + (". Assumed: " + "; ".join(assumed(j) + assumed_hw) if assumed(j) + assumed_hw else "")
                                     + (". Bill of material not made: " + bom_why if bom_why else "")
-                                    + ". Bridge drawing: /orders/%s/view/%d" % (ref, no))[:2000])
-        s.add(rq); s.flush()
+                                    + ". AI drawing: /orders/%s/view/%d" % (ref, no))[:2000])
+        s.flush()
         line = s.get(db.OrderLine, l.id)
         d = line.drawing or db.Drawing()
         line.drawing = d
         n = int(bridge.info(d).get("upload") or 0) + 1 if d.engine_version == bridge.BRIDGE else 1
         sp["bridge"] = dict(upload=n, request=rq.id, by=user.name, at=db.now().isoformat(), checked_by="", checked_at="", files=["pdf", "dxf", "bom"],
                             ai=jid, kind=kind, assumed=assumed(j) + assumed_hw, auto_ok=bridgecheck.passed(auto), said=reply["said"],
-                            bom_error=bom_why, sizes=sizes, crank_hint=hint, cranks=chosen, bought=True)
+                            bom_error=bom_why, sizes=sizes, crank_hint=hint, cranks=chosen, bought=True,
+                            panel_build=bool(sp["model"].get("panel_build")))
         if bom_n is not None:
             _bom_file(files, o, no, jid)
         d.engine_version, d.status, d.error, d.made_by, d.made_at, d.spec, d.files = bridge.BRIDGE, "preview", "", user.name, db.now(), sp, files
@@ -600,6 +637,8 @@ def draw(ref: str, no: int, jid: int, user=User):
         jj.status, jj.spec, jj.files, jj.auto, jj.request_id, jj.said = "drawn", sp, files, auto, rq.id, reply["said"]
         for t_ in s.scalars(select(db.AiTurn).where(db.AiTurn.line_id == l.id, db.AiTurn.status == "trial")):
             t_.status = "undone"                                      # the bridge drawing replaced the drawing they were made on
+        if sp["model"].get("panel_build"):                            # v5 N25 part 3: the first ones built as boards, for Kushal's review
+            _ask_review(s, ref, l, user)
         s.add(db.Message(order_id=o.id, who="desk", text="Product %d: AI drawing v%d by %s (%s). Drawing improvement #%d asked for. %s Before sending: %s." % (
             no, n, user.name, reply["said"] or j.request[:120], rq.id,
             "Automatic checks passed." if bridgecheck.passed(auto) else "Automatic checks FAILED: " + "; ".join(c["note"] for c in auto if not c["ok"]) + ".",
@@ -619,6 +658,91 @@ def _carried_cranks(d, blocks):
     was = {b["name"]: [round(v) for v in b["box"]] for b in (d.spec.get("model") or {}).get("blocks") or []}
     now = {b["name"]: [round(v) for v in b["box"]] for b in blocks}
     return {k: v for k, v in (bridge.info(d).get("cranks") or {}).items() if v in CRANKS and k in now and was.get(k) == now[k]}
+
+
+MADE_OF = dict(board="Board", ms="MS", acc="Bought-in")
+BAND_WORD = {"2": "2 mm", "0.8": "0.8 mm", "": "none"}
+
+
+def _touch(a, b, tol=0.6):
+    """Two boxes touch face to face: they meet on one axis and overlap on the other two."""
+    meet = sum(1 for i in range(3) if abs(a[i + 3] - b[i]) <= tol or abs(b[i + 3] - a[i]) <= tol)
+    over = sum(1 for i in range(3) if min(a[i + 3], b[i + 3]) - max(a[i], b[i]) > tol)
+    return meet >= 1 and over >= 2
+
+
+def parts_table(blocks):
+    """v5 N25 (#193): the AI's parts list as a table beside the drawing: [dict(name, size, made, band, joins, hardware)].
+    Size is length x width x thickness for a board, the box size otherwise; Joins lists the boards it meets face to face.
+    A part without a box (an outline) shows its name only. Never fails on old or empty data."""
+    rows, boxes = [], {}
+    for b in blocks or []:
+        bx = b.get("box") if isinstance(b.get("box"), (list, tuple)) and len(b.get("box")) == 6 else None
+        if bx:
+            boxes[b.get("name")] = [min(bx[0], bx[3]), min(bx[1], bx[4]), min(bx[2], bx[5]), max(bx[0], bx[3]), max(bx[1], bx[4]), max(bx[2], bx[5])]
+    for b in blocks or []:
+        n = str(b.get("name") or "")
+        made = MADE_OF.get(b.get("mat") or "board", "Board")
+        bx = boxes.get(n)
+        size = ""
+        if bx:
+            d = sorted([round(bx[3] - bx[0]), round(bx[4] - bx[1]), round(bx[5] - bx[2])], reverse=True)
+            size = "%d x %d x %d" % tuple(d)
+        band = ""
+        if made == "Board":
+            e4 = b.get("band4")
+            band = " / ".join(BAND_WORD.get(str(e), str(e)) for e in e4) if e4 else "standard"
+        joins = []
+        if made == "Board" and bx:
+            joins = [m for m, o in boxes.items() if m != n and _touch(bx, o)
+                     and MADE_OF.get(next((x.get("mat") or "board") for x in blocks if x.get("name") == m), "Board") == "Board"]
+        hw = ", ".join("%s x %s" % (h.get("item", ""), h.get("qty", 1)) for h in b.get("hardware") or [] if h.get("item"))
+        rows.append(dict(name=n.replace("_", " "), size=size, made=made, band=band, joins=", ".join(j.replace("_", " ") for j in joins), hardware=hw))
+    return rows
+
+
+def ai_boxes(blocks, part_map, kind="change"):
+    """v5 N25 / hard rule 2: where the parts the AI built sit on the sheet, as blue boxes: [dict(x, y, w, h, name)] in % of the
+    sheet. A change marks the parts it added or moved ("ai" on the block); a whole product drawn by the AI marks every part.
+    Old drawings (no "ai" marks) and drawings without a part map show none."""
+    if not blocks or not part_map:
+        return []
+    names = {b.get("name") for b in blocks if b.get("ai") or kind == "new"}
+    out = []
+    for q in part_map:
+        if q.get("part") not in names or q.get("view") not in ("front", "side", "top", "iso") or q.get("kind") in ("hole", "bore", "drill", "opening"):
+            continue
+        x0, y0, x1, y1 = q["box"]
+        out.append(dict(x=round(x0 * 100, 2), y=round(y0 * 100, 2), w=round(max(x1 - x0, 0.004) * 100, 2), h=round(max(y1 - y0, 0.004) * 100, 2),
+                        name=q["part"].replace("_", " ")))
+    return out
+
+
+def has_panel_build(edir):
+    """True when the approved engines build a blocks parts list as panels (engine proposal engine-parts-list-boards, desk #193):
+    joints, hinges by crank, drilling and cutting list found from the boards, as on an engine product."""
+    try:
+        return "def panel_blocks(" in open(os.path.join(edir or engines.ENGINES_DIR or "", "tool", "encore_drawing.py"), encoding="utf-8").read()
+    except OSError:
+        return False
+
+
+def panel_build_ok(blocks):
+    """The AI's parts list can go through the panel rules: at least two boards, each a plain box 3 to 40 mm thick, every part
+    named once. Anything else (a solid wood top, an outline, a name used twice) is drawn as before, so nothing stops."""
+    names = [b.get("name") for b in blocks or []]
+    if len(set(names)) != len(names):
+        return False
+    boards = [b for b in blocks or [] if (b.get("mat") or "board") == "board"]
+    if len(boards) < 2:
+        return False
+    for b in boards:
+        if b.get("poly") or not b.get("box") or len(b["box"]) != 6:
+            return False
+        x0, y0, z0, x1, y1, z1 = b["box"]
+        if not 3 <= min(abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)) <= 40:
+            return False
+    return True
 
 
 def has_block_dims(edir):
@@ -876,3 +1000,86 @@ def current_png(ref: str, no: int, user=User):
 
 def compare_page(request, user, o, l, ver):
     return T.TemplateResponse(request, "bridge_compare.html", ctx(user, o=o, l=l, ver=ver))
+
+
+# ---- v5 N25 part 3 (#193): rebuild an AI drawing as boards -------------------------------------------------------------------
+
+REVIEW_TAG = "Built as boards - for Kushal's review"
+REVIEW_FIRST = 3                                   # the first products built this way wait for Kushal's review (Approvals)
+
+
+def boards_offer(l, edir=None):
+    """True when the AI drawing of this product can be drawn again as boards: an AI drawing (blocks) not built as boards yet,
+    never sent to the client, on engines that have the board rules, with a parts list that suits them."""
+    d = l.drawing
+    if d is None or not is_ai(d) or d.status != "preview" or l.revisions:
+        return False
+    sp = d.spec or {}
+    m = sp.get("model") or {}
+    if m.get("type") != "blocks" or m.get("panel_build") or (sp.get("bridge") or {}).get("panel_build"):
+        return False
+    if not has_panel_build(edir or engines.dir_for(l.engine_for)[0]):
+        return False
+    return panel_build_ok(m.get("blocks") or [])
+
+
+def review_count():
+    with db.Session() as s:
+        return s.scalar(select(func.count()).select_from(db.EngineRequest).where(db.EngineRequest.text.startswith(REVIEW_TAG))) or 0
+
+
+def _ask_review(s, ref, l, user):
+    """The first REVIEW_FIRST products built as boards go to Approvals for Kushal's look before the old way is switched off."""
+    if review_count() >= REVIEW_FIRST:
+        return
+    s.add(db.EngineRequest(order_ref=ref[:80], product=l.name.split("(")[0].strip(), asked_by=user.name,
+                           text=("%s: Product %d. Check the joints, drilling and cutting list of this AI-built product. /orders/%s/view/%d"
+                                 % (REVIEW_TAG, l.no, ref, l.no))[:2000]))
+
+
+@router.post("/orders/{ref}/aibridge/{no}/boards")
+def rebuild_boards(request: Request, ref: str, no: int, confirm: str = Form(""), user=User):
+    """Draws the same AI parts again with the board rules (joints, hinges by crank, drilling, cutting list). First shown beside
+    the current drawing; Replace makes it the product's drawing (hand check again). Sent drawings are never redrawn."""
+    o, l = _line(ref, no)
+    _check_allowed(o, l, user)
+    edir, ver = engines.dir_for(l.engine_for)
+    if not boards_offer(l, edir):
+        raise HTTPException(400, "Product %d cannot be drawn again as boards (sent already, not an AI drawing, or the parts do not suit the board rules)" % no)
+    d = l.drawing
+    b = bridge.info(d)
+    cand = b.get("candidate") or {}
+    with db.Session() as s:
+        if confirm and cand.get("kind") == "boards" and cand.get("files"):
+            sp, files = cand["spec"], cand["files"]
+        else:
+            sp = copy.deepcopy(d.spec)
+            sp["model"]["panel_build"] = True
+            sp.pop("bridge", None)
+            try:
+                files = engines.draw(sp, "%d/line%d/aibridge/boards" % (o.id, no), edir)
+            except RuntimeError as e:
+                s.add(db.Message(order_id=o.id, who="desk", text="Product %d: could not be drawn as boards, so the AI drawing stays. %s" % (no, str(e)[:300])))
+                s.commit()
+                return RedirectResponse(_view_url(ref, no) + "#bridgebox", status_code=303)
+            dd = s.get(db.OrderLine, l.id).drawing
+            bb = bridge.info(dd); bb["candidate"] = dict(kind="boards", ver=ver, spec=sp, files=files)
+            dd.spec = dict(dd.spec, bridge=bb)
+            s.commit()
+            if not confirm:
+                return T.TemplateResponse(request, "bridge_compare.html", ctx(user, o=o, l=s.get(db.OrderLine, l.id), ver=ver, boards=True))
+        dd = s.get(db.OrderLine, l.id).drawing
+        bb = dict(bridge.info(dd)); bb.pop("candidate", None)
+        bb.update(panel_build=True, checked_by="", checked_at="")        # the hand check is done again on the new drawing
+        sp = dict(sp, bridge=bb)
+        try:
+            bom_n = _bom_panels(sp, o, no, int(bb.get("ai") or 0), edir)
+        except RuntimeError:
+            bom_n = None
+        if bom_n is not None:
+            _bom_file(files, o, no, int(bb.get("ai") or 0))
+        dd.spec, dd.files, dd.made_by, dd.made_at = sp, files, user.name, db.now()
+        _ask_review(s, ref, l, user)
+        s.add(db.Message(order_id=o.id, who="desk", text="Product %d drawn again as boards by %s: joints, drilling and cutting list made. Check it by hand again before sending." % (no, user.name)))
+        s.commit()
+    return RedirectResponse(_view_url(ref, no) + "#bridgebox", status_code=303)

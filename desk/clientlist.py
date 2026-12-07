@@ -2,7 +2,7 @@
 clients made on the desk from quotations: search, name, GST, quotations on the desk, contacts; 25 a page. Each client opens its
 quotations (the Design list, searched by the client's name) until the full client page (N10). Read only: clients are made in
 Odoo. Production staff keep their own section. Routes are kept here, apart from app.py; app.py includes this router at its end."""
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select, func
 from . import db
@@ -74,8 +74,8 @@ def client_page(cid):
             got = access.get((x.email or "").strip().lower(), []) if x.email else []
             appr = [r for r, ok in got if ok]
             view = [r for r, ok in got if not ok]
-            contacts.append(dict(name=x.name, job=x.job, email=x.email, phone=x.phone or x.mobile, mobile=x.mobile if x.phone else "",
-                                 approve=appr, view=view))
+            contacts.append(dict(id=x.id, name=x.name, job=x.job, email=x.email, phone=x.phone or x.mobile, mobile=x.mobile if x.phone else "",
+                                 approve=appr, view=view, portal=x.portal or "", portal_by=x.portal_by or "", portal_at=x.portal_at))
         addrs = []
         for a in s.scalars(select(db.ClientAddress).where(db.ClientAddress.client_id == cid, db.ClientAddress.removed_at.is_(None))
                            .order_by(db.ClientAddress.kind, db.ClientAddress.name)):
@@ -89,7 +89,7 @@ def client_page(cid):
 
 
 @router.get("/clients/{cid}", response_class=HTMLResponse)
-def client(request: Request, cid: int, tab: str = "Quotations", f: str = "", q: str = "", page: int = 0, user=User):
+def client(request: Request, cid: int, tab: str = "Quotations", f: str = "", q: str = "", page: int = 0, saved: str = "", user=User):
     if user.role == "production":
         return RedirectResponse("/production", status_code=303)
     d = client_page(cid)
@@ -103,4 +103,57 @@ def client(request: Request, cid: int, tab: str = "Quotations", f: str = "", q: 
     page = min(max(0, page), pages - 1)
     return T.TemplateResponse(request, "client_page.html", ctx(user, nav="clients", tab=tab, f=f, q=q, page=page, pages=pages, per=PER_PAGE, found=len(rows),
                                                                 rows=rows[page * PER_PAGE:(page + 1) * PER_PAGE], chips=STAGE_CHIPS, tabs=TABS,
-                                                                labels={k: (t, c) for k, t, c in STAGE_CHIPS}, **d))
+                                                                labels={k: (t, c) for k, t, c in STAGE_CHIPS}, saved=saved[:200], portal_words=PORTAL, **d))
+
+
+# ---- v5 N10 part 2 (Kushal 4-Dec-2026): portal access per contact, for every quotation of the client -------------------------
+PORTAL = dict(approve="Can approve", view="View only", none="No access")
+
+
+def set_portal(cid, xid, can, by):
+    """Gives one contact the same portal access on every active quotation of the client (and, through issuing.client_rules /
+    client_defaults, on the quotations opened later). none takes them off every quotation and keeps the automatic Odoo
+    addition from adding them back. Logged in each quotation's history. Emails are never changed here (Odoo is read only).
+    -> number of quotations changed."""
+    if can not in PORTAL:
+        raise HTTPException(400, "Choose Can approve, View only or No access")
+    with db.Session() as s:
+        x = s.get(db.ClientContact, xid)
+        if x is None or x.client_id != cid or x.removed_at is not None:
+            raise HTTPException(404, "No such contact for this client")
+        e = (x.email or "").strip().lower()
+        if not e:
+            raise HTTPException(400, "%s has no email in Odoo. Add an email in Odoo first; the desk follows at the next sync." % (x.name or "This contact"))
+        x.portal, x.portal_by, x.portal_at = can, by[:120], db.now()
+        changed = 0
+        for o in s.scalars(select(db.Order).where(db.Order.client_id == cid, db.Order.archived_at.is_(None))):
+            rows = [a for a in s.scalars(select(db.PortalAccess).where(db.PortalAccess.order_id == o.id)) if (a.email or "").strip().lower() == e]
+            if can == "none":
+                if not rows:
+                    continue
+                for a in rows:
+                    s.delete(a)
+                s.add(db.Message(order_id=o.id, who="desk", text="Portal access removed for %s by %s on the client page (all quotations of %s)." % (e, by, o.client.name)))
+            else:
+                ok = can == "approve"
+                if rows and all(a.can_approve == ok for a in rows):
+                    continue
+                a = rows[0] if rows else db.PortalAccess(order_id=o.id, email=e[:200])
+                for extra in rows[1:]:
+                    s.delete(extra)
+                a.name, a.can_approve, a.added_by = x.name[:200] or a.name, ok, by[:120]
+                s.add(a)
+                s.add(db.Message(order_id=o.id, who="desk", text="Portal access %s for %s (%s) by %s on the client page (all quotations of %s)." % (
+                    "changed" if rows else "given", e, "can approve" if ok else "view and comment", by, o.client.name)))
+            changed += 1
+        s.commit()
+    return changed
+
+
+@router.post("/clients/{cid}/contacts/{xid}/portal")
+def contact_portal(cid: int, xid: int, can: str = Form(""), user=User):
+    if user.role == "production":
+        raise HTTPException(403, "Portal access is given by the office")
+    n = set_portal(cid, xid, can, user.name)
+    from urllib.parse import quote
+    return RedirectResponse("/clients/%d?tab=Contacts&saved=%s" % (cid, quote("%s saved for all quotations (%d changed)" % (PORTAL[can], n))), status_code=303)

@@ -33,7 +33,7 @@ def code_for(email):
 def sign_in(c, email, keep=True):
     c.post("/portal/code", data={"email": email})
     r = c.post("/portal/signin", data={"email": email, "code": code_for(email), "keep": "1" if keep else ""}, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/portal/orders"
+    assert r.status_code == 303 and r.headers["location"] == "/portal"
     return r
 
 
@@ -133,6 +133,11 @@ def test_portal(monkeypatch):
     assert c.get("/portal/orders/NO-SUCH-ORDER").status_code == 404
 
     # home
+    sm = c.get("/portal").text                                             # v5 mockup: the Summary page (signed out -> sign in, below)
+    assert "Welcome" in sm and "Drawings to approve" in sm and "Waiting for you" in sm and "Latest from Encore" in sm and ">Summary</a>" in sm
+    assert "to approve</span>" in sm and "is ready for you" in sm
+    assert TestClient(app).get("/portal", follow_redirects=False).headers["location"] == "/portal/login"
+    assert "Welcome" in c.get("/portal").text                              # old data: the Summary opens for past-only clients too
     v = c.get("/portal/orders").text
     assert "Your orders" in v and "Q-2026-10-444" in v and "Review drawings" in v and "2 waiting for you" in v
 
@@ -246,3 +251,4 @@ def test_old_data_and_past_orders(monkeypatch):
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
+

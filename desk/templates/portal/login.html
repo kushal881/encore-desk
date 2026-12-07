@@ -2,25 +2,14 @@
 {% block title %}Sign in{% endblock %}
 {% block body %}
 <div class="row" style="align-items:stretch;gap:16px">
-  <div class="card" style="flex:1 1 320px;background:#0E6B5C;color:#fff;border:none">
-    <h1 style="color:#fff">Review and approve your furniture drawings online</h1>
-    <div>See every drawing for your order, mark the changes you need, and approve for manufacturing — all in one place.</div>
-    <ul style="margin:8px 0 0;padding-left:18px;line-height:1.9">
-      <li>All drawings and revisions for your quotation</li>
-      <li>Mark changes directly on the drawing</li>
-      <li>Approve securely with a one-time code</li>
-    </ul>
-    <div class="small" style="margin-top:auto;opacity:.85">Encore Modular Furniture Pvt. Ltd. · IMT Manesar, Gurugram · ISO 9001 · 14001 · 45001</div>
-  </div>
-  <div class="card" style="flex:1 1 320px">
-    <div class="sub">Client portal</div>
-    <h1>Sign in</h1>
+  <div class="card" style="flex:0 1 460px;margin:0 auto">
+    <h1>Sign in to your drawings</h1>
     {% if error %}<div class="err">{{ error }}</div>{% endif %}
     {% if step == 'email' %}
     <form method="post" action="/portal/code" class="f" style="gap:10px">
       <label for="em">Work email</label>
       <input id="em" name="email" type="email" autocomplete="email" required value="{{ to }}">
-      <div class="sub">Use the email address our drawings email was sent to — only that address has access. We'll email you a 6-digit code, no password needed.</div>
+      <div class="sub">Use the email Encore has for you. We send a sign-in code.</div>
       <button class="btn">Send code</button>
     </form>
     {% else %}
@@ -38,7 +27,6 @@
       <form method="post" action="/portal/code" style="margin:0"><input type="hidden" name="email" value="{{ to }}"><button class="btn link">Resend code</button></form>
     </div>
     {% endif %}
-    <div class="sub">Opened the link from our email? You're signed in automatically.</div>
     <div class="sub">Trouble signing in? Contact your Encore sales person or <a href="mailto:kushal@encoreprimefurniture.com">kushal@encoreprimefurniture.com</a>.</div>
     <div class="small" id="terms-notice" style="border-top:1px solid #EEECE6;padding-top:8px">{% set lk = legal.linked(legal.SIGNIN_NOTICE) %}{{ lk[0] }}<a href="/portal/terms">{{ lk[1] }}</a>{{ lk[2] }}</div>
   </div>

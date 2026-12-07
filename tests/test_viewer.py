@@ -94,8 +94,8 @@ def test_viewer_page():
         import pytest; pytest.skip("ENGINES_DIR not set")
     _draw()
     v = c.get(A + "/view/2").text
-    assert "Step 4 of 8 · Review" in v and "Product 2 · 2 of 3 drawn" in v and "Preview, not issued" in v
-    assert v.count('class="tag ok">Pass</span>') == 3 and "Automatic checks" in v
+    assert "Product 2 · 2 of 3 drawn" in v and "Preview, not issued" in v
+    assert v.count('class="tag ok">Pass</span>') in (3, 4) and "Automatic checks" in v   # 4: + the build check (v5 N20)
     assert "Looks right — mark ready to issue" in v and 'id="zfit"' in v and "Sheet 1 / 1" in v
     assert 'href="/orders/Q-2026-10-444/view/1" aria-label="Previous product"' in v and 'href="/orders/Q-2026-10-444/view/3" aria-label="Next product"' in v
     assert c.get(A + "/view/1").text.count("Previous product") == 0
@@ -115,7 +115,7 @@ def test_viewer_page():
     # mark ready: only the drawing shown, only when the checks pass
     assert c.post(A + "/view/2/ready", data={"shown": "d1"}).status_code == 400
     h = c.post(A + "/view/2/ready", data={"shown": key}).text
-    assert "Ready to send" in h and "Marked by Sushil Singhal." in h and "Go to issue" in h
+    assert "Ready to send" in h and "Marked by Sushil Singhal." in h and "Send to client" in h
     w = c.get(A + "/work").text
     assert 'class="tag ok">Ready</span>' in w and "marked ready to issue by Sushil Singhal" in w
 
@@ -149,7 +149,7 @@ def test_failed_and_old_drawings():
     r = c.post(A + "/draw", data={"no": "1"}, follow_redirects=False)
     assert r.headers["location"] == A + "/view/1"
     v = c.get(A + "/view/1").text
-    assert v.count('class="tag ok">Pass</span>') == 3 and "Looks right — mark ready to issue" in v
+    assert v.count('class="tag ok">Pass</span>') in (3, 4) and "Looks right — mark ready to issue" in v   # 4: + the build check (v5 N20)
     with db.Session() as s:
         d = s.query(db.Drawing).filter_by(id=1).one()
         d.files = {k: v for k, v in d.files.items() if k != "checks"}

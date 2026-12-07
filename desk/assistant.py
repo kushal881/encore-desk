@@ -212,7 +212,8 @@ def known(questions, confirmed=None):
         g = (lambda k: q.get(k)) if isinstance(q, dict) else (lambda k: getattr(q, k, None))
         a = " ".join(str(g("answer") or "").split())
         if a:
-            out[g("key") or _norm(g("text"))] = dict(key=g("key") or "", text=str(g("text") or ""), answer=a, how="answered on Specify")
+            how = "answered in the chat" if str(g("key") or "").startswith("chat:") else "answered on Specify"     # #154
+            out[g("key") or _norm(g("text"))] = dict(key=g("key") or "", text=str(g("text") or ""), answer=a, how=how)
     for k in CONFIRMED:
         v = (confirmed or {}).get(k)
         if v not in (None, "", [], {}):

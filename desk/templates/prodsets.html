@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Production · {{ o.source_ref }}{% endblock %}
+{% block body %}
+{# v5 N23 (mockup v5): pick approved drawings -> production set S1, S2 ...; set tabs; redo flag #}
+{% include "_ordernav.html" %}
+<div class="page" style="display:flex;flex-direction:column;gap:12px">
+  {% if started %}<div class="tag ask">Started early by {{ started.by }}: {{ started.note }}</div>{% endif %}
+  <section class="card" aria-label="Make a production set">
+    <div style="font-size:16px;font-weight:600">Make a production set</div>
+    <div class="sub small">Tick the approved drawings that go to the factory together. Each set gets its BOM, cutting lists, labels and drawings.</div>
+    {% if picks %}
+    <form method="post" action="/orders/{{ o.source_ref }}/production/sets" style="display:flex;flex-direction:column;gap:4px;margin-top:8px">
+      {% for p in picks %}<label class="row" style="gap:8px;align-items:center">
+        <input type="checkbox" name="no" value="{{ p.no }}" {% if not p.approved and not started %}disabled{% endif %}>
+        Product {{ p.no }} · {{ p.name }} · Rev {{ p.rev }}
+        {% if p.approved %}<span class="tag ok">Approved</span>{% else %}<span class="tag ask">Not approved yet</span>{% endif %}
+        {% if not p.engine %}<span class="tag dim">BOM came with the drawing</span>{% endif %}</label>{% endfor %}
+      <div><button class="btn">Make the production set</button></div></form>
+    {% else %}<div class="sub">No drawing has been issued yet.</div>{% endif %}
+  </section>
+  {% if bs %}
+  <nav class="row" aria-label="Production sets" style="gap:6px;flex-wrap:wrap">
+    {% for b in bs %}<a class="tab {{ 'on' if cur and b.id == cur.id }}" href="?s={{ b.no }}" {% if cur and b.id == cur.id %}aria-current="page"{% endif %}>S{{ b.no }}{% if redo_of[b.id] %} <span class="tag bad">redo</span>{% endif %}</a>{% endfor %}
+  </nav>
+  <section class="card" aria-label="Production set S{{ cur.no }}">
+    <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+      <b style="font-size:16px">S{{ cur.no }}</b>
+      <span class="sub small">Products {{ cur.revs|list|sort|join(', ') }} · made by {{ cur.made_by }} {{ cur.made_at|when }}</span></div>
+    {% if redo %}<div class="tag bad" role="alert" style="margin-top:6px">Drawing changed after this set: {{ redo|join('; ') }}.</div>
+      <form method="post" action="/orders/{{ o.source_ref }}/production/sets" style="margin-top:6px"><input type="hidden" name="again" value="{{ cur.id }}"><button class="btn">Make it again</button></form>{% endif %}
+    {% if cur.note %}<div class="sub small">{{ cur.note }}</div>{% endif %}
+    {% for k, e in cur.errors.items() %}<div class="small" style="color:#B91C1C">Not made: {{ e }}</div>{% endfor %}
+    <nav class="row" aria-label="In this set" style="gap:6px;flex-wrap:wrap;margin:10px 0;border-bottom:1px solid #E3E1DA;padding-bottom:6px">
+      {% for k, label in TABS %}<a class="tab {{ 'on' if t == k }}" href="?s={{ cur.no }}&t={{ k }}">{{ label }}</a>{% endfor %}</nav>
+    {% set F = '/orders/' ~ o.source_ref ~ '/production/sets/' ~ cur.id ~ '/file/' %}
+    {% if t == 'bom' %}{% if cur.files.complete_bom %}<a class="btn" href="{{ F }}complete_bom">Download the complete BOM (Excel)</a>{% else %}<div class="sub">Not made.</div>{% endif %}
+    {% elif t == 'pbom' %}{% for no in cur.revs|list|sort %}<div class="row" style="gap:8px;padding:4px 0">Product {{ no }} · {{ lines[no|int].name.split('(')[0] if lines.get(no|int) else '' }}
+        {% if (cur.files.product_bom or {}).get(no) %}<a href="{{ F }}product_bom?no={{ no }}">BOM (Excel)</a>{% else %}<span class="sub small">not made</span>{% endif %}</div>{% endfor %}
+    {% elif t == 'cutting' %}{% if cur.files.cutting %}<a class="btn" href="{{ F }}cutting">Board cutting diagrams (PDF)</a>
+      {% if cur.files.plan %}<a class="btn" href="/orders/{{ o.source_ref }}/production/sets/{{ cur.id }}/cutting">Change the cutting layout</a>{% endif %}{% else %}<div class="sub">Not made.</div>{% endif %}
+    {% elif t == 'labels' %}{% if cur.files.labels %}<a class="btn" href="{{ F }}labels">Panel labels 60 x 40 (PDF{% if cur.files.labels_count %}, {{ cur.files.labels_count }}{% endif %})</a>{% endif %}
+      {% if cur.files.boardlabels %}<a class="btn" href="{{ F }}boardlabels">Board labels ({{ cur.files.boards }} boards)</a>{% endif %}
+      {% if not cur.files.labels and not cur.files.boardlabels %}<div class="sub">Not made.</div>{% endif %}
+    {% elif t == 'drawings' %}{% for no in cur.revs|list|sort %}{% set ps = sets.get(no|int) %}<div class="row" style="gap:8px;padding:4px 0">Product {{ no }}
+        {% if ps %}<span class="tag {{ 'ok' if ps.released_at else 'ask' }}">P{{ ps.prod_no }} · {{ 'released' if ps.released_at else 'not released yet' }}</span>
+        <a href="/orders/{{ o.source_ref }}/production/{{ no }}">Open the production drawing</a>{% else %}<span class="sub small">not made</span>{% endif %}</div>{% endfor %}
+    {% elif t == 'dept' %}{% for no in cur.revs|list|sort %}{% set ps = sets.get(no|int) %}<div class="row" style="gap:8px;padding:4px 0;flex-wrap:wrap">Product {{ no }}:
+        {% if ps %}{% for d in depts if d[0] != 'vendor' %}<a href="/orders/{{ o.source_ref }}/production/{{ no }}/copy?dept={{ d[0] }}">{{ d[1] }}</a>{% endfor %}{% else %}<span class="sub small">not made</span>{% endif %}</div>{% endfor %}
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+<style>nav .tab{display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:0 12px;border-radius:10px;text-decoration:none;color:#17191C;font-weight:600}nav .tab.on{background:#17191C;color:#fff}</style>
+{% endblock %}

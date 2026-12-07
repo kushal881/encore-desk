@@ -31,7 +31,7 @@ def setup():
 def test_old_data_and_empty_values():
     cid, _ = setup()
     v = c.get("/clients/%d" % cid).text
-    assert REF in v and "made on the desk from a quotation" in v and "In design" in v      # old data: never synced
+    assert REF in v and "In design" in v      # old data: never synced
     d = c.get("/clients/%d?tab=Details" % cid).text
     assert "Read from Odoo" in d and "Not yet" in d and ">—<" in d                         # no GSTIN, phone, email
     assert "No contacts from Odoo yet." in c.get("/clients/%d?tab=Contacts" % cid).text
@@ -66,7 +66,7 @@ def test_quotations_contacts_addresses():
                 s.add(db.Step(order_id=o.id, kind="approved", by="Kushal"))
         s.commit()
     v = c.get("/clients/%d" % cid).text
-    assert "GSTIN 06AAACA1234B1Z9" in v and "kept in step with Odoo" in v and "31 quotations" in v
+    assert "GSTIN 06AAACA1234B1Z9" in v and "31 quotations" in v
     assert "Page 1 of 2" in v and "Waiting order 2" in v and "In design 29" in v
     w = c.get("/clients/%d?f=waiting" % cid).text
     assert "Q-TEST-000" in w and "Q-TEST-001" in w and "Q-TEST-005" not in w and REF not in w

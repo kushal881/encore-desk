@@ -58,7 +58,7 @@ When Kushal says "work the issue queue": read the open GitHub issues in this rep
 - GitHub Actions (`.github/workflows/tests.yml`) runs all tests on every pull request against the newest approved engine version from `kushal881/encore-approved` (needs the `ENGINES_READ_TOKEN` repository secret).
 - `encore-engines` already has `engine-check.yml`, `tool/regress.py` and `tool/regress_fingerprints.json`: use these as the golden-drawing check.
 - Portal links in emails use Railway's `DESK_URL` (live: `https://portal.encoreprimefurniture.com`); without it they use whatever address the page was opened on. No email text has the address written in.
-- Railway project `fantastic-renewal` is the separate Field Sales App. Don't touch it while working on the desk.
+- Railway project `fantastic-renewal` is the separate Field Sales App. Don't touch it while working on the desk (see "Shared with the Field Sales app").
 
 ## Testing
 1. **Unit tests** for rules: stage moves, quotation change matrix, revision raising (qty-only change after issue raises a revision), roles and permissions, portal access list, approval records.

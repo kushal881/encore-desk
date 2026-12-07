@@ -57,13 +57,13 @@ def test_rooms_and_brief():
     c.post(A + "/layout/plan", files={"file": ("plan.dxf", open(p, "rb").read(), "application/octet-stream")})
     # steps can't be skipped: before the plan is confirmed, no rooms and the rooms step opens step 1
     assert post("/rooms-ok").status_code == 400
-    assert "1. Plan" in c.get(A + "/layout?step=brief").text
+    assert "1. Floor plan" in c.get(A + "/layout?step=brief").text
     assert post("/plan-ok").status_code == 303
     # old data: a layout confirmed before this version has no room rows; they are made when the rooms step opens
     with db.Session() as s:
         assert s.query(db.LayoutRoom).count() == 0
     page = c.get(A + "/layout?step=rooms").text
-    assert "2. Rooms and site sizes" in page and "Not site-verified" in page
+    assert "2. Rooms" in page and "Not site-verified" in page
     rs = rows()
     assert set(rs) == {"WORK HALL", "MD CABIN"}
     hall = rs["WORK HALL"]

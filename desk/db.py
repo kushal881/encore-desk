@@ -121,6 +121,11 @@ class ClientContact(Base):
     mobile: Mapped[str] = mapped_column(String(80), default="")
     removed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     synced_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # v5 N10 part 2 (Kushal 4-Dec-2026): portal access for every quotation of the client. "" = never set (old data: the
+    # per-quotation access lists stay as they are) | approve | view | none. Desk-only; never written to Odoo.
+    portal: Mapped[str] = mapped_column(String(10), default="")
+    portal_by: Mapped[str] = mapped_column(String(120), default="")
+    portal_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ClientAddress(Base):
@@ -167,6 +172,7 @@ class Order(Base):
     needed_by: Mapped[str] = mapped_column(String(40), default="")
     designer: Mapped[str] = mapped_column(String(120), default="")
     needs_layout: Mapped[bool] = mapped_column(Boolean, default=False)     # issue #102 / #103: the project has a Layout tab
+    no_layout: Mapped[str] = mapped_column(String(120), default="")         # v5 N29: "No layout needed", by whom ("" = not marked)
     # issue #131: the client emails last read from Odoo, [dict(email, name)]; None = not read yet (an order from before #131)
     client_emails: Mapped[list | None] = mapped_column(JSON, nullable=True, default=None)
     client: Mapped[Client] = relationship()
@@ -209,6 +215,9 @@ class NoDrawingLine(Base):
     description: Mapped[str] = mapped_column(Text, default="")              # kept so the line can be added back to drawings
     no: Mapped[int] = mapped_column(Integer, default=0)                      # its former product number when it was removed; never reused
     by: Mapped[str] = mapped_column(String(120), default="")                 # who removed it ("" = set aside by the rule)
+    # v5 N14 follow-up (Kushal 4-Dec-2026): Purchase "Mark ordered", kept on the desk only (never written to Odoo)
+    ordered_by: Mapped[str] = mapped_column(String(120), default="")
+    ordered_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AddedLine(Base):
@@ -342,6 +351,10 @@ class EngineRequest(Base):
     decided_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     note: Mapped[str] = mapped_column(Text, default="")
     option: Mapped[str] = mapped_column(String(4), default="")            # A: this client only (product file) | B: engine change
+    group_key: Mapped[str] = mapped_column(String(200), default="")      # v5 N24: the same improvement asked again is one request
+    cases: Mapped[list] = mapped_column(JSON, default=list)               # v5 N24: every product that needed it [{ref, no, text, by, at}]
+    parts: Mapped[list] = mapped_column(JSON, default=list)               # v5 N24: the parts the AI built (parts list table)
+    picture: Mapped[str] = mapped_column(Text, default="")                # v5 N24: the AI drawing's picture (path on the server)
 
 
 class ChangeRequest(Base):
@@ -452,6 +465,23 @@ class ProductionSet(Base):
     drilling_note: Mapped[str] = mapped_column(Text, default="")         # holes counted, or why it could not be made
 
 
+class ProdBatch(Base):
+    """v5 N23 (mockup v5, Quotation > Production): a production set, picked from the approved drawings of a quotation (S1, S2 ...).
+    Holds what the engines made for the products in it: the complete BOM, a BOM per product, the cutting diagrams, the panel
+    and board labels; the production and department drawings are the products' own production sets. revs = {product no:
+    revision id} it was made from: when a product has a newer revision the set is flagged to be made again (redo)."""
+    __tablename__ = "prod_batch"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("order_.id"))
+    no: Mapped[int] = mapped_column(Integer, default=1)
+    revs: Mapped[dict] = mapped_column(JSON, default=dict)
+    files: Mapped[dict] = mapped_column(JSON, default=dict)             # {complete_bom, product_bom: {no: path}, cutting, labels, boardlabels}
+    errors: Mapped[dict] = mapped_column(JSON, default=dict)            # {part: reason} for what could not be made
+    note: Mapped[str] = mapped_column(Text, default="")
+    made_by: Mapped[str] = mapped_column(String(120), default="")
+    made_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class ProdChange(Base):
     """A construction change on a product's production drawing (screen 11): frame, supports, joinery, hardware placement,
     edge band, cut sizes. Allowed only when the client drawing stays exactly as approved. Before release it changes the
@@ -489,6 +519,9 @@ class Mark(Base):
     turn_id: Mapped[int] = mapped_column(Integer, default=0)            # issue #82: the AI message it went out with (0 = a chip not sent yet)
     client_no: Mapped[int] = mapped_column(Integer, default=0)          # issue #94: the number the client saw (1, 2, 3 in their request); 0 = staff marker / old data
     ask_id: Mapped[int] = mapped_column(Integer, default=0)             # issue #94: the client's change request (approval record) it was sent with
+    decision: Mapped[str] = mapped_column(String(20), default="")          # v5 N12: "" | accepted | edited | not (a client's point, decided by Encore)
+    decision_text: Mapped[str] = mapped_column(Text, default="")          # v5 N12: the point as edited by Encore
+    decided_by: Mapped[str] = mapped_column(String(120), default="")
 
 
 class Review(Base):
@@ -515,6 +548,81 @@ class ProdPreview(Base):
     engine_version: Mapped[str] = mapped_column(String(80), default="")
     made_by: Mapped[str] = mapped_column(String(120), default="")
     made_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class BuildAck(Base):
+    """v5 N20: an answer to one item of the hidden build check of a drawing. Amber items are confirmed by the designer; a red
+    item is kept as it is only by Kushal or Sushil. An answer holds for the drawing made at drawing_at (a redraw asks again)."""
+    __tablename__ = "build_ack"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    line_id: Mapped[int] = mapped_column(ForeignKey("order_line.id"))
+    drawing_at: Mapped[str] = mapped_column(String(40), default="")
+    key: Mapped[str] = mapped_column(String(200))
+    state: Mapped[str] = mapped_column(String(20), default="confirmed")       # confirmed (amber) | kept (red, admin)
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class HelpAsk(Base):
+    """v5 N13: "I'm not sure" -> Ask someone. A person drawing asks Kushal or Sushil about a question or a build-check item of
+    one product; the answer comes back to the product's chat."""
+    __tablename__ = "help_ask"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_ref: Mapped[str] = mapped_column(String(80))
+    line_no: Mapped[int] = mapped_column(default=0)
+    about: Mapped[str] = mapped_column(String(220), default="")              # q:<question id> | b:<build-check key>
+    topic: Mapped[str] = mapped_column(Text, default="")                    # the question or check, as shown
+    note: Mapped[str] = mapped_column(Text, default="")
+    asked_by: Mapped[str] = mapped_column(String(120), default="")
+    asked_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    answer: Mapped[str] = mapped_column(Text, default="")
+    answered_by: Mapped[str] = mapped_column(String(120), default="")
+    answered_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PortalMessage(Base):
+    """v5 N21: the general conversation between the client and Encore on one quotation (not about one drawing). The client
+    writes on the portal (Messages); Encore answers on the desk (Client approval)."""
+    __tablename__ = "portal_message"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("order_.id"))
+    side: Mapped[str] = mapped_column(String(10), default="client")       # client | encore
+    who: Mapped[str] = mapped_column(String(200), default="")
+    text: Mapped[str] = mapped_column(Text, default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class OrderConfirm(Base):
+    """v5 N22: the client's order on a quotation: a purchase order (number and file), or the quotation accepted as it is.
+    Given on the portal (then Encore accepts it) or recorded by Encore with proof. Accepted = locked: after that a change is
+    only by a request that the other side accepts or declines (OrderChange)."""
+    __tablename__ = "order_confirm"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("order_.id"))
+    how: Mapped[str] = mapped_column(String(20), default="po")             # po | accept
+    po_number: Mapped[str] = mapped_column(String(120), default="")
+    file: Mapped[str] = mapped_column(Text, default="")
+    file_name: Mapped[str] = mapped_column(Text, default="")
+    side: Mapped[str] = mapped_column(String(10), default="client")         # client (portal) | encore (recorded)
+    by: Mapped[str] = mapped_column(String(200), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    status: Mapped[str] = mapped_column(String(20), default="waiting")      # waiting | accepted | declined
+    accepted_by: Mapped[str] = mapped_column(String(120), default="")
+    accepted_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+
+
+class OrderChange(Base):
+    """v5 N22: a change asked to a locked order, by the client (portal) or by Encore; the other side accepts or declines."""
+    __tablename__ = "order_change"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("order_.id"))
+    side: Mapped[str] = mapped_column(String(10), default="client")
+    by: Mapped[str] = mapped_column(String(200), default="")
+    text: Mapped[str] = mapped_column(Text, default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    status: Mapped[str] = mapped_column(String(20), default="asked")        # asked | accepted | declined
+    answered_by: Mapped[str] = mapped_column(String(200), default="")
 
 
 class AiTurn(Base):
@@ -600,6 +708,7 @@ class Layout(Base):
     plan: Mapped[dict] = mapped_column(JSON, default=dict)
     questions: Mapped[list] = mapped_column(JSON, default=list)          # [dict(key, text, options, answer)]
     plan_ok: Mapped[bool] = mapped_column(Boolean, default=False)        # the designer confirmed the plan as read
+    site: Mapped[dict] = mapped_column(JSON, default=dict)               # Kushal 06-Dec-2026: ceiling, lift_w/d/h, door_w (mm), wheelchair
     furn_flags: Mapped[dict] = mapped_column(JSON, default=dict)         # step 4: dict(flags=[red flags], snapshot=what it was suggested from)
     unverified_ok: Mapped[bool] = mapped_column(Boolean, default=False)  # step 5: "sizes not site-verified: the client's sizes are used" ticked
     designer_ok: Mapped[str] = mapped_column(String(120), default="")    # step 5: who approved as designer ("" = not yet)
@@ -670,6 +779,22 @@ class Standard(Base):
     confirmed: Mapped[bool] = mapped_column(Boolean, default=False)     # ticked by Kushal; until then a draft
     changed_by: Mapped[str] = mapped_column(String(120), default="")
     changed_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class LibraryProduct(Base):
+    """v5 N28: one product of the Product library, read from Odoo (product.template, saleable). Read only: Odoo is never written.
+    Sizes and the space a product needs come from Standards (std_key), never typed here."""
+    __tablename__ = "library_product"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    odoo_id: Mapped[int] = mapped_column(Integer, unique=True)
+    name: Mapped[str] = mapped_column(Text, default="")
+    code: Mapped[str] = mapped_column(String(120), default="")
+    category: Mapped[str] = mapped_column(String(200), default="")
+    description: Mapped[str] = mapped_column(Text, default="")
+    std_key: Mapped[str] = mapped_column(String(40), default="")
+    photo: Mapped[str] = mapped_column(Text, default="")                 # path of the photo file, "" when Odoo has none
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    synced_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class StandardLog(Base):

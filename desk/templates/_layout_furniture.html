@@ -1,7 +1,7 @@
 {# Layout step 4: furniture (issues #102 / #103), placed by the rules from the brief only; red flags until right. #}
 <div class="body">
   <div style="font-weight:600">4. Furniture</div>
-  <div class="small sub">Placed from the brief by the rules on the Standards page: standard sizes first, chair space 700, aisles 900 / 1200 after the chair space, door swings and columns kept clear. Drag an item on the plan to move it.</div>
+  <div class="small sub">From the <a href="/library">product library</a>, standard sizes first. Drag on the plan to move; the check runs on every move.</div>
   {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;color:#B91C1C;padding:10px">{{ error }}</div>{% endif %}
   {% if fv.stale %}<div class="card" role="alert" style="border-color:#9A4508;color:#9A4508;padding:8px" class="small">The rooms or the brief changed since the layout was suggested: suggest it again.</div>{% endif %}
   {% for t in fv.flags %}<div class="small" role="alert" style="color:#B91C1C">&#9888; {{ t }}</div>{% endfor %}
@@ -15,7 +15,7 @@
     <div style="display:flex;gap:6px"><b style="flex-grow:1">{{ srow.name }}</b>{% set z = LR.size(srow) %}<span class="small sub">{% if z %}{{ z[0] }} x {{ z[1] }}{% if srow.site_w %} (site){% endif %}{% endif %}</span></div>
     {% for x in lines %}{% set li = its|selectattr('line', 'equalto', x.k)|list %}
     <div class="small" style="border:1px solid {{ '#B91C1C' if x.ask or li|selectattr('block')|list else '#E3E1DA' }};border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;gap:4px">
-      <div><b>{{ x.b.text }}</b></div>
+      <div style="display:flex;gap:8px;align-items:center">{% if li and lib.get(li[0].std_key) %}<img src="{{ lib[li[0].std_key] }}" alt="" style="width:48px;height:40px;object-fit:contain;border-radius:4px;background:#F3EDE2;flex:none" loading="lazy" onerror="this.remove()">{% endif %}<b style="flex-grow:1">{{ x.b.text }}</b>{% if li %}<a class="small" href="/library?q={{ li[0].name|urlencode }}">Library</a>{% endif %}</div>
       {% if x.ask %}
         <div style="color:#9A4508"><b>?</b> {{ x.ask }}</div>
         {% if may and not locked %}<form method="post" action="/orders/{{ o.source_ref }}/layout/line/{{ srow.id }}/{{ x.k }}/item" style="display:flex;gap:4px">
@@ -24,7 +24,8 @@
           <button class="sm">Use</button></form>{% endif %}
       {% else %}
         <div>{{ li|selectattr('placed')|list|length }} of {{ x.b.qty }} placed · {{ li[0].name if li else '' }}{% if li %} {{ li[0].L }} x {{ li[0].D }}{% if li[0].H %} x {{ li[0].H }}{% endif %}{% endif %}
-          · {% if x.custom %}<span class="tag ask" title="{{ x.reason }}">custom</span> <span class="sub">{{ x.reason }}</span>{% else %}<span class="tag ok">standard</span>{% endif %}</div>
+          · {% if x.custom %}<span class="tag ask" title="{{ x.reason }}">custom</span>{% else %}<span class="tag ok">standard</span>{% endif %}</div>
+        {% if x.reason %}<div style="color:#1D4ED8">Why: {{ x.reason }}</div>{% endif %}
         {% if not x.b.sizes and x.opts|length > 1 and may and not locked %}
         <form method="post" action="/orders/{{ o.source_ref }}/layout/line/{{ srow.id }}/{{ x.k }}/size" style="display:flex;gap:4px;align-items:center">
           <label for="ls{{ x.k }}" class="sub">Size</label>
@@ -44,11 +45,11 @@
   </div>{% endif %}
 </div>
 <div class="foot">
-  {% if far >= 4 %}<span class="tag ok">&#10003; Furniture confirmed</span><a class="small" href="?step=approval">Next: approve &rsaquo;</a>{% endif %}
+  {% if far >= 4 %}<span class="tag ok">&#10003; Checked</span>{% endif %}
   <span class="small sub" style="flex-grow:1;min-width:0">{{ fv.n }} item{{ 's' if fv.n != 1 }}{% set nred = fv.flags|length + fv.clash|length + fv.asks|length + fv.blocked|length %}{% if nred %} · <span style="color:#B91C1C">{{ nred }} to fix</span>{% endif %}</span>
   {% if may and not locked %}
   <form method="post" action="/orders/{{ o.source_ref }}/layout/suggest" {% if fv.n %}onsubmit="return confirm('Suggest the layout again? Items moved by hand are placed again.')"{% endif %}><button class="sm" style="min-height:44px;white-space:nowrap">{{ 'Suggest again' if fv.n else 'Suggest layout' }}</button></form>
-  {% if fv.n %}<form method="post" action="/orders/{{ o.source_ref }}/layout/furniture-ok"><button class="primary" style="white-space:nowrap" {{ 'disabled' if not fv.ready }}>Furniture is right</button></form>{% endif %}
   {% endif %}
+  {% if fv.n %}<a class="btn primary" style="white-space:nowrap;padding:0 14px;min-height:44px" href="?step=check">Check the layout &rsaquo;</a>{% endif %}
 </div>
 <form method="post" id="movef" action="" hidden><input name="dx"><input name="dy"></form>

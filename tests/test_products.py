@@ -34,7 +34,7 @@ def test_old_order_and_no_drawing_lines():
     assert groups_of(rows)[-1][0] == NO_AREA
     h = c.get(A + "/products").text
     assert "Product 1 · " in h and "No area · " in h and "Drawing 1" not in h
-    assert 'href="%s/products"' % A in h and ">Products and drawings</a>" in h
+    assert 'href="%s/products"' % A in h and ">Drawings</a>" in h and ">Products</a>" in h
     with db.Session() as s:
         od = s.query(db.Order).filter_by(source_ref="Q-2026-10-444").one()
         s.add(db.NoDrawingLine(order_id=od.id, no=99, name="Installation and transport", qty=1, reason="Service", by=""))

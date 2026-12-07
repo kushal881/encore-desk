@@ -1,5 +1,6 @@
-"""Order page tab names (issue #126): wording only, same addresses. Checked on an old order, with an AI change still
-waiting, on an approved order, and with empty counts."""
+"""Order page tab names (issue #126), now the v5 quotation header (N11, desk #194): same addresses under the v5 tabs
+(Files, Drawings with its sub-tabs, Client approval, Order and payments, Production, Project details and actions). Checked
+on an old order, with an AI change still waiting, on an approved order, and with empty counts."""
 import os, sys, tempfile
 os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(tempfile.mkdtemp(), "t.sqlite3")
 os.environ["FILES_DIR"] = tempfile.mkdtemp()
@@ -15,13 +16,16 @@ A = "/orders/" + REF
 c = TestClient(app)
 c.post("/login/dev/1")
 
-NEW = [("", "Order summary"), ("/products", "Products and drawings"), ("/specify", "Fill in product details"),
-       ("/work", "Client conversation"), ("/issue", "Send to client"), ("/changes", "Odoo quotation changes")]
-OLD = [">Overview<", "Products · ", ">Specify<", "Questions and changes", "Issue and approval", ">Quotation changes"]
+NEW = [("/files", "Files"), ("/products", "Drawings"), ("/review", "Client approval"),   # v5 N12: the Client approval tab opens its own page (/work stays)
+       ("/payments", "Order and payments"), ("/production", "Production"), ("/changes", "Odoo quotation")]
+SUB = [("/products", "Products"), ("/product", "Product"), ("/issue", "Send to client")]       # v5 N18: one Product sub-tab
+OLD = [">Overview<", "Products · ", ">Specify<", "Questions and changes", "Issue and approval", ">Quotation changes",
+       "Order summary", "Products and drawings", "Client conversation"]
 
 
 def nav(html):
-    return html.split('aria-label="This order"', 1)[1].split("</nav>", 1)[0]
+    """The whole quotation header: tabs, the step bar and, on a Drawings page, its sub-tabs."""
+    return html.split('aria-label="This order"', 1)[1].split("<style>", 1)[0]
 
 
 def check_tabs(ref=REF):
@@ -30,6 +34,9 @@ def check_tabs(ref=REF):
         assert 'href="/orders/%s%s"' % (ref, path) in n and name in n, name   # same address, new name
     for old in OLD:
         assert old not in n, old
+    d = nav(c.get("/orders/%s/products" % ref).text)
+    for path, name in SUB:
+        assert 'href="/orders/%s%s"' % (ref, path) in d and ">%s<" % name in d, name
     return n
 
 
@@ -43,16 +50,16 @@ def test_old_order_and_empty_counts():
     n = check_tabs()
     assert 'class="count"' not in n
     assert GUIDE_STEPS[0] == "Client conversation" and "Questions" not in GUIDE_STEPS
-    assert "Client conversation" in c.get(A).text                                 # the progress bar on the summary page
+    assert 'aria-current="step"><span class="dot">3</span>Draw' in n                 # the 8-step bar (v5: Layout is step 2): in design = Draw
 
 
 def test_page_titles():
-    for path, name in NEW[1:]:
-        if path == "/specify":
-            continue
+    TITLES = [("/products", "Products and drawings"), ("/work", "Client conversation"), ("/issue", "Send to client"),
+              ("/changes", "Odoo quotation changes")]                          # page titles unchanged until each screen is rebuilt
+    for path, name in TITLES:
         assert "<title>%s · %s" % (name, REF) in c.get(A + path).text, name
     v = c.get(A + "/specify/1").text
-    assert "<title>Fill in product details: Product 1 · %s" % REF in v and "Step 2 of 8</div>" in v
+    assert "<title>Fill in product details: Product 1 · %s" % REF in v
     assert '<h1 style="margin:0;font-size:22px">Odoo quotation changes</h1>' in c.get(A + "/changes").text
 
 
@@ -71,8 +78,10 @@ def test_count_badges_kept():
     o = appmod.load(REF)
     o.client_open, o.quote_open = 2, 3
     h = appmod.T.get_template("_ordernav.html").render(o=o, tab="work", has_layout=lambda o: False)
-    assert 'Client conversation <span class="count" title="The client asked for changes">2</span>' in h
-    assert 'Odoo quotation changes <span class="count">3</span>' in h and "Open Odoo quotation changes" in h
+    assert 'Client approval <span class="count" title="The client asked for changes">2</span>' in h
+    assert 'Drawings <span class="count" title="The Odoo quotation changed">3</span>' in h and "Open Odoo quotation changes" in h
+    h = appmod.T.get_template("_ordernav.html").render(o=o, tab="products", has_layout=lambda o: False)
+    assert 'Odoo quotation changes <span class="count">3</span>' in h
 
 
 def test_approved_order_keeps_names():

@@ -58,7 +58,7 @@ def test_approve():
     assert post("/approve/designer").status_code == 400                   # before the furniture is confirmed
     assert post("/furniture-ok").status_code == 303
     page = c.get(A + "/layout?step=approval").text
-    assert "5. Approve and send" in page and "1 room not site-verified" in page
+    assert "6. Client approval" in page and "1 room not site-verified" in page
     # the checklist isn't complete: a room not site-verified, not ticked
     r = post("/approve/designer")
     assert r.status_code == 400 and "not site-verified" in r.text

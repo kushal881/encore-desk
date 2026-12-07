@@ -10,6 +10,10 @@ from .app import T, User, ctx, stage_of
 from .viewer import STEPS
 
 router = APIRouter()
+# v5 (mockup "Design"): the stages in plain words, and the filter chips (quotations by stage, as the dashboard tiles)
+V5_STAGE = dict(drawing="In design", issued="In design", sent="With client", approved="Waiting order", production="In production", completed="Completed")
+CHIPS = (("", "All"), ("design", "In design"), ("client", "With client"), ("waiting", "Waiting order"), ("making", "In production"))
+CHIP_KEYS = dict(design=("drawing", "issued"), client=("sent",), waiting=("approved",), making=("production",))
 
 
 def project_stage(st, lines):
@@ -92,6 +96,7 @@ def rows(s):
         except Exception:
             check = ""
         out.append(dict(ref=o.source_ref, client=o.client.name, folder=folder(o), salesperson=o.salesperson or "", st=n, stage="%d · %s" % (n, STEPS[n - 1]),
+                        key=st, stage_text=V5_STAGE.get(st, ""),
                         done=sum(1 for l in lines if l.revisions), total=len(lines), flag="" if archived else attention(s, o, st, n, lines), last=last, check=check,
                         archived=archived, archived_reason=o.archived_reason or "",
                         bridge=sum(1 for l in lines if l.drawing is not None and l.drawing.engine_version == "BRIDGE")))   # issue #73
@@ -99,7 +104,7 @@ def rows(s):
 
 
 @router.get("/projects", response_class=HTMLResponse)
-def projects(request: Request, show: str = "Active", stage: int = 0, sp: str = "", q: str = "", user=User):
+def projects(request: Request, show: str = "Active", stage: int = 0, sp: str = "", q: str = "", f: str = "", user=User):
     show = show if show in ("Active", "Completed", "All") else "Active"
     stage = stage if 1 <= stage <= 8 else 0
     with db.Session() as s:
@@ -109,6 +114,10 @@ def projects(request: Request, show: str = "Active", stage: int = 0, sp: str = "
     ql = q.strip().lower()
     shown = [r for r in allr if (show == "All" or (not r["archived"] and (r["st"] == 8) == (show == "Completed"))) and (not stage or r["st"] == stage)
              and (not sp or r["salesperson"] == sp) and (not ql or ql in (r["client"] + " " + r["ref"] + " " + r["folder"]).lower())]
+    live = [r for r in allr if not r["archived"]]
+    chips = [(k, t, len(live) if not k else sum(1 for r in live if r["key"] in CHIP_KEYS[k])) for k, t in CHIPS]
+    if f in CHIP_KEYS:
+        shown = [r for r in shown if r["key"] in CHIP_KEYS[f]]
     title = (STEPS[stage - 1] + " · " if stage else "") + show + " projects"
     return T.TemplateResponse(request, "projects.html", ctx(user, nav="projects", rows=shown, counts=counts, steps=STEPS, show=show, stage=stage,
-                                                             sp=sp, q=q, people=people, title=title))
+                                                             sp=sp, q=q, people=people, title=title, chips=chips, f=f if f in CHIP_KEYS else ""))

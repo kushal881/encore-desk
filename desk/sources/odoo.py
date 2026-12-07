@@ -232,6 +232,20 @@ class OdooSource:
         data = rows[0].get("image_1024") if rows else None
         return base64.b64decode(data) if data else None
 
+    # ---- v5 N28: Product library (read only) ------------------------------------------------------------------
+    def library(self, limit=2000):
+        """Saleable products: [dict(id, name, code, category, description)]."""
+        rows = self.call("product.template", "search_read", domain=[["sale_ok", "=", True]],
+                         fields=["name", "default_code", "categ_id", "description_sale"], limit=limit, order="name")
+        return [dict(id=r["id"], name=r.get("name") or "", code=r.get("default_code") or "", category=(r.get("categ_id") or [0, ""])[1] or "",
+                     description=r.get("description_sale") or "") for r in rows]
+
+    def library_image(self, template_id):
+        """-> the product's photograph as bytes, or None."""
+        rows = self.call("product.template", "read", ids=[int(template_id)], fields=["image_1024"])
+        data = rows[0].get("image_1024") if rows else None
+        return base64.b64decode(data) if data else None
+
     # ---- v5 N08: clients, contacts and addresses (read only) -------------------------------------------------------
     PARTNER_FIELDS = ["name", "type", "function", "email", "phone", "mobile", "street", "street2", "city", "zip", "state_id",
                       "active", "parent_id", "commercial_partner_id", "is_company", "vat"]
@@ -249,6 +263,41 @@ class OdooSource:
                     raise
                 fields.remove(bad)
         raise OdooError("Odoo did not accept the contact fields")
+
+    def _read(self, model, domain, fields, **kw):
+        """search_read that drops a field this Odoo version does not have (e.g. account.payment "ref", called "memo" in
+        Odoo 18) and asks again, like the contact fields."""
+        fields = list(fields)
+        for _ in range(4):
+            try:
+                return self.call(model, "search_read", domain=domain, fields=fields, **kw)
+            except OdooError as e:
+                bad = next((f for f in fields if f in str(e) and f not in ("name", "id")), None)
+                if not bad:
+                    raise
+                fields.remove(bad)
+        raise OdooError("Odoo did not accept the fields of %s" % model)
+
+    def money(self, order_ref, partner_name=""):
+        """v5 N22 (read only): the invoices of a quotation and the client's payments. An advance sits in the ledger, not on
+        the quotation, until the invoice exists, so payments not yet matched to an invoice are listed as "advance received
+        (ledger)" for the client (Kushal 3-Dec-2026). -> dict(invoices=[...], payments=[...], advance=float)."""
+        so = self._read("sale.order", [["name", "=", order_ref]], ["partner_id", "amount_total"], limit=1)
+        if not so:
+            return dict(invoices=[], payments=[], advance=0.0, total=0.0, missing=True)
+        partner = so[0]["partner_id"][0] if so[0].get("partner_id") else 0
+        commercial = self._read("res.partner", [["id", "=", partner], ["active", "in", [True, False]]], ["commercial_partner_id"]) if partner else []
+        cp = commercial[0]["commercial_partner_id"][0] if commercial and commercial[0].get("commercial_partner_id") else partner
+        inv = self._read("account.move", [["move_type", "=", "out_invoice"], ["invoice_origin", "ilike", order_ref], ["state", "=", "posted"]],
+                         ["name", "invoice_date", "amount_total", "amount_residual", "payment_state"], order="invoice_date asc")
+        pays = self._read("account.payment", [["partner_id", "child_of", cp], ["payment_type", "=", "inbound"], ["state", "not in", ["draft", "cancel", "canceled", "rejected"]]],
+                          ["name", "date", "amount", "is_reconciled", "ref", "memo"], order="date asc") if cp else []
+        adv = sum(float(p.get("amount") or 0) for p in pays if not p.get("is_reconciled"))
+        return dict(total=float(so[0].get("amount_total") or 0), advance=adv,
+                    invoices=[dict(name=i["name"], date=_day(i.get("invoice_date")), total=float(i.get("amount_total") or 0),
+                                   due=float(i.get("amount_residual") or 0), state=i.get("payment_state") or "") for i in inv],
+                    payments=[dict(name=p["name"], date=_day(p.get("date")), amount=float(p.get("amount") or 0), ledger=not p.get("is_reconciled"),
+                                   ref=p.get("ref") or p.get("memo") or "") for p in pays])
 
     def clients(self):
         """Every client company with a quotation or order in Odoo, with its people and addresses.

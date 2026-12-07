@@ -13,9 +13,54 @@ from .app import T, User, ctx
 
 router = APIRouter()
 KINDS = (("size", "Standard sizes (mm, L x D x H)"), ("clearance", "Clearances for planning (mm)"), ("limit", "Strength limits for custom sizes"),
-         ("layer", "Plan layers: what a client's drawing layer holds (#106)"))
+         ("layer", "Plan layers: what a client's drawing layer holds (#106)"), ("rule", "Layout rules"))
 
 # kind, key, item, L, D, H, value, preferred, note
+# v5 N30 (Kushal 5-Dec-2026): layout rules. Confirmed = Kushal's rules of 03-Dec-2026 (ENCORE_LAYOUT_RULES.txt); the rest are
+# proposals that stay "draft" until Kushal ticks them. Item = the rule, note = the area.
+RULES = [
+    ("seat_std", "Every seat is the client's standard size; never resized to fill a run", "Seats"),
+    ("seat_left", "Leftover of a run: 900 or more one extra seat · 500-899 left free (red) · under 500 added to the corner seat", "Seats"),
+    ("seat_min", "No seat under 900; none over a column, in a passage or a door swing", "Seats"),
+    ("seat_run", "Most seats in one run before a cross passage: 8 per side (about 8 m)", "Seats"),
+    ("corner", "No L-shape unless asked; a run never ends behind another user's chair", "Corners"),
+    ("behind", "Behind a user: 1000 to a wall / storage / column (900-999 tight)", "Movement"),
+    ("b2b", "Back to back: 1500 (1350-1499 tight)", "Movement"),
+    ("passage", "Main passage 1200 from the entry to exits, cabins and meeting rooms; secondary 900", "Movement"),
+    ("exit_path", "Every seat reaches an exit along a passage of 900 or more", "Movement"),
+    ("dead_end", "Dead-end passage no longer than 6 m", "Movement"),
+    ("two_exits", "Two ways out of a room for more than 50 people; nothing in front of an exit or fire hose", "Movement"),
+    ("wheelchair", "One wheelchair route 900 wide with a 1500 turning space at the cafeteria and toilets", "Movement"),
+    ("storage_front", "Door swings clear; 600 in front of storage shutters, 450 for drawers (the desk uses 900 now: decide)", "Doors and services"),
+    ("tall_window", "Tall storage not in front of a window, AC unit, DB or shaft; 600 access", "Doors and services"),
+    ("power", "Clusters near floor power / data points; cable riser at a column or the middle leg", "Doors and services"),
+    ("ceiling", "Full height storage under the beam / false ceiling (2400 needs 2500 clear)", "Doors and services"),
+    ("cabin", "Manager / director: 1000 behind the chair; visitor chairs with 900 behind them; the door does not hit a chair", "Cabins"),
+    ("cabin_small", "Cabin under 9 m²: manager table 1500 without side unit", "Cabins"),
+    ("meeting", "700 per seat (600 least); 1050 table to wall (900 least); screen at the short end", "Meeting"),
+    ("meeting_size", "Table size from seats: 4 = 1200 round, 6 = 1800, 8 = 2400, 10 = 3000, 12 = 3600-4200", "Meeting"),
+    ("cafe", "1400 between table edges with chairs; 1200 serving passage at the counter", "Cafeteria"),
+    ("reception", "1200 clear in front of the counter; waiting seats out of the entry path", "Reception"),
+    ("delivery", "Biggest part fits the lift, stairs and door; otherwise knock-down", "Site and delivery"),
+    ("recommend", "Only library products; standard size first; every pick shows why", "Recommend"),
+    # Kushal 06-Dec-2026 (2): Claude's 14 suggestions, taken as proposed
+    ("travel", "Furthest seat to an exit at most 30 m along the passages, 45 m with sprinklers (National Building Code 2016, offices)", "Movement"),
+    ("panels", "1000 clear in front of electrical panels (DB), fire extinguishers and hose cabinets", "Movement"),
+    ("shutters_passage", "Storage shutters never open into the main passage", "Movement"),
+    ("tall_fixed", "Tall storage is fixed to a wall or back to back with another storage (no toppling)", "Storage"),
+    ("glare", "Users sit with windows at their side, not facing a window or with their back to one (confirm)", "Comfort"),
+    ("cabin_door", "Cabins: the manager faces the door with a wall or window behind; the door never hits the table", "Cabins"),
+    ("density", "Open office at least 60 sq ft (about 5.5 m²) per seat; less is warned as crowded", "Comfort"),
+    ("head_room", "Nothing hangs over a passage below 2000: overhead storage only above desks or storage", "Movement"),
+    ("pedestal", "Every workstation leaves room under it for a pedestal (450 deep plus drawer pull-out)", "Fit"),
+    ("legs_boxes", "Workstation legs never stand on floor boxes or floor trenches (plan layers power / trench)", "Fit"),
+    ("meeting_fit", "Meeting rooms: the seats asked fit the table; else the desk suggests the table size", "Meeting"),
+    ("ws_sizes", "At most 2 workstation sizes per project; a third needs Kushal's OK (confirm)", "Factory"),
+    ("one_series", "One series per area (e.g. ZEE in the open office, Axis in cabins) unless the brief says otherwise (confirm)", "Factory"),
+    ("growth", "Only when the client asks: room for 5-10% more seats, drawn dotted on the plan", "Growth"),
+]
+CONFIRMED_RULES = {"seat_std", "seat_left", "seat_min", "corner", "behind", "b2b", "passage"}
+
 SEED = [
     ("size", "ws_linear", "Linear workstation", "1050 / 1200 / 1350 / 1500", "600 / 750", "750", None, None, ""),
     ("size", "ws_l", "L-shape workstation", "1500", "1500", "750", None, None, "main D 600, return D 450 / 600"),
@@ -63,6 +108,26 @@ SEED = [
     ("clearance", "window_access", "In front of windows and AC units", "", "", "", 600, None, ""),
     ("clearance", "sofa_centre_table", "Sofa to centre table", "", "", "", 400, 450, ""),
     ("clearance", "seating_path", "Walking path round a seating group", "", "", "", 900, None, ""),
+    # Kushal 06-Dec-2026 (layout rules, answered one by one)
+    ("clearance", "back_to_back", "Back to back: desk edge to desk edge", "", "", "", 1500, None, "1350-1499 tight"),
+    ("clearance", "exit_path", "Every seat to an exit: passage at least", "", "", "", 900, None, ""),
+    ("clearance", "dead_end", "Dead-end passage at most", "", "", "", 6000, None, ""),
+    ("clearance", "two_exits_over", "Two ways out when a room holds more than (people)", "", "", "", 50, None, ""),
+    ("clearance", "cafe_gap", "Cafeteria: between table edges (chairs both sides)", "", "", "", 1200, None, ""),
+    ("clearance", "counter_front", "Clear in front of a serving / reception counter", "", "", "", 1200, None, ""),
+    ("clearance", "ceiling_spare", "Full-height storage: spare under the beam / false ceiling", "", "", "", 100, None, ""),
+    ("clearance", "meeting_seat", "Meeting table length per seat", "", "", "", 700, None, "600 least"),
+    ("clearance", "power_reach", "Workstation cluster to a floor power / data point, at most", "", "", "", 1500, None, ""),
+    ("clearance", "wheelchair_turn", "Wheelchair turning space (only when the client asks)", "", "", "", 1500, None, "route 900 wide"),
+    # Kushal 06-Dec-2026 (2): the 14 rules Claude suggested, taken as proposed
+    ("clearance", "travel_max", "Furthest seat to an outside door along the passages, at most", "", "", "", 30000, None, "National Building Code: offices 30 m (45 m with sprinklers)"),
+    ("clearance", "travel_max_sprinklered", "Furthest seat to an outside door when the building has sprinklers, at most", "", "", "", 45000, None, "National Building Code: offices 45 m"),
+    ("clearance", "panel_front", "Clear in front of electrical panels (DB), fire extinguishers and hose cabinets", "", "", "", 1000, None, ""),
+    ("clearance", "head_room", "Head room above a passage, at least", "", "", "", 2000, None, ""),
+    ("clearance", "sqft_per_seat", "Open office floor per seat, at least (sq ft)", "", "", "", 60, None, "about 5.5 m²"),
+    ("clearance", "pedestal_depth", "Space under a workstation for a pedestal (depth)", "", "", "", 450, None, "plus its drawer pull-out"),
+    ("clearance", "ws_sizes_max", "Workstation sizes in one project, at most (more needs Kushal's OK)", "", "", "", 2, None, ""),
+    ("clearance", "glare_reach", "A window this near in front of / behind a user counts as glare", "", "", "", 4000, None, "confirm"),
     ("limit", "shelf_span_18", "18 mm shelf span (else a support)", "", "", "", 900, 800, "preferred 800"),
     ("limit", "top_span_25", "25 mm table top between legs without a mid support", "", "", "", 1800, None, ""),
     ("limit", "top_overhang", "Top overhang past a leg / frame", "", "", "", 300, None, ""),
@@ -81,13 +146,66 @@ SEED += [("layer", "layer_%d" % (i + 1), words, "", "", "", None, None, role) fo
 FIELDS = ("item", "l", "d", "h", "value", "preferred", "note")
 
 
+# Kushal's decisions of 06-Dec-2026: applied once to rows nobody has edited by hand since they were seeded.
+DECIDED = {
+    "chair_zone": dict(item="Behind a user: desk edge to a wall / storage / column / other furniture", value=1000, preferred=None, note="900-999 tight"),
+    "storage_front": dict(item="In front of storage with shutters / drawers", value=600, preferred=None, note="900 when it opens into a passage"),
+    "conference_wall": dict(item="Conference / meeting: table edge to wall", value=1050, preferred=None, note="900-1049 tight"),
+    "secondary_aisle": dict(item="Secondary passage", value=900, preferred=None, note=""),
+    "main_aisle": dict(item="Main passage: entry to exits, cabins and meeting rooms", value=1200, preferred=1500, note=""),
+}
+DECIDED_BY = "Kushal 06-Dec-2026"
+NEW_DECIDED = {"back_to_back", "exit_path", "dead_end", "two_exits_over", "cafe_gap", "counter_front", "ceiling_spare", "meeting_seat", "power_reach", "wheelchair_turn",
+               "travel_max", "travel_max_sprinklered", "panel_front", "head_room", "sqft_per_seat", "pedestal_depth", "ws_sizes_max", "glare_reach"}
+RULES_DECIDED = {           # key -> (new text or None, confirmed); "" text = rule dropped
+    "seat_run": ("", False),
+    "cabin_small": ("Cabins: always ask which manager table (no size picked from the room)", True),
+    "storage_front": ("Door swings clear; 600 in front of storage shutters, 900 when the storage opens into a passage; 450 for drawers", True),
+    "tall_window": ("Mid / full-height storage not in front of a window, AC unit, DB or shaft (600 access); low storage may sit under a window", True),
+    "wheelchair": ("Only when the client asks: one wheelchair route 900 wide with a 1500 turning space at the cafeteria and toilets", True),
+    "cafe": ("1200 between table edges with chairs; 1200 serving passage at the counter", True),
+    "delivery": ("Biggest part fits the lift, stairs and door, else knock-down (a warning, never a stop)", True),
+    "recommend": ("Library products, standard size first, every pick shows why; custom items allowed, marked custom", True),
+}
+
+
 def seed(s):
-    """Adds the draft rows that are missing (by key). Rows already there are never changed."""
-    have = {x.key for x in s.scalars(select(db.Standard))}
+    """Adds the rows that are missing (by key). Rows already there are never changed, except once for Kushal's decisions of
+    06-Dec-2026 on rows nobody edited by hand (still "draft" / "proposed")."""
+    rows = {x.key: x for x in s.scalars(select(db.Standard))}
+    have = set(rows)
+    for key, f in DECIDED.items():
+        x = rows.get(key)
+        if x is not None and x.changed_by.startswith("draft"):
+            s.add(db.StandardLog(standard_id=x.id, item=x.item, field="value", old=str(x.value), new=str(f["value"]), by=DECIDED_BY))
+            for k, v in f.items():
+                setattr(x, k, v)
+            x.confirmed, x.changed_by = True, DECIDED_BY
+    for key, (text, ok) in RULES_DECIDED.items():
+        x = rows.get("rule_" + key)
+        if x is None or not (x.changed_by.startswith("proposed") or x.changed_by.startswith("Kushal 03")):
+            continue
+        if text == "":
+            s.delete(x)                                                   # dropped by Kushal
+        else:
+            x.item, x.confirmed, x.changed_by = text, ok, DECIDED_BY
+    for x in rows.values():                                               # every other proposed rule was answered "yes"
+        if x.kind == "rule" and x.changed_by.startswith("proposed"):
+            x.confirmed, x.changed_by = True, DECIDED_BY
     n = 0
     for i, (kind, key, item, l, d, h, value, pref, note) in enumerate(SEED):
         if key not in have:
-            s.add(db.Standard(kind=kind, key=key, item=item, l=l, d=d, h=h, value=value, preferred=pref, note=note, order=i, confirmed=False, changed_by="draft (#102)"))
+            x = db.Standard(kind=kind, key=key, item=item, l=l, d=d, h=h, value=value, preferred=pref, note=note, order=i, confirmed=False, changed_by="draft (#102)")
+            if key in DECIDED or key in NEW_DECIDED:
+                for k, v in DECIDED.get(key, {}).items():
+                    setattr(x, k, v)
+                x.confirmed, x.changed_by = True, DECIDED_BY
+            s.add(x)
+            n += 1
+    for i, (key, rule, area) in enumerate(RULES):
+        text = RULES_DECIDED.get(key, (rule,))[0]
+        if "rule_" + key not in have and text:
+            s.add(db.Standard(kind="rule", key="rule_" + key, item=text, note=area, order=1000 + i, confirmed=True, changed_by=DECIDED_BY))
             n += 1
     return n
 

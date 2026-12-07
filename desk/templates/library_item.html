@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ e.name }} · Product library{% endblock %}
+{% block body %}
+<style>.libph{border-radius:6px;background:linear-gradient(135deg,#F3EDE2,#E7DCC6);display:flex;align-items:center;justify-content:center;flex-direction:column;color:#6B5B3A;font-size:13px;overflow:hidden}.libph img{width:100%;height:100%;object-fit:contain;background:#fff}
+.libcols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px}@media(max-width:800px){.libcols{grid-template-columns:1fr}}
+.kv{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 12px}.kv>div:nth-child(odd){color:#6B6B66}</style>
+<div class="page">
+  <div class="sub"><a href="/library">Product library</a> › {{ e.name }}</div>
+  <h1 style="margin:0;font-size:22px">{{ e.name }}</h1>
+  <div class="libcols">
+    <div class="card"><div class="libph" style="height:300px">{% if e.odoo and e.has_photo %}<img src="{{ e.photo }}" alt="{{ e.name }}" onerror="this.parentNode.innerHTML='<b>{{ e.cat }}</b>No photo in Odoo yet'">{% else %}<b>{{ e.cat }}</b>{{ 'No photo in Odoo yet' if e.odoo else 'Not in Odoo yet' }}{% endif %}</div></div>
+    <div class="card"><div class="kv">
+      <div>Odoo code</div><div>{{ e.code or '—' }} {% if e.odoo %}<span class="tag ok">In Odoo</span>{% else %}<span class="tag ask">Not in Odoo</span>{% endif %}</div>
+      <div>Category</div><div>{{ e.cat }}</div>
+      <div>Standard sizes (mm)</div><div>{{ e.sizes or '—' }}</div>
+      {% if e.description %}<div>Make</div><div>{{ e.description }}</div>{% endif %}
+      <div>Goes in</div><div>{{ e.area }}</div>
+      <div>Space it needs</div><div>{{ e.space or '—' }}</div>
+    </div>
+    {% if seating %}<div class="sub small" style="margin-top:8px">Seating is shown by its photo; it is never drawn.</div>{% endif %}</div>
+  </div>
+</div>
+{% endblock %}

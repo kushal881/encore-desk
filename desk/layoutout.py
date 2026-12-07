@@ -79,6 +79,15 @@ def dxf(lay, rows, path):
             m.add_lwpolyline([(z[0], z[1]), (z[2], z[1]), (z[2], z[3]), (z[0], z[3])], close=True, dxfattribs={"layer": "E-FURN-ZONE"})
         m.add_text(i.name, height=min(100, (f[3] - f[1]) * 0.2), dxfattribs={"layer": "E-FURN-TEXT"}).set_placement(
             ((f[0] + f[2]) / 2, (f[1] + f[3]) / 2), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
+    from . import layoutcheck as LC
+    if LC.future_seats(lay, rows, LF.items(lay), clear)[0]:
+        doc.layers.add("E-FURN-FUTURE", color=8)
+        for b in LC.future_seats(lay, rows, LF.items(lay), clear)[0]:
+            m.add_lwpolyline([(b[0], b[1]), (b[2], b[1]), (b[2], b[3]), (b[0], b[3])], close=True, dxfattribs={"layer": "E-FURN-FUTURE"})
+    for i in LF.items(lay):
+        if i.placed and i.kind == "storage" and (i.H or 0) > 1200:
+            f = F.shapes(i.kind, i.x, i.y, i.L, i.D, i.rot, clear)["F"]
+            m.add_text("FIX TO WALL", height=60, dxfattribs={"layer": "E-FURN-TEXT"}).set_placement(((f[0] + f[2]) / 2, f[1] + 80), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
     doc.saveas(path)
     return path
 
@@ -129,6 +138,14 @@ def pdf(o, lay, rows, path, approved=False):
         tag = "".join(w[0] for w in i.name.split()[:3] if w[0].isalpha()).upper()
         fs = max(3.5, min(7, rect.height * 0.4, rect.width * 0.3))
         pg.insert_text(pymupdf.Point(rect.x0 + 2, rect.y0 + rect.height / 2 + fs / 3), tag, fontsize=fs, fontname="helv", color=(0.05, 0.42, 0.36))
+    from . import layoutcheck as LC
+    for b in LC.future_seats(lay, rows, LF.items(lay), clear)[0]:          # room for more seats, when the client asks (dotted)
+        pg.draw_rect(pymupdf.Rect(P((b[0], b[3])), P((b[2], b[1]))), color=(0.42, 0.42, 0.4), width=0.6, dashes="[2 2] 0")
+    tall = [i for i in LF.items(lay) if i.placed and i.kind == "storage" and (i.H or 0) > 1200]
+    for i in tall:                                                       # tall storage: "FIX" on it (fixed to the wall / back to back)
+        f = F.shapes(i.kind, i.x, i.y, i.L, i.D, i.rot, clear)["F"]
+        rect = pymupdf.Rect(P((f[0], f[3])), P((f[2], f[1])))
+        pg.insert_text(pymupdf.Point(rect.x1 - 14, rect.y0 + 6), "FIX", fontsize=4.5, fontname="hebo", color=(0.73, 0.11, 0.11))
     by = {r.room: r for r in rows}
     for pr in plan.get("rooms") or []:
         r = by.get(pr["id"])
@@ -157,6 +174,10 @@ def pdf(o, lay, rows, path, approved=False):
              ("helv", 8, "Approved: %s" % (lay.kushal_ok or "not approved yet")),
              ("helv", 6.5, "All sizes in mm. Check site sizes before production."),
              ("helv", 6.5, "Rooms marked 'not site-verified' use the client's sizes.")]
+    if tall:
+        lines.append(("hebo", 6.5, "FIX: tall storage fixed to the wall or back to back (no toppling)."))
+    if (lay.site or {}).get("growth"):
+        lines.append(("helv", 6.5, "Dotted: room for %s%% more seats (future)." % lay.site["growth"]))
     y = tb.y0 + 20
     for font, size, text in lines:
         pg.insert_text(pymupdf.Point(X + 10, y), text, fontsize=size, fontname=font); y += size + 7

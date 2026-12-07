@@ -1,0 +1,34 @@
+{# v5 N29 (mockup v5, Layout › Check): every layout rule with its result; a red check keeps the layout from the client. #}
+<div class="body">
+  <div style="font-weight:600;display:flex;gap:6px;align-items:center"><span style="flex-grow:1">5. Check</span>
+    <span class="tag ok">{{ checks|selectattr('st', 'equalto', 'ok')|list|length }} OK</span>
+    {% set na = checks|selectattr('st', 'equalto', 'ask')|list|length %}{% if na %}<span class="tag ask">{{ na }} to confirm</span>{% endif %}
+    {% set nb = checks|selectattr('st', 'equalto', 'bad')|list|length %}{% if nb %}<span class="tag bad">{{ nb }} to fix</span>{% endif %}</div>
+  {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;color:#B91C1C;padding:10px">{{ error }}</div>{% endif %}
+  <div role="list" aria-label="Layout check">
+    {% for c in checks %}
+    <div role="listitem" class="small" style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid #F0EEE8;align-items:flex-start">
+      <span class="tag {{ c.st }}" style="min-width:64px;text-align:center">{{ {'ok': 'OK', 'ask': 'Confirm', 'bad': 'Fix'}[c.st] }}</span>
+      <span style="flex-grow:1">{{ c.rule }}{% if c.fix %}<div class="sub">{{ c.fix }}</div>{% endif %}</span>
+      {% if c.st == 'bad' and c.go %}<a class="small" href="{{ c.go }}">Fix</a>{% endif %}
+    </div>{% endfor %}
+  </div>
+  {% set st = lay.site or {} %}
+  <details id="site" class="card" style="padding:10px;margin-top:8px" {{ 'open' if not st }}>
+    <summary class="small" style="font-weight:600">Site facts (asked once)</summary>
+    <form method="post" action="/orders/{{ o.source_ref }}/layout/site" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:8px">
+      <label class="small">Clear height under beam / false ceiling (mm)<br><input name="ceiling" inputmode="numeric" value="{{ st.ceiling or '' }}" style="width:130px"></label>
+      <label class="small">Lift W x D x H (mm)<br><input name="lift_w" inputmode="numeric" value="{{ st.lift_w or '' }}" style="width:80px" aria-label="Lift width"> <input name="lift_d" inputmode="numeric" value="{{ st.lift_d or '' }}" style="width:80px" aria-label="Lift depth"> <input name="lift_h" inputmode="numeric" value="{{ st.lift_h or '' }}" style="width:80px" aria-label="Lift height"></label>
+      <label class="small">Narrowest door / stair (mm)<br><input name="door_w" inputmode="numeric" value="{{ st.door_w or '' }}" style="width:110px"></label>
+      <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="wheelchair" value="1" {{ 'checked' if st.wheelchair }}> Client asked for a wheelchair route</label>
+      <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="sprinklers" value="1" {{ 'checked' if st.sprinklers }}> Building has sprinklers (45 m to an exit)</label>
+      <label class="small">Room for more seats, if the client asks (%)<br><input name="growth" inputmode="numeric" value="{{ st.growth or '' }}" placeholder="e.g. 10" style="width:90px"></label>
+      {% if may and not locked %}<button class="sm">Save</button>{% endif %}
+    </form>
+  </details>
+</div>
+<div class="foot">
+  <span class="small sub" style="flex-grow:1">{% if far >= 4 %}<span class="tag ok">&#10003; Checked</span>{% else %}A red check keeps the layout from the client.{% endif %}</span>
+  {% if far >= 4 %}<a class="btn primary" style="padding:0 14px;min-height:44px" href="?step=approval">Next &rsaquo;</a>
+  {% elif may and not locked %}<form method="post" action="/orders/{{ o.source_ref }}/layout/furniture-ok"><button class="primary" style="white-space:nowrap" {{ 'disabled' if not fv.ready or nb }}>Layout is right &rsaquo;</button></form>{% endif %}
+</div>
