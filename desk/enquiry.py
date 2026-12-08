@@ -17,6 +17,7 @@ from sqlalchemy import select
 from . import db, engines, storage
 from .app import T, User, ctx
 from .references import kind_of, MAX_MB
+from . import boqread
 
 router = APIRouter()
 
@@ -26,7 +27,7 @@ KINDS = (("office", "Office layout", "A floor plan to furnish: layout, then prod
          ("oem", "OEM costing", "Someone else's product to cost and make in quantity"),
          ("trading", "Trading", "Bought and resold, such as cable trays: no drawings"))
 KIND_NAMES = {k: n for k, n, _ in KINDS}
-STATUS_NAMES = {"new": "New"}
+STATUS_NAMES = {"new": "New", "list": "List read"}
 FILE_TYPES = "photos (jpg, png, heic), PDF, DXF / DWG drawings and Excel sheets"
 
 
@@ -113,6 +114,65 @@ def get(number):
     return e, files
 
 
+def lines_of(enquiry_id):
+    """The enquiry's current list: items and terms, in order."""
+    with db.Session() as s:
+        rows = list(s.scalars(select(db.ReqLine).where(db.ReqLine.enquiry_id == enquiry_id).order_by(db.ReqLine.no, db.ReqLine.id)))
+        s.expunge_all()
+    return [r for r in rows if r.kind == "item"], [r for r in rows if r.kind == "term"]
+
+
+NOT_YET = {"pdf": "PDF pages", "image": "photos", "photo": "photos", "cad": "CAD drawings"}
+
+
+def read_files(enquiry_id):
+    """v6 N3: reads the enquiry's Excel and CSV files into list lines (reading a file again replaces its lines).
+    -> list of plain-words notes for the page."""
+    notes = []
+    with db.Session() as s:
+        files = [f for f in s.scalars(select(db.EnquiryFile).where(db.EnquiryFile.enquiry_id == enquiry_id).order_by(db.EnquiryFile.id))
+                 if not f.removed_at]
+        s.expunge_all()
+    later = sorted({NOT_YET[f.kind] for f in files if f.kind in NOT_YET})
+    for f in files:
+        if f.kind != "sheet":
+            continue
+        try:
+            got = boqread.read(f.path, f.name)
+        except boqread.NotReadable as x:
+            notes.append(str(x))
+            continue
+        with db.Session() as s:
+            for old in s.scalars(select(db.ReqLine).where(db.ReqLine.file_id == f.id)):
+                s.delete(old)
+            start = (s.scalar(select(db.ReqLine.no).where(db.ReqLine.enquiry_id == enquiry_id).order_by(db.ReqLine.no.desc()).limit(1)) or 0)
+            e = s.get(db.Enquiry, enquiry_id)
+            for k, d in enumerate(got, 1):
+                pic = ""
+                if d.get("picture_data"):
+                    data, ext = d["picture_data"]
+                    pic = os.path.join(engines.FILES, "enquiries", str(enquiry_id), "Read", "%d-%d.%s" % (f.id, k, re.sub(r"[^a-z]", "", ext) or "png"))
+                    os.makedirs(os.path.dirname(pic), exist_ok=True)
+                    with open(pic, "wb") as out:
+                        out.write(data)
+                s.add(db.ReqLine(enquiry_id=enquiry_id, rev=e.list_rev, no=start + k, kind=d["kind"], area=d["area"][:200], serial=d["serial"][:40],
+                                 text=d["text"], size=d["size"][:120], unit=d["unit"][:40], qty=d["qty"], file_id=f.id, where=d["where"][:200],
+                                 picture=pic, flags=d["flags"]))
+            if got and e.status == "new":
+                e.status = "list"
+            s.commit()
+        n_items = sum(1 for d in got if d["kind"] == "item")
+        n_terms = len(got) - n_items
+        plural = lambda n, w: "%d %s%s" % (n, w, "" if n == 1 else "s")
+        notes.append("%s: %s%s read." % (f.name, plural(n_items, "item"), " and " + plural(n_terms, "term") if n_terms else "") if got else
+                     "%s: no table with a description and a quantity column was found." % f.name)
+    if later:
+        notes.append("Reading %s comes in the next updates." % " and ".join(later))
+    if not files:
+        notes.append("Add the client's files first.")
+    return notes
+
+
 def listed(q=""):
     q = (q or "").strip().lower()
     with db.Session() as s:
@@ -187,12 +247,32 @@ async def new_post(request: Request, client: str = Form(""), contact: str = Form
 
 
 @router.get("/enquiries/{number}", response_class=HTMLResponse)
-def enquiry_page(request: Request, number: str, error: str = "", user=User):
+def enquiry_page(request: Request, number: str, error: str = "", done: str = "", user=User):
     _need(user)
     e, files = get(number)
-    return T.TemplateResponse(request, "enquiry.html", ctx(user, e=e, files=files, kind_name=KIND_NAMES.get(e.kind, e.kind),
+    items, terms = lines_of(e.id)
+    return T.TemplateResponse(request, "enquiry.html", ctx(user, e=e, files=files, items=items, terms=terms, done=done, kind_name=KIND_NAMES.get(e.kind, e.kind),
                                                             status_name=STATUS_NAMES.get(e.status, e.status.title()), error=error,
                                                             max_mb=MAX_MB, file_types=FILE_TYPES, nav="new"))
+
+
+@router.post("/enquiries/{number}/read")
+def read_post(number: str, user=User):
+    _need(user)
+    e, _ = get(number)
+    from urllib.parse import quote
+    return RedirectResponse("/enquiries/%s?done=%s" % (number, quote(" ".join(read_files(e.id)))), status_code=303)
+
+
+@router.get("/enquiries/lines/{lid}/picture")
+def line_picture(request: Request, lid: int, user=User):
+    _need(user)
+    with db.Session() as s:
+        l = s.get(db.ReqLine, lid)
+        if l is None or not l.picture:
+            raise HTTPException(404, "No picture")
+        path = l.picture
+    return storage.serve(request, path, os.path.basename(path), who=user.name)
 
 
 @router.post("/enquiries/{number}/files")

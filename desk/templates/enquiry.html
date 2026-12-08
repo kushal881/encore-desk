@@ -19,9 +19,10 @@
   <div class="card">
     <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
       <div style="font-weight:600;font-size:16px;flex-grow:1">Client's files ({{ files|length }})</div>
-      <button class="btn" type="button" disabled title="Comes with the next updates">Read files</button>
+      <form method="post" action="/enquiries/{{ e.number }}/read"><button class="btn" {{ 'disabled' if not files }}>Read files</button></form>
     </div>
-    <div class="sub small">Reading the files into a Requirement List comes in the next updates.</div>
+    <div class="sub small">Excel and CSV files are read now. PDFs, photos and CAD drawings come in the next updates.</div>
+    {% if done %}<div class="sub" role="status" style="margin-top:6px;color:#0F5132">{{ done }}</div>{% endif %}
     <div class="scroll"><table>
       <tr><th>File</th><th>Type</th><th>Added</th><th></th></tr>
       {% for x in files %}
@@ -40,5 +41,25 @@
     </form>
     <div class="sub small">{{ file_types|capitalize }}; up to {{ max_mb }} MB each.</div>
   </div>
+  {% if items or terms %}
+  <div class="card">
+    <div style="font-weight:600;font-size:16px">Requirement List (read, not confirmed yet)</div>
+    <div class="sub small">{{ items|length }} items{{ ' · %d with checks to look at'|format(items|selectattr('flags')|list|length) if items|selectattr('flags')|list }}. Confirming the list comes with the next update.</div>
+    <div class="scroll"><table>
+      <tr><th>#</th><th>Area</th><th>Item</th><th>Size</th><th style="text-align:right">Qty</th><th>Picture</th></tr>
+      {% for l in items %}
+      <tr><td class="sub small">{{ l.serial or loop.index }}</td><td class="sub small">{{ l.area }}</td>
+        <td>{{ l.text }}<span class="sub small" style="display:block">{{ l.where }}</span>
+          {% for fl in l.flags %}<span class="tag" style="background:#FDF1E2;color:#9A4508;margin:2px 4px 0 0;display:inline-block">{{ fl }}</span>{% endfor %}</td>
+        <td class="sub small">{{ l.size or '—' }}</td>
+        <td style="text-align:right">{{ ('%g'|format(l.qty)) if l.qty is not none else '—' }} {{ l.unit }}</td>
+        <td>{% if l.picture %}<a href="/enquiries/lines/{{ l.id }}/picture" target="_blank" rel="noopener"><img src="/enquiries/lines/{{ l.id }}/picture" alt="Picture of {{ l.serial or loop.index }}" style="max-width:72px;max-height:56px"></a>{% endif %}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% if terms %}<div style="font-weight:600;margin-top:12px">Terms in the client's file ({{ terms|length }})</div>
+    <div class="sub small">To accept or note as exceptions in the quotation's terms.</div>
+    <ol class="small">{% for t in terms %}<li>{{ t.text }} <span class="sub">({{ t.where }})</span></li>{% endfor %}</ol>{% endif %}
+  </div>
+  {% endif %}
 </div>
 {% endblock %}
