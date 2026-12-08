@@ -12,7 +12,7 @@ import datetime, os
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, FileResponse
 from sqlalchemy import select
-from . import db, engines, bridge
+from . import db, engines, bridge, storage
 from .app import T, User, ctx, load
 
 router = APIRouter()
@@ -212,3 +212,39 @@ def by_quotation():
         out.append(dict(ref=ref, client=o.client.name, sets=[dict(no=b.no, products=", ".join(sorted(b.revs, key=int)), redo=bool(redo(o, b)), at=b.made_at)
                                                             for b in batches(o)]))
     return out
+
+
+@router.get("/orders/{ref}/production/sets/{bid}/all.zip")
+def set_all(ref: str, bid: int, user=User):
+    """Kushal 8-Dec-2026 (fewer steps): everything in one production set in one download - complete BOM, each product's BOM,
+    cutting diagrams, panel and board labels, each product's production drawings. Files not made are left out."""
+    import io, zipfile
+    from fastapi.responses import Response
+    from .production import current_set
+    o = load(ref)
+    with db.Session() as s:
+        b = s.get(db.ProdBatch, bid)
+    if b is None or b.order_id != o.id:
+        raise HTTPException(404)
+    pre = "%s-S%d" % (o.source_ref, b.no)
+    files = []
+    for key, name in (("complete_bom", "Complete BOM.xlsx"), ("cutting", "Cutting diagrams.pdf"), ("labels", "Panel labels.pdf"), ("boardlabels", "Board labels.pdf")):
+        if b.files.get(key):
+            files.append((b.files[key], "%s %s" % (pre, name)))
+    for no, path in sorted(((int(k), v) for k, v in (b.files.get("product_bom") or {}).items()), key=lambda x: x[0]):
+        files.append((path, "%s Product %d BOM.xlsx" % (pre, no)))
+    lines = {l.no: l for l in o.lines}
+    for no in sorted(int(x) for x in b.revs):
+        ps = current_set(lines[no]) if no in lines else None
+        for f in (ps.files if ps else []):
+            if f.get("pdf"):
+                files.append((storage.local(f["pdf"]) or f["pdf"], "%s Product %d %s.pdf" % (pre, no, storage.safe(f.get("title") or "drawing"))))
+    buf = io.BytesIO()
+    n = 0
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for path, name in files:
+            if path and os.path.exists(path):
+                z.write(path, name); n += 1
+    if not n:
+        raise HTTPException(404, "Nothing was made in this set yet")
+    return Response(buf.getvalue(), media_type="application/zip", headers={"Content-Disposition": 'attachment; filename="%s all files.zip"' % pre})

@@ -11,7 +11,7 @@ accepted (or partly) the drawing must have changed: the next revision is issued 
 point is accepted, no new revision: the client gets the answers. Each answer shows in the client's portal chat.
 Old data: decisions made before (accepted / edited / not) count as Accept / Accept / Reject."""
 from fastapi import APIRouter, Form, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from urllib.parse import quote
 from . import db
 from .app import User, load, _view_url
@@ -107,24 +107,90 @@ def _answers(pts):
     return " ".join("[%d] %s" % (p["no"], p["said"]) for p in pts) if len(pts) > 1 or pts[0]["id"] else pts[0]["said"]
 
 
+def _ready_to_send(request, o, c, user):
+    """Checks before anything goes to the client. -> (problem in plain words or "", pts, yes, plan)."""
+    from . import buildcheck
+    from .clients import _plan
+    pts = points(c)
+    if any(not _complete(p) for p in pts):
+        return "Decide every point first", pts, False, None
+    yes = any(p["decision"] in ("accepted", "partly") for p in pts)
+    plan = _plan(request, o, c, user)
+    if not plan["to"]:
+        return "Nobody is on the portal access list of this order. Add the client's email on the Send to client step first.", pts, yes, plan
+    if not yes:
+        return "", pts, yes, plan
+    l = c["l"]
+    if getattr(l, "ai_waiting", False):
+        return "", pts, yes, plan                                        # a waiting change is accepted on Send (checks must pass)
+    if l.issued_current:
+        return "The drawing is the same as Rev %s. Make the change in the chat first, or Reject the point." % l.last_rev.rev, pts, yes, plan
+    if buildcheck.items(l).get("red"):
+        return "A red check is open: fix it first (or Ask someone)", pts, yes, plan
+    if not c["can_reissue"]:
+        return "It cannot be sent yet: %s" % (c["why_not"] or "it is locked"), pts, yes, plan
+    return "", pts, yes, plan
+
+
+def answers_text(c, pts):
+    return "Our answers to your change request on Product %d (%s):\n%s" % (
+        c["l"].no, (c["l"].name or "").split("(")[0].strip(), "\n".join(("[%d] %s: %s" % (p["no"], p["text"], p["said"])) if p["id"] else ("%s: %s" % (p["text"], p["said"])) for p in pts))
+
+
+def _answer_mail(o, c, pts, user):
+    """Subject and body of the email when there is no new revision."""
+    contact = (o.client.contact or "").split(",")[0].strip() or "Sir / Madam"
+    subject = "Our answer to your change request: %s, Product %d" % (o.source_ref, c["l"].no)
+    body = "Dear %s,\n\n%s\n\nThe drawing stays as Rev %s. Please approve it on the portal, or mark what still needs changing.\n\nRegards,\n%s\nEncore Prime Furniture" % (
+        contact, answers_text(c, pts), c["r"].rev, user.name)
+    return subject, body
+
+
+@router.get("/orders/{ref}/client/{aid}/send", response_class=HTMLResponse)
+def send_page(request: Request, ref: str, aid: int, user=User):
+    """Kushal 8-Dec-2026: nothing goes to the client before you have seen it. Shows who gets it, the email and each answer,
+    and whether a new revision is issued; Send on this page sends it."""
+    from .app import T, ctx
+    o = load(ref)
+    c = _card(o, aid)
+    if not c["open"]:
+        return _back(ref, c["l"].no, "This request is closed: it was answered or the drawing sent again")
+    why, pts, yes, plan = _ready_to_send(request, o, c, user)
+    if why:
+        return _back(ref, c["l"].no, why)
+    if yes:
+        subject, body = plan["subject"], __import__("desk.portal", fromlist=["_before_regards"])._before_regards(plan["body"], answers_text(c, pts))
+    else:
+        subject, body = _answer_mail(o, c, pts, user)
+    return T.TemplateResponse(request, "client_send.html", ctx(user, o=o, c=c, pts=pts, yes=yes, to=plan["to"], subject=subject, body=body,
+                                                               nextrev=plan["next"], mail_on=plan["mail_on"], tab="p%d" % c["l"].no))
+
+
 @router.post("/orders/{ref}/client/{aid}/send")
 def send(request: Request, ref: str, aid: int, user=User):
-    """Send to client: the answers, and the next revision when a point was accepted."""
-    from . import buildcheck, viewer
+    """Send to client, after the check page: the answers, and the next revision when a point was accepted."""
+    from . import viewer, issuing, portal
     from .app import ai_accept, _shown
-    from .clients import reissue, _plan
+    from .clients import reissue
     o = load(ref)
     c = _card(o, aid)
     no = c["l"].no
     if not c["open"]:
         raise HTTPException(400, "This request is closed: it was answered or the drawing sent again")
-    pts = points(c)
-    if any(not _complete(p) for p in pts):
-        return _back(ref, no, "Decide every point first")
-    yes = any(p["decision"] in ("accepted", "partly") for p in pts)
+    why, pts, yes, plan = _ready_to_send(request, o, c, user)
+    if why:
+        return _back(ref, no, why)
     if not yes:                                                         # nothing to change: the answers only, no new revision
-        _log(o, aid, "answered", _answers(pts), user, "Product %d: answers sent to the client by %s (no new revision): %s" % (no, user.name, _answers(pts)))
-        return _back(ref, no, "Sent to the client. No new revision: nothing was changed.")
+        subject, body = _answer_mail(o, c, pts, user)
+        base, failed = portal.base_url(request), []
+        for e in plan["to"]:
+            try:
+                issuing.send([e], [], subject, portal.personal_body(body, portal.link_for(e, o.id, base)))
+            except RuntimeError as x:
+                failed.append(str(x))
+        _log(o, aid, "answered", _answers(pts), user, "Product %d: answers sent to the client by %s (no new revision)%s: %s" % (
+            no, user.name, "; the email could not be sent: " + failed[0] if failed else ", emailed to " + ", ".join(plan["to"]), _answers(pts)))
+        return _back(ref, no, "Sent to the client. No new revision: nothing was changed." + (" The email could not be sent; the answer shows on the portal." if failed else ""))
     l = c["l"]
     if getattr(l, "ai_waiting", False):                                 # a waiting change: accepted when its checks pass
         from sqlalchemy import select
@@ -138,18 +204,12 @@ def send(request: Request, ref: str, aid: int, user=User):
             return _back(ref, no, str(e.detail))
         o = load(ref)
         c = _card(o, aid)
-        l = c["l"]
-    if l.issued_current:
-        return _back(ref, no, "The drawing is the same as Rev %s. Make the change in the chat first, or Reject the point." % l.last_rev.rev)
-    if buildcheck.items(l).get("red"):
-        return _back(ref, no, "A red check is open: fix it first (or Ask someone)")
-    if not c["can_reissue"]:
-        return _back(ref, no, "It cannot be sent yet: %s" % (c["why_not"] or "it is locked"))
-    if not _plan(request, o, c, user)["to"]:
-        return _back(ref, no, "Nobody is on the portal access list of this order. Add the client's email on the Send to client step first.")
+        why, pts, yes, plan = _ready_to_send(request, o, c, user)
+        if why:
+            return _back(ref, no, why)
     _log(o, aid, "decision", _answers(pts), user, "Product %d: answers to the client by %s: %s" % (no, user.name, _answers(pts)))
     try:
-        reissue(request, ref, aid, user=user)
+        reissue(request, ref, aid, user=user, answers=answers_text(c, pts))
     except HTTPException as e:
         from sqlalchemy import select
         with db.Session() as s:                                         # not sent: the answers are taken back
