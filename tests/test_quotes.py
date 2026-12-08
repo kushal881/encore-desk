@@ -75,10 +75,9 @@ def test_changes_before_drawing():
     assert "Odoo version 2 found · webhook" in h
     r = c.post(A + "/issue", data={"folder_no": "5"})
     assert r.status_code == 400 and "Handle the 3 quotation changes first" in r.text
-    # handle them
-    c.post(A + "/changes/%d/update" % ch["qty"].id)
-    c.post(A + "/changes/%d/remove" % ch["dropped"].id)
-    c.post(A + "/changes/%d/add" % ch["added"].id)
+    # handle them: Kushal 8-Dec-2026, all three suggested steps in one press (none of these products was sent yet)
+    assert "Do the 3 suggested steps" in h
+    c.post(A + "/changes/do-safe")
     assert c.post(A + "/changes/%d/add" % ch["added"].id).status_code == 400                      # handled once only
     with db.Session() as s:
         o = s.query(db.Order).filter_by(source_ref="Q-2026-10-444").one()

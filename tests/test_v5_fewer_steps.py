@@ -72,6 +72,12 @@ def test_links_and_approve(monkeypatch):
     r = cl.post(P + "/approve", data={"name": "Mr Singh", "designation": "Director", "code": code, "agree": "1", "do": "approve"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].startswith(P + "/order?msg="), r.headers["location"]
     assert "You can confirm the order now" in cl.get(r.headers["location"]).text
+    # the client confirms: the desk bell says so and opens the page with Accept
+    cl.post(P + "/order", data={"how": "accept", "agree": "1"})
+    staff.get("/")
+    with db.Session() as s:
+        n = s.query(db.Notification).filter(db.Notification.source.like("orderconfirm:%")).first()
+    assert n is not None and n.url == A + "/payments" and "accept it" in n.title
 
 
 def test_top_bar_search():
@@ -83,3 +89,17 @@ def test_top_bar_search():
     assert r.status_code == 303 and r.headers["location"] == A
     assert staff.get("/projects?go=1&show=All&q=zzzz-none").status_code == 200
     assert staff.get("/projects?go=1&show=All&q=").status_code == 200                # empty: the list
+
+
+def test_send_to_client_lists_odoo_contacts():
+    """Send to client: the client's Odoo contacts not on the list yet, one press each; removed ones and ones without email left out."""
+    staff.post("/login/dev/1")
+    with db.Session() as s:
+        o = s.query(db.Order).filter_by(source_ref=REF).one()
+        s.add_all([db.ClientContact(client_id=o.client_id, odoo_id=901, name="Ms Rao", email="Rao@Achievers.in"),
+                   db.ClientContact(client_id=o.client_id, odoo_id=902, name="Mr Gone", email="gone@achievers.in", removed_at=db.now()),
+                   db.ClientContact(client_id=o.client_id, odoo_id=903, name="No Mail", email="")])
+        s.commit()
+    h = staff.get(A + "/issue").text
+    assert 'data-addto="rao@achievers.in"' in h and "gone@achievers.in" not in h and "No Mail" not in h
+    assert 'data-addto="%s"' % SINGH not in h                                          # already on the list
