@@ -53,7 +53,7 @@ def test_a_old_data_draw_step_and_locks():
     h = head()
     assert now_step(h) == "Draw"                                                   # old data: no steps -> Draw
     assert 'href="/clients">Clients</a>' in h and re.search(r'href="/clients/\d+"', h)  # Clients › client › quotation
-    assert "Deliver:" in h and "Invoice:" not in h                                 # no invoice address from Odoo: left out
+    assert "Deliver:" not in h and "Invoice:" not in h                                # no invoice address from Odoo: left out
     for k in ("payments", "production"):
         assert re.search(r'class="tab\s+lock" href="%s/%s"' % (A, k), h), k
     p = c.get(A + "/payments").text
@@ -121,7 +121,7 @@ def test_f_empty_values():
         s.add(db.ClientAddress(client_id=o.client_id, odoo_id=9, kind="invoice", name="Accounts", text="Registered office, Gurugram"))
         s.commit()
     h = head()
-    assert "Deliver:</span> —" in h and "Invoice:</span> Registered office, Gurugram" in h
+    assert "Deliver:" not in h and "Invoice:</span> Registered office, Gurugram" in h
     from desk import quotepage
     from types import SimpleNamespace
     bare = SimpleNamespace(stage="", lines=[], delivery=None, client_id=None, steps=None)

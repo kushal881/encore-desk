@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Product library · Encore drawing desk{% endblock %}
+{% block title %}Products · Encore drawing desk{% endblock %}
 {% block body %}
 {# v5 N28 (mockup v5, Product library): Odoo products with photo; sizes and space from Standards. #}
 <style>
@@ -11,10 +11,10 @@
 </style>
 <div class="page">
   <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
-    <h1 style="margin:0;font-size:22px;flex-grow:1">Product library</h1>
+    <h1 style="margin:0;font-size:22px;flex-grow:1">Products</h1>
     {% if odoo_on %}<form method="post" action="/library/sync"><button class="btn">Check Odoo again</button></form>{% endif %}
   </div>
-  <form method="get" action="/library"><input type="hidden" name="c" value="{{ c }}"><input type="search" name="q" value="{{ q }}" placeholder="Search: name, code, series or area" aria-label="Search the product library" style="width:100%"></form>
+  <form method="get" action="/library"><input type="hidden" name="c" value="{{ c }}"><input type="search" name="q" value="{{ q }}" placeholder="Search: name, code, series or area" aria-label="Search the products" style="width:100%"></form>
   <nav class="chips" aria-label="Categories">
     <a class="chip{{ ' on' if c == 'All' }}" href="/library?q={{ q|urlencode }}"{% if c == 'All' %} aria-current="page"{% endif %}>All ({{ total }})</a>
     {% for x in cats %}<a class="chip{{ ' on' if c == x }}" href="/library?c={{ x|urlencode }}&q={{ q|urlencode }}"{% if c == x %} aria-current="page"{% endif %}>{{ x }} ({{ counts[x] }})</a>{% endfor %}

@@ -18,7 +18,7 @@
   <ol class="qsteps">
     {% for t in qh.steps %}<li class="{{ 'now' if loop.index0 == qh.step else 'done' if loop.index0 < qh.step else '' }}"{% if loop.index0 == qh.step %} aria-current="step"{% endif %}><span class="dot">{% if loop.index0 < qh.step %}&#10003;{% else %}{{ loop.index }}{% endif %}</span>{{ t }}</li>{% endfor %}
   </ol>
-  <div class="qnext small"><span class="sub">Deliver:</span> {{ qh.deliver or '—' }}{% if qh.invoice %} · <span class="sub">Invoice:</span> {{ qh.invoice }}{% endif %} · {{ qh.products }} product{{ '' if qh.products == 1 else 's' }}
+  <div class="qnext small">{% if qh.invoice %}<span class="sub">Invoice:</span> {{ qh.invoice }} · {% endif %}{{ qh.products }} product{{ '' if qh.products == 1 else 's' }}
     <span style="flex-grow:1"></span>
     <a class="btn sm" href="{{ R }}/changes">Odoo quotation</a></div>
   <details class="qdetails"{% if tab == 'overview' %} open{% endif %}><summary>Project details and actions</summary>
