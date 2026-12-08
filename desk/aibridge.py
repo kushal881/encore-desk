@@ -470,8 +470,7 @@ def start(ref: str, no: int, text: str = Form(""), user=User):
         j = db.BridgeJob(line_id=l.id, kind=kind, request=text[:4000], questions=qs,
                          assumptions=plan["assumptions"], said=plan["summary"], status="asking" if open_questions(dict(questions=qs)) else "ready", by=user.name)
         s.add(j); s.commit()
-        jid = j.id
-    return _auto_draw(ref, no, jid, user)
+    return RedirectResponse(_view_url(ref, no) + "#bridgebox", status_code=303)
 
 
 def _job(l, jid):
@@ -541,11 +540,11 @@ def assume(ref: str, no: int, jid: int, user=User):
         j.questions = [dict(q, assumed=not (q.get("answer") or "").strip()) for q in j.questions]
         j.status = "ready"
         s.commit()
-    return _auto_draw(ref, no, jid, user)
+    return RedirectResponse(_view_url(ref, no) + "#bridgebox", status_code=303)
 
 
 def _auto_draw(ref, no, jid, user):
-    """v5 N30 (Kushal 8-Dec-2026): once nothing is left to ask, the drawing is made by itself (no Draw button to find).
+    """v5 N30 (Kushal 8-Dec-2026): once the last question is answered, the drawing is made by itself (no Draw button to find).
     A failure is logged; the AI drawing box still offers Draw."""
     try:
         with db.Session() as s:

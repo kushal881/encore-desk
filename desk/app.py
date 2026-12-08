@@ -789,16 +789,13 @@ def answer(ref: str, qid: int, value: str = Form(""), typed: str = Form(""), bac
             q.answer, q.answered_by, q.answered_at, q.rejected = value, user.name, db.now(), ""
         s.commit()
         no = line.no
-    o = load(ref)                                                    # v5 N19 / N30 (Kushal 8-Dec-2026): the last open question
-    l = next((x for x in o.lines if x.no == no), None)               # answered, wherever: the drawing updates by itself
-    left = [q for q in (l.questions if l else []) if not q.answer]
-    if l is not None and not left and l.drawing is not None and l.drawing.status in ("preview", "failed") and not _locked(o, l):
-        try:
-            with db.Session() as s:
-                _draw_lines(o, s, user.name, only={no})
-        except Exception:
-            __import__("logging").getLogger("desk").exception("%s Product %d: not redrawn after the last answer", ref, no)
     if back == "view":                                               # v5 N19: answered on the drawing
+        o = load(ref)
+        l = next((x for x in o.lines if x.no == no), None)
+        left = [q for q in (l.questions if l else []) if not q.answer]
+        if l is not None and not left and l.drawing is not None and l.drawing.status == "preview" and not l.issued_current:
+            with db.Session() as s:                                  # the last open question: the drawing updates by itself
+                _draw_lines(o, s, user.name, only={no})
         return RedirectResponse("/orders/%s/view/%d%s" % (ref, no, "#qs" if left else "#next"), status_code=303)
     from .qbeside import back_to                                     # issue #130: back to the same product, not the top of the page
     return RedirectResponse(back_to(ref, back, no, qid), status_code=303)
@@ -1271,7 +1268,7 @@ def view(request: Request, ref: str, no: int, rev: int = 0, s: int = 1, mode: st
     if mode == "client" and not rev_q:
         from . import clientchat
         cask = clientchat.for_view(o, l)
-        return T.TemplateResponse(request, "view.html", ctx(user, o=o, l=l, tab="p%d" % l.no, sh=sh, cask=cask, cmsg=request.query_params.get("cmsg", "")[:300], src=sh["src"], title=sh["title"], shown=sh["r"], key=skey, base_key=sh["key"],
+    return T.TemplateResponse(request, "view.html", ctx(user, o=o, l=l, tab="p%d" % l.no, sh=sh, cask=cask, cmsg=request.query_params.get("cmsg", "")[:300], src=sh["src"], title=sh["title"], shown=sh["r"], key=skey, base_key=sh["key"],
                               bx=bx, bridge_check=bridge.CHECK, sk=sk, qpins=qpins, qopen=qopen, ai_boxes=ai_boxes, build=build, bpins=bpins, may_keep=bridge._is_admin(user), asks=askhelp.for_line(ref, no), explain=askhelp.explain,
                               panel=_panel_state(o, l, sh, mode), perm_wait=_perm_waiting(o, l), turns=turns, cmp=cmp_, box=box, ai_on=assistant.configured(),
                               rev_q=rev_q, mode=mode, prod=prod, img=img, big=big, sheet=sheet, pages=pages, url=url, step=step, steps=viewer.STEPS,

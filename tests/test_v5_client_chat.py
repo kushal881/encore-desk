@@ -2,7 +2,7 @@
 it; per point Accept / Partly / Reject / Recommend; Send to client issues the next revision when a point is accepted (a waiting
 change is accepted first) or sends the answers only; the client's portal chat shows the answers. The Client approvals box
 under Project details is gone. Covers: old data (old decisions, a request without markers), a change still waiting, an
-approved drawing, empty values (no reason). The last open question answered anywhere redraws by itself. Needs ENGINES_DIR."""
+approved drawing, empty values (no reason). Needs ENGINES_DIR."""
 import os, sys, tempfile
 os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(tempfile.mkdtemp(), "t.sqlite3")
 os.environ["FILES_DIR"] = tempfile.mkdtemp()
@@ -113,17 +113,3 @@ def test_client_chat(monkeypatch):
     h = c.get(A + "/view/1").text
     assert "All decided" in h and "Not done." in h
 
-
-def test_last_answer_redraws(monkeypatch):
-    """The last open question answered from anywhere (not only on the drawing): the drawing updates by itself."""
-    if not engines.ENGINES_DIR:
-        pytest.skip("ENGINES_DIR not set")
-    with db.Session() as s:
-        l2 = s.query(db.OrderLine).filter_by(no=2).one()
-        before = l2.drawing.made_at
-        q = db.Question(line_id=l2.id, key="note2", text="Any note?", options=[])
-        s.add(q); s.commit(); qid = q.id
-    c.post("%s/answer/%d" % (A, qid), data={"value": "None"})
-    with db.Session() as s:
-        after = s.query(db.OrderLine).filter_by(no=2).one().drawing.made_at
-    assert after != before

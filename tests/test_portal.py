@@ -160,8 +160,9 @@ def test_portal(monkeypatch):
         mk = s.query(db.Mark).filter(db.Mark.by.like("Client:%")).one()
         assert (mk.shown, mk.x, mk.label) == ("r%d" % r2.id, 40.5, "Screen 800 wide please")
     assert any(m["subject"].startswith("Changes asked on the portal") and issuing.COMPANY in m["to"] for m in MAIL)
-    h = staff.get(A + "/work").text                                         # issue #34: in the Client approvals column, not the conversation
-    assert "Changes asked on the portal by Ms Rao" not in h and "Client approvals" in h and "Screen 800 wide please" in h
+    h = staff.get(A + "/work").text                                         # issue #34: not in the conversation
+    assert "Changes asked on the portal by Ms Rao" not in h
+    assert "Screen 800 wide please" in staff.get(A + "/view/3").text        # v5 N30: pinned in the product chat (2nd drawing = product 3)
     assert "Changes asked" in c.get(P).text
 
     # approve the remaining (waiting) drawing: code, name, tick; each mistake said plainly
