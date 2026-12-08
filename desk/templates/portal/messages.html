@@ -7,9 +7,9 @@
 <section class="card" aria-label="About a drawing" style="display:flex;flex-direction:column;gap:0">
   <b style="margin-bottom:6px">About a drawing</b>
   {% for p in pts %}<div class="row" style="padding:8px 0;border-top:1px solid #F0EEE8;gap:8px;flex-wrap:wrap">
-    <a style="flex:1 1 260px" href="/portal/orders/{{ o.source_ref }}/d/{{ p.rid }}">Drawing {{ p.product }} · {{ p.name }} · point {{ p.no }}: {{ p.text }}</a>
+    <a style="flex:1 1 260px" href="/portal/orders/{{ o.source_ref }}/d/{{ p.rid }}">Drawing {{ p.product }} · {{ p.name }} · {{ ('point %d: ' % p.no) if p.no else '' }}{{ p.text }}</a>
     <span class="tag {{ p.cls }}">{{ p.status }}</span></div>
-  {% else %}<div class="sub">You have not marked any changes on a drawing.</div>{% endfor %}
+  {% else %}<div class="sub">You have not asked for any changes on a drawing.</div>{% endfor %}
 </section>
 <section class="card" id="general" aria-label="General" style="display:flex;flex-direction:column;gap:8px">
   <b>General</b>
