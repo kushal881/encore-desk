@@ -91,6 +91,10 @@ def _open_items(s):
     for er in s.scalars(select(db.EngineRequest).where(db.EngineRequest.status == "asked")):
         out["engine:%d" % er.id] = dict(kind="engine", title="%s · engine request: %s" % (er.order_ref or "Engines", er.text[:60]), ref=er.order_ref,
                                         url="/approvals?tab=engine&show=%d" % er.id, people={u.name for u in admins if auth.can_decide(u, "engine")}, info=False)
+    for h in s.scalars(select(db.HelpAsk).where(db.HelpAsk.answer == "")):   # Kushal 8-Dec-2026: "I'm not sure" questions on the bell,
+        out["help:%d" % h.id] = dict(kind="change", title="%s · Product %d · %s is not sure: %s" % (h.order_ref, h.line_no, h.asked_by, (h.topic or "")[:60]),
+                                     ref=h.order_ref, url="/approvals#help%d" % h.id,               # opening the question itself
+                                     people={u.name for u in admins}, info=False)
     roles = {u.name: u.role for u in users}
     for t in s.scalars(select(db.Task).where(db.Task.status == "open")):
         stop = t.text.startswith("STOP")

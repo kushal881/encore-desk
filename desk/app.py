@@ -288,6 +288,7 @@ def load(ref):
             _fetch_photos(s, src)
             issuing.from_source(o.id, getattr(src, "client_emails", []))     # issue #131: the client's emails can sign in at once
             issuing.client_defaults(o.id)                                    # v5 N10: access set per contact on the client page
+            auto_draw(src.ref)                                               # Kushal 8-Dec-2026: drawn in the background on arrival
         s.refresh(o)
         _ = o.not_drawn, o.added
         changed = False
@@ -789,6 +790,9 @@ def answer(ref: str, qid: int, value: str = Form(""), typed: str = Form(""), bac
             q.answer, q.answered_by, q.answered_at, q.rejected = value, user.name, db.now(), ""
         s.commit()
         no = line.no
+        left_ = s.scalar(select(func.count()).select_from(db.Question).where(db.Question.line_id == line.id, db.Question.answer == ""))
+    if auto_draw_on() and not left_:                                 # Kushal 8-Dec-2026: the product's last open question answered:
+        auto_draw(ref, only={no})                                    # drawn in the background if it was never drawn
     if back == "view":                                               # v5 N19: answered on the drawing
         o = load(ref)
         l = next((x for x in o.lines if x.no == no), None)
@@ -817,6 +821,45 @@ def make_spec(s, o, l, issue=None, edir=None, extra=None):
     if areas:                                                          # Specify: areas per product, adding up to the qty
         sp["item"]["area"] = specify.area_text(areas, l.qty)
     return sp
+
+
+def auto_draw_on():
+    """Kushal 8-Dec-2026 (fewer steps): products with nothing left to ask are drawn by themselves, in the background (the page
+    never waits). On by default on the server (Postgres); DESK_AUTO_DRAW=1 / 0 forces it on or off."""
+    v = os.environ.get("DESK_AUTO_DRAW", "")
+    if v in ("0", "1"):
+        return v == "1"
+    return db.engine.dialect.name == "postgresql"
+
+
+AUTO_RUNNING = set()
+
+
+def auto_draw(ref, only=None, wait=False):
+    """Draws, in a background thread, every product of the order that has no open question and no drawing yet (or only the
+    products in `only`). Never touches a drawn, issued or AI-built product. One run per order at a time."""
+    if not auto_draw_on() or ref in AUTO_RUNNING:
+        return
+    def run():
+        AUTO_RUNNING.add(ref)
+        try:
+            o = load(ref)
+            todo = {l.no for l in o.lines if not l.open_count and l.drawing is None and not l.revisions and not l.cancelled_at
+                    and not getattr(l, "bridge", False) and (only is None or l.no in only)}
+            if todo:
+                with db.Session() as s:
+                    _draw_lines(o, s, "Desk (automatic)", only=todo)
+                    s.add(db.Message(order_id=o.id, who="desk", text="Drawn by itself: Product%s %s (nothing left to ask)." % (
+                        "" if len(todo) == 1 else "s", ", ".join(str(n) for n in sorted(todo)))))
+                    s.commit()
+        except Exception:
+            __import__("logging").getLogger("desk").exception("%s: automatic drawing failed", ref)
+        finally:
+            AUTO_RUNNING.discard(ref)
+    if wait:
+        run()
+    else:
+        __import__("threading").Thread(target=run, daemon=True).start()
 
 
 def _draw_lines(o, s, who, only=None):

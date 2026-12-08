@@ -13,7 +13,7 @@
 <div class="page" style="display:flex;flex-direction:column;gap:14px">
   <div class="label">Administrators · Approvals</div>
   {% if helps %}<div class="card" id="help" style="padding:10px 14px;gap:8px"><b>Questions from the team ({{ helps|length }})</b>
-    {% for h in helps %}<div style="border-top:1px solid #F1EFE9;padding-top:8px;display:flex;flex-direction:column;gap:4px">
+    {% for h in helps %}<div id="help{{ h.id }}" style="border-top:1px solid #F1EFE9;padding-top:8px;display:flex;flex-direction:column;gap:4px">
       <div class="small"><a href="/orders/{{ h.order_ref }}/view/{{ h.line_no }}">{{ h.order_ref }} · Product {{ h.line_no }}</a> · {{ h.asked_by }} is not sure about:</div>
       <div><b>{{ h.topic }}</b></div>{% if h.note %}<div class="small">“{{ h.note }}”</div>{% endif %}
       <form method="post" action="/approvals/help/{{ h.id }}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
