@@ -44,6 +44,8 @@
       <input type="hidden" name="auto_body" value="{{ body }}">
       <input type="hidden" name="kind" value="{{ kind }}">
       <div class="f"><label for="to" class="small">To</label><input id="to" name="to" value="{{ to }}" placeholder="client@company.com" required></div>
+      {% if people %}<div class="small" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center" id="people"><span class="sub">Add from Odoo:</span>{% for n, e in people %}<button type="button" class="sm" data-addto="{{ e }}" title="{{ e }}">+ {{ n }}</button>{% endfor %}</div>
+      <script>document.querySelectorAll('[data-addto]').forEach(function(b){b.addEventListener('click',function(){var t=document.getElementById('to'),v=t.value.split(/[,;\s]+/).filter(Boolean);if(v.indexOf(b.dataset.addto)<0)v.push(b.dataset.addto);t.value=v.join(', ');b.disabled=true;b.textContent='✓ '+b.textContent.slice(2);});});</script>{% endif %}
       <div class="f"><label for="sub" class="small">Subject</label><input id="sub" name="subject" value="{{ subject }}" required></div>
       <div class="f"><label for="bd" class="small">Message</label><textarea id="bd" name="body" rows="9" required>{{ body }}</textarea></div>
       <details><summary class="small">More: template, CC, attachment</summary>

@@ -19,9 +19,9 @@
   {% endfor %}
   {% if cask.note %}<div class="small" style="background:#fff;border-radius:8px;padding:6px 8px"><b>Client's message:</b> {{ cask.note }}</div>{% endif %}
   <div class="small sub">Make the change in the chat below. Only you see the chat; the client sees only your answers.</div>
-  <form method="post" action="/orders/{{ o.source_ref }}/client/{{ c.ap.id }}/send" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+  <form method="get" action="/orders/{{ o.source_ref }}/client/{{ c.ap.id }}/send" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
     <button class="primary"{% if cask.left %} aria-disabled="true" style="opacity:.45"{% endif %}>Send to client</button>
-    <span class="sub small">{% if cask.left %}Decide every point first.{% elif cask.yes %}Goes out as Rev {{ cask.nextrev }}.{% else %}Answers only: no new revision.{% endif %}</span>
+    <span class="sub small">{% if cask.left %}Decide every point first.{% elif cask.yes %}You check the email next; goes out as Rev {{ cask.nextrev }}.{% else %}You check the email next; answers only, no new revision.{% endif %}</span>
   </form>
 </div>
 {% endif %}

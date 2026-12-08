@@ -30,6 +30,7 @@
       <form method="post" action="/orders/{{ o.source_ref }}/production/sets" style="margin-top:6px"><input type="hidden" name="again" value="{{ cur.id }}"><button class="btn">Make it again</button></form>{% endif %}
     {% if cur.note %}<div class="sub small">{{ cur.note }}</div>{% endif %}
     {% for k, e in cur.errors.items() %}<div class="small" style="color:#B91C1C">Not made: {{ e }}</div>{% endfor %}
+    <div style="margin-top:8px"><a class="btn primary" id="getall" href="/orders/{{ o.source_ref }}/production/sets/{{ cur.id }}/all.zip">Download all files (one zip)</a></div>
     <nav class="row" aria-label="In this set" style="gap:6px;flex-wrap:wrap;margin:10px 0;border-bottom:1px solid #E3E1DA;padding-bottom:6px">
       {% for k, label in TABS %}<a class="tab {{ 'on' if t == k }}" href="?s={{ cur.no }}&t={{ k }}">{{ label }}</a>{% endfor %}</nav>
     {% set F = '/orders/' ~ o.source_ref ~ '/production/sets/' ~ cur.id ~ '/file/' %}

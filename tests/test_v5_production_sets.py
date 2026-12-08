@@ -81,6 +81,14 @@ def test_production_sets(monkeypatch):
     assert c.get(A + "/production/sets/%d/file/complete_bom" % bid).status_code == 200
     assert c.get(A + "/production/sets/%d/file/product_bom?no=3" % bid).status_code == 200
     assert c.get(A + "/production/sets/%d/file/nothing" % bid).status_code == 404
+    # Kushal 8-Dec-2026: every file of the set in one download
+    assert "Download all files (one zip)" in c.get(A + "/production?s=1").text
+    r = c.get(A + "/production/sets/%d/all.zip" % bid)
+    import io, zipfile
+    names = zipfile.ZipFile(io.BytesIO(r.content)).namelist()
+    assert r.status_code == 200 and any(n.endswith("Complete BOM.xlsx") for n in names) and any("Product 3 BOM" in n for n in names)
+    assert any(n.endswith(".pdf") and "Product 1" in n for n in names), names
+    assert c.get(A + "/production/sets/999/all.zip").status_code == 404
     # a newer revision of product 3 -> S1 flagged redo; Make it again -> S2 with the same products
     with db.Session() as s:
         l3 = s.query(db.OrderLine).filter_by(order_id=oid(), no=3).one()

@@ -89,3 +89,19 @@ def test_empty_archived_and_production():
         s.get(db.Order, oid).archived_at = db.now(); s.commit()
     assert c.post("/purchase/%s/%d/ordered" % (REF, a)).status_code == 400
     assert "Mark ordered" not in c.get("/purchase/" + REF).text
+
+
+def test_mark_all_ordered():
+    """Kushal 8-Dec-2026 (fewer steps): every item not ordered yet in one press; production may not; nothing left: no button."""
+    oid, a, b = setup_items()
+    with db.Session() as s:
+        s.get(db.Order, oid).archived_at = None; s.commit()                  # the test before took it off the lists
+    assert "Mark all 2 ordered" in c.get("/purchase/" + REF).text
+    prod = user("prod.q@encoreprimefurniture.com", "Prod Q", "production")
+    as_(prod)
+    assert c.post("/purchase/%s/ordered-all" % REF).status_code == 403
+    as_(1)
+    r = c.post("/purchase/%s/ordered-all" % REF, follow_redirects=False)
+    assert r.status_code == 303 and "2 of 2 ordered" in c.get("/purchase").text and "2 bought-out items marked ordered" in history(oid)
+    assert "Mark all" not in c.get("/purchase/" + REF).text
+    assert c.post("/purchase/NOPE/ordered-all").status_code == 404

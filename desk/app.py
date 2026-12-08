@@ -1800,7 +1800,11 @@ def issue_page(request: Request, ref: str, t: str = "", error: str = "", test: s
     subject, body = issuing.fill(kind, o.source_ref, o.client.name, contact, revs, user.name)
     to = ", ".join(a.email for a in access if a.can_approve)
     approved = [l.no for l, r in cur if answers.get(r.id) and answers[r.id].outcome == "approved"]
-    return T.TemplateResponse(request, "issue.html", ctx(user, o=o, tab="issue", to_issue=to_issue, not_ready=not_ready, cur=cur, answers=answers,
+    with db.Session() as s:                                            # Kushal 8-Dec-2026: the client's Odoo contacts, one press each
+        have = {a.email.lower() for a in access}
+        people = [(c.name or c.email, c.email.lower()) for c in s.scalars(select(db.ClientContact).where(db.ClientContact.client_id == o.client_id,
+                  db.ClientContact.removed_at.is_(None)).order_by(db.ClientContact.name)) if c.email and c.email.lower() not in have] if o.client_id else []
+    return T.TemplateResponse(request, "issue.html", ctx(user, o=o, tab="issue", people=people, to_issue=to_issue, not_ready=not_ready, cur=cur, answers=answers,
                               access=access, mails=mails, kind=kind, test=test[:400], can_test=auth.level(user) in ("admin", "admin2"),
                               signin={a.id: portal.signin_status(a.email, o) for a in access}, last_code={a.email: portal.last_code(a.email) for a in access}, kinds=issuing.TEMPLATES, subject=subject, body=body, to=to, error=error,
                               combined=issuing.combined_name(o.client.name), mail_on=issuing.configured(), approved=approved, locked=locked,

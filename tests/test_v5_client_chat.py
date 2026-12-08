@@ -79,12 +79,17 @@ def test_client_chat(monkeypatch):
     c.post("%s/client/%d/point" % (A, aid), data={"mid": m1, "decision": "accepted"})
     c.post("%s/client/%d/point" % (A, aid), data={"mid": m2, "decision": "recommend", "text": "2 shelves fit better at this height"})
     h = c.get(A + "/view/2").text
-    assert "All decided" in h and "Client will see" in h and "We recommend: 2 shelves fit better" in h and "Goes out as Rev B" in h
+    assert "All decided" in h and "Client will see" in h and "We recommend: 2 shelves fit better" in h and "goes out as Rev B" in h
     # accepted but the drawing not changed yet: refused
     assert "same as Rev A" in msg(c.post("%s/client/%d/send" % (A, aid), follow_redirects=False))
     # the change made in the chat, still waiting (not Accepted): Send accepts it, issues Rev B and emails the client
     c.post(A + "/view/2/ai", data={"text": "Product 2: make it 1050 long"})
     assert appmod.load(REF).lines[1].ai_waiting
+    # Kushal 8-Dec-2026: the check page first; nothing is sent by opening it
+    n0 = len(sent)
+    pg = c.get("%s/client/%d/send" % (A, aid)).text
+    assert "Check before sending" in pg and CLIENT in pg and "We recommend: 2 shelves fit better" in pg and "New revision:" in pg
+    assert len(sent) == n0 and appmod.load(REF).lines[1].ai_waiting
     r = c.post("%s/client/%d/send" % (A, aid), follow_redirects=False)
     assert "Sent to the client as Rev B" in msg(r), msg(r)
     assert rev(2).rev == "B" and rev(2).spec["model"]["L"] == 1050 and sent and sent[-1][0] == [CLIENT]
@@ -97,7 +102,11 @@ def test_client_chat(monkeypatch):
     a3 = card(3)["ap"].id
     assert "Hinge on the left please" in c.get(A + "/view/3").text
     c.post("%s/client/%d/point" % (A, a3), data={"mid": 0, "decision": "rejected", "text": "The wall is on the left, so the hinge stays right"})
+    pg = c.get("%s/client/%d/send" % (A, a3)).text
+    assert "No new revision:" in pg and "hinge stays right" in pg and "Our answer to your change request" in pg
+    n0 = len(sent)
     assert "No new revision" in msg(c.post("%s/client/%d/send" % (A, a3), follow_redirects=False))
+    assert len(sent) == n0 + 1 and sent[-1][0] == [CLIENT] and sent[-1][1].startswith("Our answer to your change request")   # emailed after the check
     assert rev(3).rev == "A" and not card(3)["open"] and appmod.load(REF).client_open == 0
     d3 = next(d for d in portal.drawings(appmod.load(REF)) if d["l"].no == 3)
     assert [x.kind for x in d3["replies"]] == ["answered"] and "hinge stays right" in d3["replies"][0].text
