@@ -12,7 +12,7 @@ from . import db
 router = APIRouter()
 
 
-def _status(decision, words, acts, later, reply):
+def _status(decision, words, acts, later, reply, closed=False):
     """Where one point stands, in the client's words. -> (status, cls)"""
     from .clientchat import client_text
     d = {"edited": "accepted", "not": "rejected"}.get(decision, decision or "")
@@ -27,6 +27,8 @@ def _status(decision, words, acts, later, reply):
         return ("Encore: done in Rev %s" % later[0].rev) if later else "Encore: answered", "ok"
     if reply:
         return "Encore: " + reply, "dim"
+    if closed:                                                          # answered, nothing to show (the old empty answer)
+        return "Encore answered: the drawing stays as it is", "dim"
     return "Waiting for Encore", "ask"
 
 
@@ -43,8 +45,10 @@ def points(o):
         revs_all = {r.id: r for r in s.scalars(select(db.Revision).where(db.Revision.line_id.in_(list(lines))))}
         asks = s.scalars(select(db.Approval).where(db.Approval.order_id == o.id, db.Approval.outcome == "changes").order_by(db.Approval.id.desc())).all()
         aids = {m.ask_id for m in marks} | {a.id for a in asks}
-        acts = {}
+        acts, closed = {}, set()
         for a in s.scalars(select(db.ClientAction).where(db.ClientAction.approval_id.in_(list(aids) or [0])).order_by(db.ClientAction.id)):
+            if a.kind in ("answered", "reject"):
+                closed.add(a.approval_id)
             if not hidden(a):
                 acts.setdefault(a.approval_id, []).append(a)
         revs = {}
@@ -63,7 +67,7 @@ def points(o):
             marked.add(m.ask_id)
             shown_rid = int(m.shown[1:].split("s")[0]) if m.shown.startswith("r") and m.shown[1:].split("s")[0].isdigit() else 0
             a_ = acts.get(m.ask_id, [])
-            st, cls = _status(m.decision, m.decision_text, a_, later_of(l, shown_rid), reply_of(a_))
+            st, cls = _status(m.decision, m.decision_text, a_, later_of(l, shown_rid), reply_of(a_), m.ask_id in closed)
             out.append(dict(no=m.client_no or m.no, product=l.no, name=(l.name or "").split("(")[0].strip(), text=m.label, status=st.strip(),
                             cls=cls, at=m.at, rid=shown_rid))
         for ap in asks:
@@ -72,8 +76,8 @@ def points(o):
                 continue
             l = lines[r.line_id]
             a_ = acts.get(ap.id, [])
-            st, cls = _status(ap.decision, ap.decision_text, a_, later_of(l, r.id), reply_of(a_))
-            out.append(dict(no=1, product=l.no, name=(l.name or "").split("(")[0].strip(), text=ap.note.strip(), status=st.strip(),
+            st, cls = _status(ap.decision, ap.decision_text, a_, later_of(l, r.id), reply_of(a_), ap.id in closed)
+            out.append(dict(no=0, product=l.no, name=(l.name or "").split("(")[0].strip(), text=ap.note.strip(), status=st.strip(),
                             cls=cls, at=ap.at, rid=r.id))
     fix = lambda v: v.replace(tzinfo=None) if v else None
     return sorted(out, key=lambda p: fix(p["at"]) or __import__("datetime").datetime.min, reverse=True)

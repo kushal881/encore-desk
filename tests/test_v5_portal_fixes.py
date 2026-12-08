@@ -76,6 +76,7 @@ def test_portal_fixes(monkeypatch):
     m = cl.get(P + "/messages").text
     assert "You have not asked for any changes" not in m                                  # 3
     assert "add 3 shelves" in m and "make it white" in m and "Waiting for Encore" in m
+    assert "Encore answered: the drawing stays as it is" in m and "point 1: add 3 shelves" not in m   # answered (old empty answer)
     assert "We recommend: 3 shelves fit this height" in m and m.count("4 shelves") == 1   # an old marked request is not listed twice
     o_ = cl.get(P).text
     assert "2 waiting for you" in o_ or "Waiting for you" in o_
