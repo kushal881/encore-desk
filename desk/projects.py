@@ -3,7 +3,7 @@ attention and the last activity. Stage tiles filter, Active / Completed / All ta
 Read only: nothing here changes a project. Routes are kept here, apart from app.py; app.py includes this router."""
 import datetime
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from . import db
 from .app import T, User, ctx, stage_of
@@ -118,6 +118,12 @@ def projects(request: Request, show: str = "Active", stage: int = 0, sp: str = "
     chips = [(k, t, len(live) if not k else sum(1 for r in live if r["key"] in CHIP_KEYS[k])) for k, t in CHIPS]
     if f in CHIP_KEYS:
         shown = [r for r in shown if r["key"] in CHIP_KEYS[f]]
+    if request.query_params.get("go") and ql:                           # Kushal 8-Dec-2026: the top-bar search opens a single match
+        one = [r for r in allr if ql in (r["client"] + " " + r["ref"] + " " + r["folder"]).lower()]
+        if len(one) == 1:
+            return RedirectResponse("/orders/%s" % one[0]["ref"], status_code=303)
+        if not shown:
+            shown = one
     title = (STEPS[stage - 1] + " · " if stage else "") + show + " projects"
     return T.TemplateResponse(request, "projects.html", ctx(user, nav="projects", rows=shown, counts=counts, steps=STEPS, show=show, stage=stage,
                                                              sp=sp, q=q, people=people, title=title, chips=chips, f=f if f in CHIP_KEYS else ""))

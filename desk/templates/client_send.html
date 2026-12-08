@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Send to client · Product {{ c.l.no }} · {{ o.source_ref }}{% endblock %}
+{% block body %}
+{% include "_ordernav.html" %}
+{# Kushal 8-Dec-2026: what goes to the client is shown first; nothing is sent until Send is pressed here #}
+<div class="page" style="max-width:760px">
+  <h1 style="margin:0;font-size:22px">Check before sending · Product {{ c.l.no }}</h1>
+  <div class="card" style="gap:8px" id="sendcheck">
+    <div><b>{{ 'New revision:' if yes else 'No new revision:' }}</b> {{ nextrev if yes else 'the drawing stays as Rev ' ~ c.r.rev }}</div>
+    <div><b>To:</b> {{ to|join(', ') }}</div>
+    <div><b>The client will see:</b>
+      {% for p in pts %}<div class="small" style="padding:4px 0;border-top:1px solid #EEECE6">{% if p.id %}<span class="tag" style="background:#9A4508;color:#fff">{{ p.no }}</span> {% endif %}{{ p.text }} → <b>{{ p.said }}</b></div>{% endfor %}</div>
+    <div><b>Subject:</b> {{ subject }}</div>
+    <div><b>Email:</b><div class="small" style="white-space:pre-line;background:#F4F3EF;border-radius:8px;padding:10px">{{ body }}</div></div>
+    <div class="sub small">Each person gets their own portal link.{% if yes %} The combined PDF is attached.{% endif %}{% if not mail_on %} <b style="color:#B91C1C">Email is not set up on this server: the answers show on the portal, but no email goes.</b>{% endif %}</div>
+    <form method="post" action="/orders/{{ o.source_ref }}/client/{{ c.ap.id }}/send" style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="primary big">Send</button>
+      <a class="btn" style="padding:0 16px;min-height:48px" href="/orders/{{ o.source_ref }}/view/{{ c.l.no }}#client">Back to the chat</a>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -101,8 +101,8 @@ main{max-width:1440px}
       {% else %}
       <form method="post" action="{{ base }}/approve#approve" style="display:flex;flex-direction:column;gap:6px">
         <input type="hidden" name="rid" value="{{ d.r.id }}">
-        <div class="row" style="gap:6px"><label class="sr" for="nm" style="position:absolute;left:-9999px">Your name</label><input id="nm" name="name" value="{{ form.name or a.name }}" placeholder="Your name" autocomplete="name" style="flex:1 1 140px;width:auto">
-          <label class="sr" for="dg" style="position:absolute;left:-9999px">Designation</label><input id="dg" name="designation" value="{{ form.designation }}" placeholder="Designation" style="flex:1 1 120px;width:auto"></div>
+        <div class="row" style="gap:6px"><label class="sr" for="nm" style="position:absolute;left:-9999px">Your name</label><input id="nm" name="name" value="{{ form.name or a.name or signer[0] }}" placeholder="Your name" autocomplete="name" style="flex:1 1 140px;width:auto">
+          <label class="sr" for="dg" style="position:absolute;left:-9999px">Designation</label><input id="dg" name="designation" value="{{ form.designation or signer[1] }}" placeholder="Designation" style="flex:1 1 120px;width:auto"></div>
         {% if code_sent %}<div class="okmsg small">We emailed a 6-digit code to {{ email }}. It is valid for 10 minutes.</div>{% endif %}
         <div class="row" style="gap:6px;flex-wrap:nowrap"><label class="sr" for="cd" style="position:absolute;left:-9999px">6-digit code from your email</label><input id="cd" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6-digit code" style="flex:1 1 auto;width:auto">
           <button class="pbtn" name="do" value="code" style="white-space:nowrap">{{ 'New code' if code_sent else 'Email me a code' }}</button></div>
@@ -181,6 +181,17 @@ document.getElementById('poptext').addEventListener('keydown', function(e){ if (
 document.getElementById('pform').addEventListener('submit', function(e){
   if (!staged.length && !document.getElementById('nt').value.trim()){ e.preventDefault(); document.getElementById('nt').placeholder = 'Mark a spot on the drawing or type what you would like changed'; document.getElementById('nt').focus(); return; }
   document.getElementById('marks').value = JSON.stringify(staged.map(function(m){ return {x: m.x, y: m.y, sheet: m.sheet, text: m.text}; })); });
+})();
+
+/* Kushal 8-Dec-2026: the approval code is emailed as soon as Approve is opened (the button stays, for a new code) */
+(function(){var sent={{ 'true' if code_sent else 'false' }};
+function ask(box){if(sent||!box)return;sent=true;fetch('/portal/orders/{{ o.source_ref }}/approve-code',{method:'POST',credentials:'same-origin'}).then(function(r){return r.json()}).then(function(j){
+  if(!j.msg)return;var m=document.createElement('div');m.className=j.ok?'okmsg small':'tag';m.setAttribute('role','status');m.textContent=j.msg;
+  var cd=box.querySelector('[name=code]');if(cd){cd.closest('.row').parentNode.insertBefore(m,cd.closest('.row'));if(j.ok)cd.focus();}
+  var b=box.querySelector('button[name=do][value=code]');if(b&&j.ok)b.textContent='New code';}).catch(function(){sent=false;});}
+var d=document.getElementById('approve');
+if(d&&d.tagName==='DETAILS'){d.addEventListener('toggle',function(){if(d.open)ask(d);});}
+var g=document.getElementById('ago');if(g&&d){g.addEventListener('click',function(){ask(d);});}
 })();
 </script>
 {% endblock %}

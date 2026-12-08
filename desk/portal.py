@@ -11,6 +11,7 @@ email, date and time, IP and code-verified, and the client gets a confirmation e
 
 The portal shows only issued revisions. Previews, AI trials and anything not yet issued never reach it. Files open
 through the storage module's short-lived signed links, and every view and download is logged."""
+from urllib.parse import quote
 import datetime, hashlib, hmac, json, os, re, secrets
 from fastapi import APIRouter, Request, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -275,7 +276,17 @@ def _orders(email):
     return out
 
 
+def last_signer(email):
+    """The name and designation this email approved with last time (Kushal 8-Dec-2026: not typed again). -> (name, designation)"""
+    if not email:
+        return "", ""
+    with db.Session() as s:
+        ap = s.scalars(select(db.Approval).where(db.Approval.email == email, db.Approval.outcome == "approved").order_by(db.Approval.id.desc())).first()
+    return (ap.name, ap.designation) if ap is not None else ("", "")
+
+
 def page(request, name, email, **kw):
+    kw.setdefault("signer", last_signer(email))
     rows = listed(email) if email else []
     client = ""
     if rows:
@@ -337,9 +348,11 @@ def terms(request: Request):
 
 
 @router.get("/login", response_class=HTMLResponse)
-def login(request: Request, error: str = ""):
-    msg = {"link": "This sign-in link has expired or is no longer valid. Enter your email to get a code.", "gone": GONE}.get(error, "")
-    return page(request, "login.html", "", step="email", error=msg, to="")
+def login(request: Request, error: str = "", email: str = ""):
+    msg = {"link": "This sign-in link has expired or is no longer valid. Enter your email to get a code.",
+           "old": "Your sign-in link is older than %d days. Press Send code: we email you a code to sign in." % LINK_DAYS, "gone": GONE}.get(error, "")
+    e = email.strip().lower() if re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", email.strip()) else ""
+    return page(request, "login.html", "", step="email", error=msg, to=e)
 
 
 @router.post("/code", response_class=HTMLResponse)
@@ -365,7 +378,16 @@ def link(request: Request, token: str):
     """The link in our drawings email: signs its recipient in directly, while that email is still on the order's list."""
     try:
         data = _ser("portal-link").loads(token, max_age=LINK_DAYS * 86400)
-    except (BadSignature, SignatureExpired):
+    except SignatureExpired:                                             # Kushal 8-Dec-2026: after the link's days, the email is
+        try:                                                            # filled in and one press sends the code; still signed in
+            current(request)                                            # on this device ("keep me signed in"): straight in
+            return RedirectResponse("/portal/orders", status_code=303)
+        except PortalSignIn:
+            pass
+        ok, old = _ser("portal-link").loads_unsafe(token)
+        e = (old or {}).get("e", "") if ok and isinstance(old, dict) else ""
+        return RedirectResponse("/portal/login?error=old" + ("&email=" + quote(e) if e else ""), status_code=303)
+    except BadSignature:
         return RedirectResponse("/portal/login?error=link", status_code=303)
     with db.Session() as s:
         a = s.scalar(select(db.PortalAccess).where(db.PortalAccess.order_id == data.get("o", 0), db.PortalAccess.email == data.get("e", "")))
@@ -528,6 +550,18 @@ def _approve(request, o, a, picked, name, designation):
     return done
 
 
+@router.post("/orders/{ref}/approve-code")
+def approve_code(request: Request, ref: str):
+    """Kushal 8-Dec-2026: the approval code is emailed as soon as the client opens Approve. -> {"ok", "msg"}"""
+    from fastapi.responses import JSONResponse
+    email = current(request)
+    o, a = _access(email, ref)
+    if not a.can_approve:
+        return JSONResponse(dict(ok=False, msg=""))
+    err = new_code(email, "approve", o.id, _ip(request))
+    return JSONResponse(dict(ok=not err, msg=err or "We emailed a 6-digit code to %s. It is valid for %d minutes." % (email, CODE_MINUTES)))
+
+
 @router.post("/orders/{ref}/approve", response_class=HTMLResponse)
 async def approve_set(request: Request, ref: str):
     """Approve the remaining (waiting) drawings: name, designation, a one-time code to this email, the tick.
@@ -558,6 +592,10 @@ async def approve_set(request: Request, ref: str):
     if err:
         return back(err)
     done = _approve(request, o, a, waiting, f["name"], f["designation"])
+    from . import ordering                                                 # Kushal 8-Dec-2026: the last approval leads straight to
+    st = ordering.state(_desk().load(ref))                                 # confirming the order
+    if done and st["approved_all"] and not st["locked"] and not st["waiting"]:
+        return RedirectResponse("/portal/orders/%s/order?msg=%s" % (ref, quote("Every drawing is approved. You can confirm the order now.")), status_code=303)
     return RedirectResponse("/portal/orders/%s%s?done=approved-%d" % (ref, "/d/%d" % rid if rid else "", len(done)), status_code=303)
 
 

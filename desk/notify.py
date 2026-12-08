@@ -71,6 +71,12 @@ def _open_items(s):
                 what = {"added": "added", "dropped": "dropped", "qty": "quantity changed", "spec": "specification changed"}.get(qc.kind, qc.kind)
                 out["quote:%d" % qc.id] = dict(kind="quote", title="%s · quotation: %s%s" % (o.source_ref, ("Product %d " % qc.line_no) if qc.line_no else "", what),
                                                ref=o.source_ref, url="/orders/%s/changes" % o.source_ref, people=people, info=False)
+    for oc in s.scalars(select(db.OrderConfirm).where(db.OrderConfirm.status == "waiting")):   # Kushal 8-Dec-2026: the client's order
+        o = s.get(db.Order, oc.order_id)                                 # waits for Encore: on the bell, opening the Accept page
+        if o is None or s.scalar(select(db.OrderConfirm.id).where(db.OrderConfirm.order_id == o.id, db.OrderConfirm.status == "accepted").limit(1)):
+            continue
+        out["orderconfirm:%d" % oc.id] = dict(kind="client", title="%s · client confirmed the order (%s): accept it" % (o.source_ref, "PO %s" % oc.po_number if oc.how == "po" else "quotation accepted"),
+                                              ref=o.source_ref, url="/orders/%s/payments" % o.source_ref, people=_team(s, o, users), info=False)
     for pr in s.scalars(select(db.PortalRequest).where(db.PortalRequest.status.in_(("received", "handling")))):   # issue #47
         o = s.get(db.Order, pr.order_id)
         if o is None:

@@ -85,8 +85,8 @@
   {% else %}
   <div class="small sub" id="awhich">With nothing ticked, this approves every drawing waiting for you. Tick drawings above to approve only those.</div>
     <div class="row" style="align-items:flex-start">
-      <div class="f" style="flex:1 1 200px"><label for="nm">Your name</label><input id="nm" name="name" value="{{ form.name or a.name }}" autocomplete="name"></div>
-      <div class="f" style="flex:1 1 200px"><label for="dg">Designation</label><input id="dg" name="designation" value="{{ form.designation }}"></div>
+      <div class="f" style="flex:1 1 200px"><label for="nm">Your name</label><input id="nm" name="name" value="{{ form.name or a.name or signer[0] }}" autocomplete="name"></div>
+      <div class="f" style="flex:1 1 200px"><label for="dg">Designation</label><input id="dg" name="designation" value="{{ form.designation or signer[1] }}"></div>
     </div>
     <div class="row" style="align-items:flex-end">
       <div class="f" style="flex:1 1 200px"><label for="cd">One-time code sent to your email</label><input id="cd" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></div>
@@ -121,6 +121,17 @@ function count(){var sel=picks.filter(function(p){return p.checked}),n=sel.lengt
 picks.forEach(function(p){p.addEventListener('change',count)});
 document.querySelectorAll('[data-sel]').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();var s=a.getAttribute('data-sel');picks.forEach(function(p){p.checked=s==='all'&&p.closest('.drow').style.display!=='none'});count();});});
 count();
+})();
+
+/* Kushal 8-Dec-2026: the approval code is emailed as soon as Approve is opened (the button stays, for a new code) */
+(function(){var sent={{ 'true' if code_sent else 'false' }};
+function ask(box){if(sent||!box)return;sent=true;fetch('/portal/orders/{{ o.source_ref }}/approve-code',{method:'POST',credentials:'same-origin'}).then(function(r){return r.json()}).then(function(j){
+  if(!j.msg)return;var m=document.createElement('div');m.className=j.ok?'okmsg small':'tag';m.setAttribute('role','status');m.textContent=j.msg;
+  var cd=box.querySelector('[name=code]');if(cd){cd.closest('.row').parentNode.insertBefore(m,cd.closest('.row'));if(j.ok)cd.focus();}
+  var b=box.querySelector('button[name=do][value=code]');if(b&&j.ok)b.textContent='New code';}).catch(function(){sent=false;});}
+var d=document.getElementById('approve');
+if(d&&d.tagName==='DETAILS'){d.addEventListener('toggle',function(){if(d.open)ask(d);});}
+var g=document.getElementById('ago');if(g&&d){g.addEventListener('click',function(){ask(d);});}
 })();
 </script>
 {% endif %}

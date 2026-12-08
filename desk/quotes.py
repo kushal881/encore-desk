@@ -206,7 +206,7 @@ def inbox(request: Request, ref: str, error: str = "", user=User):
     hist += [(c.handled_at, "%s · %s · %s" % (_title(c), "handled" if c.status == "handled" else "ignored", c.handled_by)) for c in ch if c.handled_at and c.handled_by != "desk"]
     hist += [(c.at, "Stop alert sent · %s" % _title(c)) for c in ch if c.note.startswith("Stop alert")]
     hist.sort(key=lambda x: x[0].replace(tzinfo=None), reverse=True)
-    return T.TemplateResponse(request, "changes.html", ctx(user, o=o, rows=rows, opened=opened, versions=versions, hist=hist[:40], added=added, error=error,
+    return T.TemplateResponse(request, "changes.html", ctx(user, o=o, rows=rows, safe=len(safe_steps(o)), opened=opened, versions=versions, hist=hist[:40], added=added, error=error,
                                                             last=versions[0] if versions else None, prev=versions[1] if len(versions) > 1 else None, nav="projects", tab="changes"))
 
 
@@ -230,6 +230,35 @@ def _handled(s, qc, user, note=""):
     qc.status, qc.handled_by, qc.handled_at = "handled", user.name, db.now()
     if note:
         qc.note = (qc.note + " · " if qc.note else "") + note
+
+
+def safe_steps(o):
+    """The open quotation changes that only touch products not sent to the client yet: [(change id, what)]."""
+    out = []
+    with db.Session() as s:
+        for qc in s.scalars(select(db.QuoteChange).where(db.QuoteChange.order_id == o.id, db.QuoteChange.status == "open").order_by(db.QuoteChange.id)):
+            l = next((x for x in o.lines if x.no == qc.line_no), None) if qc.line_no else None
+            stage = stage_of_line(o, l)
+            if qc.kind == "added":
+                out.append((qc.id, "add"))
+            elif qc.kind == "dropped" and stage in ("not drawn", "drawn"):
+                out.append((qc.id, "remove"))
+            elif qc.kind in ("qty", "spec") and l is not None and stage in ("not drawn", "drawn"):
+                out.append((qc.id, "update"))
+    return out
+
+
+@router.post("/orders/{ref}/changes/do-safe")
+def do_safe(ref: str, user=User):
+    """Kushal 8-Dec-2026 (fewer steps): every suggested step that only touches products not sent to the client yet, in one press.
+    Sent, approved or in-production products are left for one by one (they need a confirm or Kushal's OK)."""
+    o = load(ref)
+    for cid, what in safe_steps(o):
+        try:
+            handle(ref, cid, what, user=user)
+        except HTTPException:
+            pass
+    return _back(ref)
 
 
 @router.post("/orders/{ref}/changes/{cid}/{what}")

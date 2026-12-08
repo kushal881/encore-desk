@@ -101,7 +101,7 @@ def reissue_page(request: Request, ref: str, aid: int, user=User):
 
 
 @router.post("/orders/{ref}/client/{aid}/reissue")
-def reissue(request: Request, ref: str, aid: int, user=User):
+def reissue(request: Request, ref: str, aid: int, user=User, answers: str = ""):
     """One step: issue the next revision of this product, make the combined PDF and email the revised set."""
     o = load(ref)
     c = _card(o, aid)
@@ -121,6 +121,9 @@ def reissue(request: Request, ref: str, aid: int, user=User):
     revs = ["%s Rev %s" % (r.number, r.rev) for _, r in _current(o2)]
     contact = (o2.client.contact or "").split(",")[0].strip()
     subject, body = issuing.fill("revised", o2.source_ref, o2.client.name, contact, revs, user.name)
+    if answers:                                                          # v5: the answers to the client's points go in the email
+        from .portal import _before_regards
+        body = _before_regards(body, answers)
     email_send(request, ref, kind="revised", to=", ".join(plan["to"]), cc="", subject=subject, body=body, attach="1", user=user)
     with db.Session() as s:
         log = s.scalars(select(db.EmailLog).where(db.EmailLog.order_id == o.id).order_by(db.EmailLog.id.desc())).first()
