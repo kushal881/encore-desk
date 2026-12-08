@@ -31,7 +31,7 @@ class FakeOdoo:
 def test_without_odoo_standard_items_show():
     c.post("/login/dev/1")
     h = c.get("/library").text
-    assert "Product library" in h and "Linear workstation" in h and "Not in Odoo yet" in h and "Check Odoo again" not in h
+    assert "Products" in h and "Linear workstation" in h and "Not in Odoo yet" in h and "Check Odoo again" not in h
     assert 'href="/library" class="item on"' in h
     assert "Workstations (" in h and "Storage (" in h
     h = c.get("/library?c=Seating").text
