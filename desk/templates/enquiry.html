@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ e.number }} · Encore drawing desk{% endblock %}
+{% block body %}
+{# v6 N1 (desk #257): one enquiry and the client's files as received. #}
+<div class="page">
+  <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+    <h1 style="margin:0;font-size:22px;flex-grow:1">{{ e.number }} · {{ e.client_name }}</h1>
+    <span class="tag">{{ status_name }}</span>
+  </div>
+  {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;background:#FDE8E8;color:#B91C1C"><b>{{ error }}</b></div>{% endif %}
+  <div class="card" style="display:grid;grid-template-columns:max-content 1fr;gap:6px 16px">
+    <span class="sub">Type</span><span>{{ kind_name }}</span>
+    <span class="sub">Site</span><span>{{ e.site or '—' }}</span>
+    <span class="sub">Contact</span><span>{{ e.contact or '—' }}{{ ' · ' ~ e.phone if e.phone }}{{ ' · ' ~ e.email if e.email }}</span>
+    <span class="sub">Client</span><span>{% if e.client_id %}On the desk <a href="/clients/{{ e.client_id }}">Open client</a>{% else %}New client (kept on this enquiry){% endif %}</span>
+    <span class="sub">Opened</span><span>{{ e.at.strftime('%d %b %Y').upper() if e.at }}{{ ' by ' ~ e.by if e.by }}</span>
+    {% if e.notes %}<span class="sub">Notes</span><span style="white-space:pre-wrap">{{ e.notes }}</span>{% endif %}
+  </div>
+  <div class="card">
+    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+      <div style="font-weight:600;font-size:16px;flex-grow:1">Client's files ({{ files|length }})</div>
+      <button class="btn" type="button" disabled title="Comes with the next updates">Read files</button>
+    </div>
+    <div class="sub small">Reading the files into a Requirement List comes in the next updates.</div>
+    <div class="scroll"><table>
+      <tr><th>File</th><th>Type</th><th>Added</th><th></th></tr>
+      {% for x in files %}
+      <tr><td><a href="/enquiries/files/{{ x.id }}" target="_blank" rel="noopener">{{ x.name }}</a>{% if x.note %}<span class="sub small" style="display:block">{{ x.note }}</span>{% endif %}</td>
+        <td class="sub small">{{ {'image': 'Photo', 'photo': 'Photo', 'pdf': 'PDF', 'cad': 'CAD drawing', 'sheet': 'Excel sheet'}.get(x.kind, x.kind) }} · {{ (x.size / 1024)|round|int }} KB</td>
+        <td class="sub small">{{ x.at.strftime('%d %b %Y').upper() if x.at }}{{ ' · ' ~ x.by if x.by }}</td>
+        <td style="text-align:right"><form method="post" action="/enquiries/files/{{ x.id }}/remove" onsubmit="return confirm('Remove {{ x.name|e }} from this enquiry?')"><button class="sm" aria-label="Remove {{ x.name }}">Remove</button></form></td></tr>
+      {% else %}
+      <tr><td colspan="4" class="sub" style="text-align:center;padding:16px">No files yet.</td></tr>
+      {% endfor %}
+    </table></div>
+    <form method="post" action="/enquiries/{{ e.number }}/files" enctype="multipart/form-data" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px">
+      <input type="file" name="files" multiple accept=".jpg,.jpeg,.png,.heic,.heif,.pdf,.dxf,.dwg,.xlsx,.xls,.csv" aria-label="Add files">
+      <input name="note" placeholder="Note (optional)" style="flex:1 1 200px">
+      <button class="btn sm">Add files</button>
+    </form>
+    <div class="sub small">{{ file_types|capitalize }}; up to {{ max_mb }} MB each.</div>
+  </div>
+</div>
+{% endblock %}

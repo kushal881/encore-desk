@@ -3048,3 +3048,6 @@ from . import library as _library                                          # v5 
 app.include_router(_library.router)
 from . import layoutsync as _layoutsync                                    # Kushal 06-Dec-2026: layout and quotation in step
 app.include_router(_layoutsync.router)
+# v6 N1 (desk #257): New enquiry, from the client's files before any Odoo quotation
+from .enquiry import router as _enquiry  # noqa: E402
+app.include_router(_enquiry)

@@ -1,0 +1,241 @@
+"""v6 N1 (desk #257, ERP master plan phase 1, Kushal 9-Dec-2026): New enquiry.
+
+An enquiry starts before any Odoo quotation exists, from whatever the client sent: CAD plans, PDFs, their own BOQ in Excel,
+sketches, requirement photos, site measurements. This screen only keeps the enquiry and its files; reading the files into
+the Requirement List comes with N2-N5, and the Odoo lead with N7.
+
+- Number ENQ-<year>-<0001>, counted per year.
+- The client is linked to the desk's client copy when the name matches one; otherwise it is kept on the enquiry only.
+- Files are kept exactly as received: on disk under enquiries/<id>/Inputs/, and in the bucket under
+  Enquiries/<number> <client>/Inputs/. A removed file is only marked removed.
+- Everyone except production may open and add enquiries.
+Routes are kept here, apart from app.py; app.py includes this router at its end."""
+import datetime, os, re
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import select
+from . import db, engines, storage
+from .app import T, User, ctx
+from .references import kind_of, MAX_MB
+
+router = APIRouter()
+
+KINDS = (("office", "Office layout", "A floor plan to furnish: layout, then product drawings"),
+         ("boq", "BOQ or tender", "The client's own list of items, often with pictures and terms"),
+         ("custom", "Custom one-off", "A kitchen, wardrobe or special piece from a sketch or site sizes"),
+         ("oem", "OEM costing", "Someone else's product to cost and make in quantity"),
+         ("trading", "Trading", "Bought and resold, such as cable trays: no drawings"))
+KIND_NAMES = {k: n for k, n, _ in KINDS}
+STATUS_NAMES = {"new": "New"}
+FILE_TYPES = "photos (jpg, png, heic), PDF, DXF / DWG drawings and Excel sheets"
+
+
+def may_use(user):
+    return user.role != "production"
+
+
+def _need(user):
+    if not may_use(user):
+        raise HTTPException(403, "Enquiries are not open to production")
+
+
+def clean(v, n=200):
+    return " ".join((v or "").split())[:n]
+
+
+def next_number(s, when=None):
+    """ENQ-2026-0001, counted per year."""
+    year = (when or datetime.date.today()).year
+    prefix = "ENQ-%d-" % year
+    last = [e.number for e in s.scalars(select(db.Enquiry).where(db.Enquiry.number.like(prefix + "%")))]
+    n = max((int(x[len(prefix):]) for x in last if x[len(prefix):].isdigit()), default=0)
+    return "%s%04d" % (prefix, n + 1)
+
+
+def folder_key(e):
+    """The enquiry's folder in the bucket: Enquiries/ENQ-2026-0001 Client name."""
+    return "Enquiries/%s %s" % (e.number, storage.safe(e.client_name or "client"))
+
+
+def add_file(enquiry_id, name, data, note, by):
+    """Keeps one client file as received. -> the EnquiryFile, or raises HTTPException with the reason in plain words."""
+    name = os.path.basename(name or "")
+    kind = kind_of(name)
+    if not kind:
+        raise HTTPException(400, "“%s” cannot be kept. Use %s." % (name or "This file", FILE_TYPES))
+    if not data:
+        raise HTTPException(400, "“%s” is empty" % name)
+    if len(data) > MAX_MB * 1024 * 1024:
+        raise HTTPException(400, "“%s” is larger than %d MB" % (name, MAX_MB))
+    safe = re.sub(r"[^\w.\-]+", "_", name)[-80:]
+    with db.Session() as s:
+        e = s.get(db.Enquiry, enquiry_id)
+        f = db.EnquiryFile(enquiry_id=enquiry_id, name=name[:200], kind=kind, size=len(data), note=clean(note, 500), by=by[:120])
+        s.add(f); s.flush()
+        f.path = os.path.join(engines.FILES, "enquiries", str(enquiry_id), "Inputs", "%d-%s" % (f.id, safe))
+        os.makedirs(os.path.dirname(f.path), exist_ok=True)
+        with open(f.path, "wb") as out:
+            out.write(data)
+        key = "%s/Inputs/%d-%s" % (folder_key(e), f.id, storage.safe(name))
+        s.commit()
+        s.refresh(f); s.expunge(f)
+    storage.keep(f.path, key)                                              # nothing when there is no bucket (tests, local)
+    return f
+
+
+def create(user, client, contact="", phone="", email="", site="", kind="office", notes=""):
+    """-> the new Enquiry, or raises HTTPException with the reason in plain words."""
+    client = clean(client)
+    if not client:
+        raise HTTPException(400, "Enter the client's name")
+    if kind not in KIND_NAMES:
+        kind = "office"
+    with db.Session() as s:
+        c = s.scalar(select(db.Client).where(db.Client.name == client))
+        e = db.Enquiry(number=next_number(s), client_id=c.id if c else None, client_name=c.name if c else client, contact=clean(contact),
+                       phone=clean(phone, 80), email=clean(email), site=clean(site, 500), kind=kind, notes=(notes or "").strip()[:4000],
+                       by=user.name[:120])
+        if c is not None:                                                  # fill blanks from the client copy; typed values win
+            e.phone = e.phone or c.phone or ""
+            e.email = e.email or c.email or ""
+            e.contact = e.contact or c.contact or ""
+        s.add(e); s.commit(); s.refresh(e); s.expunge(e)
+    return e
+
+
+def get(number):
+    with db.Session() as s:
+        e = s.scalar(select(db.Enquiry).where(db.Enquiry.number == number))
+        if e is None:
+            raise HTTPException(404, "Enquiry %s was not found" % number)
+        files = [f for f in e.files if not f.removed_at]
+        s.expunge_all()
+    return e, files
+
+
+def listed(q=""):
+    q = (q or "").strip().lower()
+    with db.Session() as s:
+        rows = []
+        for e in s.scalars(select(db.Enquiry).order_by(db.Enquiry.id.desc())):
+            if q and q not in (e.number + " " + e.client_name + " " + e.site).lower():
+                continue
+            rows.append(dict(number=e.number, client=e.client_name, site=e.site, kind=KIND_NAMES.get(e.kind, e.kind),
+                             status=STATUS_NAMES.get(e.status, e.status.title()), files=sum(1 for f in e.files if not f.removed_at),
+                             at=e.at.strftime("%d %b %Y").upper() if e.at else "", by=e.by))
+    return rows
+
+
+def client_names():
+    with db.Session() as s:
+        return [c.name for c in s.scalars(select(db.Client).order_by(db.Client.name))]
+
+
+async def _read_all(files):
+    out = []
+    for f in files or []:
+        if f is None or not getattr(f, "filename", ""):
+            continue
+        out.append((f.filename, await f.read(MAX_MB * 1024 * 1024 + 1)))
+    return out
+
+
+def _check_all(items):
+    """All files are checked before anything is saved, so one bad file never leaves a half-made enquiry."""
+    for name, data in items:
+        if not kind_of(name):
+            raise HTTPException(400, "“%s” cannot be kept. Use %s." % (os.path.basename(name), FILE_TYPES))
+        if not data:
+            raise HTTPException(400, "“%s” is empty" % os.path.basename(name))
+        if len(data) > MAX_MB * 1024 * 1024:
+            raise HTTPException(400, "“%s” is larger than %d MB" % (os.path.basename(name), MAX_MB))
+
+
+# ---- pages ---------------------------------------------------------------------------------------------------------
+
+@router.get("/enquiries", response_class=HTMLResponse)
+def list_page(request: Request, q: str = "", user=User):
+    _need(user)
+    return T.TemplateResponse(request, "enquiries.html", ctx(user, rows=listed(q), q=q, nav="new"))
+
+
+@router.get("/enquiries/new", response_class=HTMLResponse)
+def new_page(request: Request, error: str = "", user=User):
+    _need(user)
+    return T.TemplateResponse(request, "enquiry_new.html", ctx(user, kinds=KINDS, clients=client_names(), error=error, max_mb=MAX_MB,
+                                                                file_types=FILE_TYPES, nav="new"))
+
+
+@router.post("/enquiries/new")
+async def new_post(request: Request, client: str = Form(""), contact: str = Form(""), phone: str = Form(""), email: str = Form(""),
+                   site: str = Form(""), kind: str = Form("office"), notes: str = Form(""), files: list[UploadFile] = File(None), user=User):
+    _need(user)
+    items = await _read_all(files)
+    try:
+        if not clean(client):
+            raise HTTPException(400, "Enter the client's name")
+        _check_all(items)
+        e = create(user, client, contact, phone, email, site, kind, notes)
+    except HTTPException as x:
+        return T.TemplateResponse(request, "enquiry_new.html", ctx(user, kinds=KINDS, clients=client_names(), error=x.detail, max_mb=MAX_MB,
+                                                                    file_types=FILE_TYPES, nav="new",
+                                                                    form=dict(client=client, contact=contact, phone=phone, email=email, site=site, kind=kind, notes=notes)),
+                                  status_code=400)
+    for name, data in items:
+        add_file(e.id, name, data, "", user.name)
+    return RedirectResponse("/enquiries/%s" % e.number, status_code=303)
+
+
+@router.get("/enquiries/{number}", response_class=HTMLResponse)
+def enquiry_page(request: Request, number: str, error: str = "", user=User):
+    _need(user)
+    e, files = get(number)
+    return T.TemplateResponse(request, "enquiry.html", ctx(user, e=e, files=files, kind_name=KIND_NAMES.get(e.kind, e.kind),
+                                                            status_name=STATUS_NAMES.get(e.status, e.status.title()), error=error,
+                                                            max_mb=MAX_MB, file_types=FILE_TYPES, nav="new"))
+
+
+@router.post("/enquiries/{number}/files")
+async def add_files(number: str, files: list[UploadFile] = File(None), note: str = Form(""), user=User):
+    _need(user)
+    e, _ = get(number)
+    items = await _read_all(files)
+    if not items:
+        return RedirectResponse("/enquiries/%s?error=%s" % (number, "Choose at least one file"), status_code=303)
+    try:
+        _check_all(items)
+    except HTTPException as x:
+        from urllib.parse import quote
+        return RedirectResponse("/enquiries/%s?error=%s" % (number, quote(x.detail)), status_code=303)
+    for name, data in items:
+        add_file(e.id, name, data, note, user.name)
+    return RedirectResponse("/enquiries/%s" % number, status_code=303)
+
+
+def _file(fid):
+    with db.Session() as s:
+        f = s.get(db.EnquiryFile, fid)
+        if f is None or f.removed_at:
+            raise HTTPException(404, "This file is not there any more")
+        s.expunge(f)
+    return f
+
+
+@router.get("/enquiries/files/{fid}")
+def open_file(request: Request, fid: int, download: int = 0, user=User):
+    _need(user)
+    f = _file(fid)
+    return storage.serve(request, f.path, f.name, download=bool(download) or f.kind in ("cad", "photo", "sheet"), who=user.name)
+
+
+@router.post("/enquiries/files/{fid}/remove")
+def remove_file(fid: int, user=User):
+    _need(user)
+    with db.Session() as s:
+        f = s.get(db.EnquiryFile, fid)
+        if f is None or f.removed_at:
+            raise HTTPException(404, "This file is not there any more")
+        f.removed_at, f.removed_by = db.now(), user.name[:120]
+        number = s.get(db.Enquiry, f.enquiry_id).number
+        s.commit()
+    return RedirectResponse("/enquiries/%s" % number, status_code=303)

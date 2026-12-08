@@ -6,6 +6,7 @@
 <div class="page">
   <h1 style="margin:0;font-size:22px">Start a new drawing project</h1>
   {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;background:#FDE8E8;color:#B91C1C"><b>{{ error }}</b></div>{% endif %}
+  {% if not is_production %}<div class="card" id="enquiry-door" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center"><span style="flex-grow:1"><b>No quotation yet?</b> <span class="sub">Start from the client's files: plans, their BOQ, sketches, photos.</span></span><a class="btn" href="/enquiries/new">New enquiry</a> <a class="sub small" href="/enquiries">All enquiries</a></div>{% endif %}
   <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
     <div class="card" style="flex:1 1 420px">
       <div style="font-weight:600;font-size:16px">From an Odoo quotation</div>

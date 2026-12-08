@@ -936,6 +936,45 @@ class Approval(Base):
     decided_by: Mapped[str] = mapped_column(String(120), default="")
 
 
+class Enquiry(Base):
+    """v6 N1 (desk #257, ERP plan phase 1, Kushal 9-Dec-2026): an enquiry before any Odoo quotation exists. Starts from the
+    client's own files (CAD plans, BOQs, sketches, photos, site sizes); the Requirement List (N5) is read from them.
+    client_id links the desk's client copy when the name matches; a new client is kept here only (never written to Odoo
+    from this record: the Odoo lead comes with N7)."""
+    __tablename__ = "enquiry"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    number: Mapped[str] = mapped_column(String(20), unique=True)            # ENQ-2026-0001
+    client_id: Mapped[int | None] = mapped_column(ForeignKey("client.id"), nullable=True)
+    client_name: Mapped[str] = mapped_column(String(200), default="")
+    contact: Mapped[str] = mapped_column(String(200), default="")
+    phone: Mapped[str] = mapped_column(String(80), default="")
+    email: Mapped[str] = mapped_column(String(200), default="")
+    site: Mapped[str] = mapped_column(Text, default="")
+    kind: Mapped[str] = mapped_column(String(20), default="office")          # office | boq | custom | oem | trading
+    notes: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="new")           # new (N1); reading, list, confirmed, quoted come later
+    list_rev: Mapped[int] = mapped_column(Integer, default=0)
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    files: Mapped[list["EnquiryFile"]] = relationship(order_by="EnquiryFile.id", cascade="all, delete-orphan")
+
+
+class EnquiryFile(Base):
+    """v6 N1: one client file of an enquiry, kept exactly as received (Inputs/). Removed files are only marked."""
+    __tablename__ = "enquiry_file"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enquiry_id: Mapped[int] = mapped_column(ForeignKey("enquiry.id"), index=True)
+    name: Mapped[str] = mapped_column(Text, default="")
+    kind: Mapped[str] = mapped_column(String(10), default="")               # image | photo | pdf | cad | sheet
+    path: Mapped[str] = mapped_column(Text, default="")
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    note: Mapped[str] = mapped_column(Text, default="")
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    removed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    removed_by: Mapped[str] = mapped_column(String(120), default="")
+
+
 class StoredFile(Base):
     """A file the desk keeps in the private storage bucket (storage.py): where it was made on the desk's disk, and its
     name in the bucket. The disk copy is only a working copy; the bucket copy is the one kept."""
