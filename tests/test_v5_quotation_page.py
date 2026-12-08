@@ -121,7 +121,7 @@ def test_f_empty_values():
         s.add(db.ClientAddress(client_id=o.client_id, odoo_id=9, kind="invoice", name="Accounts", text="Registered office, Gurugram"))
         s.commit()
     h = head()
-    assert "Deliver:" not in h and "Invoice:</span> Registered office, Gurugram" in h
+    assert "Deliver:" not in h and "Registered office" not in h   # Kushal 8-Dec: no address on top
     from desk import quotepage
     from types import SimpleNamespace
     bare = SimpleNamespace(stage="", lines=[], delivery=None, client_id=None, steps=None)
