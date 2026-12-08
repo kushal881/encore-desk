@@ -64,7 +64,7 @@ def history():
 
 def test_tabs_and_messages_old_data_and_empty():
     r = c.get(P + "/messages")
-    assert r.status_code == 200 and "No messages yet" in r.text and "You have not marked any changes" in r.text   # old data
+    assert r.status_code == 200 and "No messages yet" in r.text and "You have not asked for any changes" in r.text   # old data
     assert 'href="%s/order"' % P in r.text and "Order and payments" in r.text
     assert c.post(P + "/messages", data={"text": "   "}).status_code == 400                                      # empty
     r = c.post(P + "/messages", data={"text": "When is delivery?"}, follow_redirects=False)

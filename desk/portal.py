@@ -206,7 +206,16 @@ def _access(email, ref):
 
 
 def status_of(ap):
+    """v5 fix (Kushal 8-Dec-2026): a change request Encore answered without a new revision (answers only, or declined) is the
+    client's to decide again: waiting, with Encore's answer shown."""
+    if ap is not None and ap.outcome == "changes" and answered(ap.id):
+        return "waiting"
     return "approved" if ap and ap.outcome == "approved" else "changes" if ap else "waiting"
+
+
+def answered(aid):
+    with db.Session() as s:
+        return s.scalar(select(db.ClientAction.id).where(db.ClientAction.approval_id == aid, db.ClientAction.kind.in_(("answered", "reject"))).limit(1)) is not None
 
 
 def drawings(o):
@@ -294,9 +303,9 @@ def portal_root(request: Request):
         confirm = st["approved_all"] and not st["locked"] and not st["waiting"] and x["a"].can_approve
         to_confirm += bool(confirm); in_prod += o.stage == "production"
         if x["sum"]["waiting"]:
-            waiting.append(dict(ref=o.source_ref, site=_site(o), href="/portal/orders/%s" % o.source_ref, tag="%d to approve" % x["sum"]["waiting"], cls="ask"))
+            waiting.append(dict(ref=o.source_ref, site="%d drawing%s sent" % (x["sum"]["total"], "" if x["sum"]["total"] == 1 else "s"), href="/portal/orders/%s" % o.source_ref, tag="%d to approve" % x["sum"]["waiting"], cls="ask"))
         elif confirm:
-            waiting.append(dict(ref=o.source_ref, site=_site(o), href="/portal/orders/%s/order" % o.source_ref, tag="Confirm order", cls="bad"))
+            waiting.append(dict(ref=o.source_ref, site="", href="/portal/orders/%s/order" % o.source_ref, tag="Confirm order", cls="bad"))
         for d in x["ds"]:
             if d["r"].issued_at:
                 latest.append((d["r"].issued_at, "Rev %s of %s is ready for you" % (d["r"].rev, d["name"].split("(")[0].strip()), "/portal/orders/%s/d/%d" % (o.source_ref, d["r"].id)))
@@ -577,6 +586,11 @@ def _note_parts(note):
     return chips, "; ".join(rest)
 
 
+def hidden(x):
+    """The old Make Rev B sent "No change made." when nothing was accepted (8 Dec 2026): it says nothing to the client."""
+    return x.kind == "reject" and (x.text or "").strip().rstrip(".").lower() in ("no change made", "")
+
+
 def chat_events(d):
     """The chat on the portal drawing page (issue #83), oldest first: every issued revision of this product the client was
     sent ("Rev A is ready for you", then "New revision: Rev B"), the client's change requests with their marked comments,
@@ -603,6 +617,8 @@ def chat_events(d):
             chips, rest = _note_parts(a_.note)
             out.append(dict(kind="client", at=a_.at, who=a_.name or a_.email, text=rest, chips=chips, file=bool(a_.proof), ask=a_.id))
     for x in acts:
+        if hidden(x):
+            continue
         out.append(dict(kind="encore", at=x.at, who=(x.by or "Encore").split(" ")[0],
                         text=("We could not make this change: " if x.kind == "reject" else "Revised drawing sent: " if x.kind == "reissued" else "") + (x.text or "")))
     fix = lambda v: v.replace(tzinfo=None) if v else datetime.datetime.min

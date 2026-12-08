@@ -88,6 +88,7 @@ main{max-width:1440px}
       {% if older %}<details style="align-self:center;text-align:center"><summary class="tag dim" style="cursor:pointer">&uarr; Earlier · {{ older|length }} message{{ 's' if older|length != 1 }}</summary>
         <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px;text-align:left">{% for e in older %}{% include "portal/_chatline.html" %}{% endfor %}</div></details>{% endif %}
       {% for e in (chat[-6:] if chat|length > 6 else chat) %}{% include "portal/_chatline.html" %}{% endfor %}
+      {% if d.status == 'waiting' and d.ap and d.ap.outcome == 'changes' %}<div class="tag info" style="align-self:center;text-align:center;white-space:normal">Encore has answered your request; the drawing stays as Rev {{ d.r.rev }}. Approve it, or mark what still needs changing.</div>{% endif %}
       {% if d.status == 'changes' %}<div class="tag ask" style="align-self:center;text-align:center;white-space:normal">Your change request is with {{ designer }} at Encore. The drawing will come back to you as a new revision for approval; you can add more changes below.</div>{% endif %}
     </div>
     {% if d.status == 'approved' %}
