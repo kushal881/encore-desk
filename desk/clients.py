@@ -153,6 +153,7 @@ def replies_for(approval_id):
     """Staff answers to show the client on the portal: [ClientAction] of kind reply / reject / reissued."""
     if not approval_id:
         return []
+    from .portal import hidden
     with db.Session() as s:
-        return list(s.scalars(select(db.ClientAction).where(db.ClientAction.approval_id == approval_id,
-                                                             db.ClientAction.kind.in_(("reply", "reject", "reissued", "decision", "answered"))).order_by(db.ClientAction.id)))
+        return [x for x in s.scalars(select(db.ClientAction).where(db.ClientAction.approval_id == approval_id,
+                                                             db.ClientAction.kind.in_(("reply", "reject", "reissued", "decision", "answered"))).order_by(db.ClientAction.id)) if not hidden(x)]

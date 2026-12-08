@@ -311,6 +311,8 @@ def _loose_status(s, name, family, size, sp):
     from .spec import soft_close_channels
     if soft_close_channels(s):
         return "read", "soft-close channels", False
+    if re.fullmatch(r"(handle[\s-]*less|no\s+handles?|gola(\s+profile)?)(\s+(design|shutters?|fronts?))?", s.strip(" ."), re.I):
+        return "read", "handleless fronts (a note, not the area)", False      # Kushal 8-Dec-2026: "Handleless" is not an area
     return None
 
 
