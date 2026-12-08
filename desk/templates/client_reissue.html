@@ -12,7 +12,7 @@
     <div class="sub small">Each person on the access list gets their own portal sign-in link. The combined PDF is made again and attached.{% if not plan.mail_on %} <b style="color:#B91C1C">Email is not set up on this server: the drawing is issued, but the email cannot be sent.</b>{% endif %}</div>
     <form method="post" action="/orders/{{ o.source_ref }}/client/{{ c.ap.id }}/reissue" style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="primary big" {{ 'disabled' if not plan.to }}>Issue {{ plan.next }} and send</button>
-      <a class="btn" style="padding:0 16px;min-height:48px" href="/orders/{{ o.source_ref }}/work#client">Cancel</a>
+      <a class="btn" style="padding:0 16px;min-height:48px" href="/orders/{{ o.source_ref }}/review">Cancel</a>
     </form>
   </div>
 </div>

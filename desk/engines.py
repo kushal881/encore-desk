@@ -471,10 +471,22 @@ def board_labels(specs, key, edir=None, client="Client", job="", deadline="", re
         shutil.rmtree(work, ignore_errors=True)
 
 
+def shop_marks(spec):
+    """Plan row E32 (engines #32, Kushal 28-Nov-2026: Peak legs are bought complete from the vendor). Production and vendor
+    sets ask the engine to list bought Peak legs on the Metal Shop sheet ("peak_bought_mark", engine v68+). The engine adds
+    the line only when the product has Peak legs, and never on the client drawing. A value already in the product file
+    (e.g. false) is kept. -> a copy of the spec; the spec given is not changed."""
+    if not isinstance(spec, dict) or not isinstance(spec.get("model"), dict):
+        return spec
+    sp = json.loads(json.dumps(spec))
+    sp["model"].setdefault("peak_bought_mark", True)
+    return sp
+
+
 def draw_set(spec, key, edir=None):
     """A production or vendor set: the engine writes several PDFs (the complete product and one set per department).
     -> [dict(title, pdf, pages)] under FILES/key, the complete-product sheet first."""
-    work, _ = _run(spec, edir or ENGINES_DIR)
+    work, _ = _run(shop_marks(spec), edir or ENGINES_DIR)
     try:
         import pymupdf
         out = os.path.join(FILES, key)

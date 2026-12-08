@@ -1,6 +1,5 @@
-"""v5 N12 (desk Client approval): tiles and filters, the rule 'production can start once every drawing is approved', one
-drawing's points with Accept / Don't accept / Edit / ticked, Make Rev B only when all are decided (accepted points go to the
-change panel, the reason for the others to the client), and Record an approval (drawings ticked, who, proof needed).
+"""v5 N12 (desk Client approval): tiles and filters, the rule 'production can start once every drawing is approved', v5 N30: one
+drawing's points open in the product chat (tests/test_v5_client_chat.py); and Record an approval (drawings ticked, who, proof needed).
 Covers old data (a change request without marks), an approved drawing (no decisions), empty values (nothing ticked, no
 proof, empty edit, no reason). Needs ENGINES_DIR."""
 import os, sys, tempfile
@@ -61,32 +60,7 @@ def test_client_approval(monkeypatch):
         s.commit(); aid = ap.id
         mids = [m.id for m in s.query(db.Mark).filter_by(ask_id=aid).order_by(db.Mark.client_no)]
     v = c.get(A + "/review?f=changes").text
-    assert "3 changes asked" in v and "/review/%d" % aid in v
-    v = c.get("%s/review/%d" % (A, aid)).text
-    assert "3 to decide" in v and "Accept change" in v and "Select all" in v
-    r = c.post("%s/review/%d/rev" % (A, aid), follow_redirects=False)                 # not all decided
-    assert "Decide" in unquote(r.headers["location"])
-    r = c.post("%s/review/%d/decide" % (A, aid), data={"ids": "", "decision": "accepted"}, follow_redirects=False)
-    assert "Tick" in unquote(r.headers["location"])
-    c.post("%s/review/%d/decide" % (A, aid), data={"ids": "%d,%d" % (mids[0], mids[1]), "decision": "accepted"})
-    r = c.post("%s/review/%d/decide" % (A, aid), data={"ids": str(mids[1]), "decision": "edited", "text": "  "}, follow_redirects=False)
-    assert "empty" in unquote(r.headers["location"])
-    c.post("%s/review/%d/decide" % (A, aid), data={"ids": str(mids[1]), "decision": "edited", "text": "Hinge on the left side"})
-    c.post("%s/review/%d/decide" % (A, aid), data={"ids": str(mids[2]), "decision": "not"})
-    v = c.get("%s/review/%d" % (A, aid)).text
-    assert "All decided" in v and "Accepted with your edit" in v and "Not accepted" in v
-    r = c.post("%s/review/%d/rev" % (A, aid), data={"why": ""}, follow_redirects=False)    # a reason is needed
-    assert "why" in unquote(r.headers["location"]).lower() or "Say" in unquote(r.headers["location"])
-    r = c.post("%s/review/%d/rev" % (A, aid), data={"why": "Handles stay aluminium as quoted"}, follow_redirects=False)
-    assert r.status_code == 303 and "/view/2" in unquote(r.headers["location"])
-    with db.Session() as s:
-        acts = [(a.kind, a.text) for a in s.query(db.ClientAction).filter_by(approval_id=aid)]
-    assert any(k == "applied" and "2 shelves" in t and "Hinge on the left side" in t for k, t in acts)
-    assert any(k == "reply" and "Handles stay aluminium" in t for k, t in acts)
-    # old data: a change request with no marks still opens
-    r3 = rev(3)
-    with db.Session() as s:
-        o = s.query(db.Order).filter_by(source_ref="Q-2026-10-444").one()
-        ap3 = db.Approval(order_id=o.id, revision_id=r3.id, outcome="changes", name="Mr Singh", how="", note="Old request: 2 shelves")
-        s.add(ap3); s.commit(); a3 = ap3.id
-    assert "without marking the drawing" in c.get("%s/review/%d" % (A, a3)).text
+    assert "3 changes asked" in v and "/view/2#client" in v                          # v5 N30: answered in the product chat
+    r = c.get("%s/review/%d" % (A, aid), follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith("/view/2#client")
+    assert c.post("%s/review/%d/rev" % (A, aid)).status_code in (404, 405)            # Make Rev B is gone

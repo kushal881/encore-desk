@@ -53,7 +53,7 @@ def test_notifications():
     n = next(iter(mine("Kushal Singhal").values()))
     # opening marks it seen but does not clear it
     r = c.get("/notifications/%d/open" % n.id, follow_redirects=False)
-    assert r.headers["location"] == A + "/work#client"
+    assert r.headers["location"] == A + "/view/2#client"                        # v5 N30: the product chat
     assert bell_count(c.get("/").text) == 1 and mine("Kushal Singhal")[n.source].seen_at is not None
     assert c.get("/notifications/%d/open" % mine("Sushil Singhal")[n.source].id).status_code == 404     # someone else's
     # resolving the thing (declined on the desk) clears it for everyone, into Resolved

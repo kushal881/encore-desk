@@ -835,7 +835,8 @@ def test_chat_answer_kept_on_the_product_and_not_asked_again():
     c.post("%s/bridge/3/ai/%d/cancel" % (A, j.id))
     c.post(A + "/bridge/3/ai", data={"text": "drawer fronts 200 high"})
     j2 = job()
-    assert j2.id != j.id and j2.status == "ready", j2.questions
+    from desk import aibridge as _ab
+    assert j2.id != j.id and Q_ not in [q["text"] for q in _ab.open_questions(j2)], j2.questions   # v5 N30: not asked again
     assert j2.questions[0]["answer"] == "Side by side" and j2.questions[0].get("known") == "answered in the chat"
     # answered again in a later chat: the newer answer replaces the older one (one row)
     from desk import aibridge

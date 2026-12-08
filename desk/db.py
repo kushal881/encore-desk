@@ -406,7 +406,7 @@ class ClientAction(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     order_id: Mapped[int] = mapped_column(ForeignKey("order_.id"))
     approval_id: Mapped[int] = mapped_column(Integer)
-    kind: Mapped[str] = mapped_column(String(20))                       # applied | reissued | reply | reject
+    kind: Mapped[str] = mapped_column(String(20))                       # applied | reissued | reply | reject | decision | answered (v5 N30)
     text: Mapped[str] = mapped_column(Text, default="")
     by: Mapped[str] = mapped_column(String(120), default="")
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
@@ -519,7 +519,7 @@ class Mark(Base):
     turn_id: Mapped[int] = mapped_column(Integer, default=0)            # issue #82: the AI message it went out with (0 = a chip not sent yet)
     client_no: Mapped[int] = mapped_column(Integer, default=0)          # issue #94: the number the client saw (1, 2, 3 in their request); 0 = staff marker / old data
     ask_id: Mapped[int] = mapped_column(Integer, default=0)             # issue #94: the client's change request (approval record) it was sent with
-    decision: Mapped[str] = mapped_column(String(20), default="")          # v5 N12: "" | accepted | edited | not (a client's point, decided by Encore)
+    decision: Mapped[str] = mapped_column(String(20), default="")          # v5 N12: "" | accepted | edited | not; v5 N30: partly | rejected | recommend
     decision_text: Mapped[str] = mapped_column(Text, default="")          # v5 N12: the point as edited by Encore
     decided_by: Mapped[str] = mapped_column(String(120), default="")
 
@@ -931,6 +931,9 @@ class Approval(Base):
     code_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     by: Mapped[str] = mapped_column(String(120), default="")
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    decision: Mapped[str] = mapped_column(String(20), default="")          # v5 N30: a request without markers, decided as one point
+    decision_text: Mapped[str] = mapped_column(Text, default="")
+    decided_by: Mapped[str] = mapped_column(String(120), default="")
 
 
 class StoredFile(Base):
