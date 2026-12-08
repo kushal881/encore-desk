@@ -1,0 +1,27 @@
+{# v5 N30 (Kushal 8-Dec-2026): the client's change request, pinned in the product chat. One decision per point; Send to client. #}
+{% if cask %}{% set c = cask.c %}
+<div id="client" style="flex:0 0 auto;max-height:42vh;overflow-y:auto;margin:10px 12px 0;border:1px solid #E7C3A2;background:#FDF5EC;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px">
+  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b style="flex-grow:1">Client asked · {{ c.ap.name or c.ap.email or 'Client' }}</b>
+    <span class="sub small">Rev {{ c.r.rev }} · {{ c.ap.at|when }}</span>
+    <span class="tag {{ 'ask' if cask.left else 'ok' }}">{{ '%d to decide'|format(cask.left) if cask.left else 'All decided' }}</span></div>
+  {% if cmsg %}<div class="small" role="status" style="background:#fff;border:1px solid #E3E1DA;border-radius:8px;padding:6px 8px">{{ cmsg }}</div>{% endif %}
+  {% for p in cask.pts %}
+  <div style="border-top:1px solid #EAD9C6;padding-top:8px;display:flex;flex-direction:column;gap:6px" id="cp{{ p.id }}">
+    <div class="small"><span class="tag" style="background:#9A4508;color:#fff">{{ p.no }}</span> {{ p.text }}</div>
+    <form method="post" action="/orders/{{ o.source_ref }}/client/{{ c.ap.id }}/point" style="display:flex;flex-direction:column;gap:6px">
+      <input type="hidden" name="mid" value="{{ p.id }}">
+      <div style="display:flex;gap:4px;flex-wrap:wrap" role="group" aria-label="Decision for point {{ p.no }}">
+        {% for k, v in cask.labels.items() %}<button class="sm{{ ' primary' if p.decision == k }}{{ ' danger' if k == 'rejected' and p.decision != k }}" name="decision" value="{{ k }}" aria-pressed="{{ 'true' if p.decision == k else 'false' }}">{{ v }}</button>{% endfor %}</div>
+      <input name="text" value="{{ p.words }}" aria-label="What was done, why not, or your suggestion (point {{ p.no }})" placeholder="What was done / why not / your suggestion (needed for Partly, Reject, Recommend)" style="min-height:34px;font-size:13px">
+    </form>
+    {% if p.said %}<div class="small sub" style="border-left:3px solid #D6D3CA;padding-left:8px">Client will see: “{{ p.said }}”</div>{% endif %}
+  </div>
+  {% endfor %}
+  {% if cask.note %}<div class="small" style="background:#fff;border-radius:8px;padding:6px 8px"><b>Client's message:</b> {{ cask.note }}</div>{% endif %}
+  <div class="small sub">Make the change in the chat below. Only you see the chat; the client sees only your answers.</div>
+  <form method="post" action="/orders/{{ o.source_ref }}/client/{{ c.ap.id }}/send" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+    <button class="primary"{% if cask.left %} aria-disabled="true" style="opacity:.45"{% endif %}>Send to client</button>
+    <span class="sub small">{% if cask.left %}Decide every point first.{% elif cask.yes %}Goes out as Rev {{ cask.nextrev }}.{% else %}Answers only: no new revision.{% endif %}</span>
+  </form>
+</div>
+{% endif %}

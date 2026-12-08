@@ -3,10 +3,8 @@
 List: tiles Sent / Approved / Changes asked / Waiting (each a filter), the rule "production can start once the client approves
 every drawing", a table of the drawings sent, and "Record an approval" for an approval given outside the portal: which drawings,
 who, how and the proof (needed).
-One drawing: the client's points as numbered pins on the drawing and a list beside it. Each point: Accept change, Don't accept,
-or Edit (accepted as edited); Select all / Accept ticked / Don't accept ticked. "Make Rev B" waits until every point is decided:
-the accepted points (as edited) go to the product's change panel (Accept / Undo and the checks still apply, then the drawing is
-sent again as the next revision); the reason for the points not accepted is sent to the client.
+One drawing: v5 N30 (Kushal 8-Dec-2026): opens the product chat, where each point is decided and the drawing sent again
+(desk/clientchat.py). "Make Rev B" and the separate points page are gone.
 """
 import datetime, os, re
 from fastapi import APIRouter, Form, HTTPException, Request
@@ -43,67 +41,12 @@ def review(request: Request, ref: str, f: str = "all", msg: str = "", user=User)
                                                          filters=FILTERS, left=len(left), msg=msg))
 
 
-def _point(m):
-    return dict(id=m.id, no=m.client_no or m.no, text=m.label, x=m.x, y=m.y, by=(m.by or "").replace("Client: ", ""), at=m.at,
-                decision=m.decision, edited=m.decision_text, decided_by=m.decided_by)
-
-
-@router.get("/orders/{ref}/review/{aid}", response_class=HTMLResponse)
-def one(request: Request, ref: str, aid: int, msg: str = "", user=User):
+@router.get("/orders/{ref}/review/{aid}")
+def one(ref: str, aid: int, user=User):
+    """v5 N30: one drawing's change request is answered in the product chat (drawing page, #client)."""
     o = load(ref)
     c = _card(o, aid)
-    pts = [_point(m) for m in c["marks"]]
-    left = sum(1 for p in pts if not p["decision"])
-    return T.TemplateResponse(request, "review_one.html", ctx(user, o=o, tab="review", c=c, pts=pts, left=left, msg=msg, nextrev=chr(ord(c["r"].rev or "A") + 1),
-                                                             src="/orders/%s/view/%d?rev=%d" % (ref, c["l"].no, c["r"].id)))
-
-
-@router.post("/orders/{ref}/review/{aid}/decide")
-def decide(ref: str, aid: int, ids: str = Form(""), decision: str = Form(""), text: str = Form(""), user=User):
-    """decision: accepted | not | edited (one point, with its edited text). ids: comma separated mark ids (ticked points)."""
-    o = load(ref)
-    c = _card(o, aid)
-    if decision not in ("accepted", "not", "edited", ""):
-        raise HTTPException(400)
-    want = {int(x) for x in re.findall(r"\d+", ids)}
-    mine = {m.id for m in c["marks"]}
-    if not want or not want <= mine:
-        return RedirectResponse("/orders/%s/review/%d?msg=%s" % (ref, aid, "Tick the changes first"), status_code=303)
-    if decision == "edited" and not " ".join(text.split()):
-        return RedirectResponse("/orders/%s/review/%d?msg=%s" % (ref, aid, "The edited change cannot be empty"), status_code=303)
-    if c["status"] != "changes" or not c["open"]:
-        raise HTTPException(400, "This request is closed: the drawing was sent again or the request answered")
-    with db.Session() as s:
-        for mid in want:
-            m = s.get(db.Mark, mid)
-            m.decision, m.decided_by = decision, user.name if decision else ""
-            m.decision_text = " ".join(text.split())[:2000] if decision == "edited" else ""
-        s.commit()
-    return RedirectResponse("/orders/%s/review/%d#points" % (ref, aid), status_code=303)
-
-
-@router.post("/orders/{ref}/review/{aid}/rev")
-def make_rev(ref: str, aid: int, why: str = Form(""), user=User):
-    """Make Rev B: every point decided; the accepted ones go to the change panel; the client is told why the others were not."""
-    o = load(ref)
-    c = _card(o, aid)
-    pts = [_point(m) for m in c["marks"]]
-    if any(not p["decision"] for p in pts):
-        return RedirectResponse("/orders/%s/review/%d?msg=%s" % (ref, aid, "Decide every change first"), status_code=303)
-    nots = [p for p in pts if p["decision"] == "not"]
-    if nots and not why.strip():
-        return RedirectResponse("/orders/%s/review/%d?msg=%s" % (ref, aid, "Say why some changes were not accepted"), status_code=303)
-    yes = ["%d. %s" % (p["no"], p["edited"] if p["decision"] == "edited" else p["text"]) for p in pts if p["decision"] in ("accepted", "edited")]
-    if nots:
-        from .clients import reply as _reply
-        _reply(ref, aid, text="Not accepted: %s. %s" % (", ".join(str(p["no"]) for p in nots), why.strip()), kind="reply", user=user)
-    if yes:
-        from .clients import apply_change
-        apply_change(ref, aid, text="; ".join(yes), user=user)                # the change panel: trial, checks, Accept / Undo
-        return RedirectResponse("/orders/%s/view/%d#waitbar" % (ref, c["l"].no), status_code=303)
-    from .clients import reply as _reply
-    _reply(ref, aid, text=why.strip() or "No change made.", kind="reject", user=user)     # nothing accepted: the drawing stays
-    return RedirectResponse("/orders/%s/review/%d" % (ref, aid), status_code=303)
+    return RedirectResponse("/orders/%s/view/%d#client" % (ref, c["l"].no), status_code=303)
 
 
 @router.post("/orders/{ref}/review/record")

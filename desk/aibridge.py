@@ -470,7 +470,8 @@ def start(ref: str, no: int, text: str = Form(""), user=User):
         j = db.BridgeJob(line_id=l.id, kind=kind, request=text[:4000], questions=qs,
                          assumptions=plan["assumptions"], said=plan["summary"], status="asking" if open_questions(dict(questions=qs)) else "ready", by=user.name)
         s.add(j); s.commit()
-    return RedirectResponse(_view_url(ref, no) + "#bridgebox", status_code=303)
+        jid = j.id
+    return _auto_draw(ref, no, jid, user)
 
 
 def _job(l, jid):
@@ -500,7 +501,7 @@ def answer(ref: str, no: int, jid: int, k: int = Form(...), value: str = Form(""
         s.commit()
     if value:
         keep_answer(l.id, qs[k].get("text") or "", qs[k].get("options") or [], value, user.name)
-    return RedirectResponse(_view_url(ref, no) + "#bridgebox", status_code=303)
+    return _auto_draw(ref, no, jid, user)
 
 
 def chat_key(text):
@@ -540,6 +541,22 @@ def assume(ref: str, no: int, jid: int, user=User):
         j.questions = [dict(q, assumed=not (q.get("answer") or "").strip()) for q in j.questions]
         j.status = "ready"
         s.commit()
+    return _auto_draw(ref, no, jid, user)
+
+
+def _auto_draw(ref, no, jid, user):
+    """v5 N30 (Kushal 8-Dec-2026): once nothing is left to ask, the drawing is made by itself (no Draw button to find).
+    A failure is logged; the AI drawing box still offers Draw."""
+    try:
+        with db.Session() as s:
+            j = s.get(db.BridgeJob, jid)
+            ready = j is not None and j.status == "ready"
+        if ready and assistant.configured():
+            return draw(ref, no, jid, user=user)
+    except HTTPException as e:
+        log.info("AI bridge %s Product %d request %d: not drawn by itself (%s)", ref, no, jid, e.detail)
+    except Exception:
+        log.exception("AI bridge %s Product %d request %d: not drawn by itself", ref, no, jid)
     return RedirectResponse(_view_url(ref, no) + "#bridgebox", status_code=303)
 
 

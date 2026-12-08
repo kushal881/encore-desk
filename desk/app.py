@@ -252,7 +252,7 @@ def _client_changes(s, rid):
     ap = s.scalars(select(db.Approval).where(db.Approval.revision_id == rid).order_by(db.Approval.id.desc())).first()
     if ap is None or ap.outcome != "changes":
         return False
-    return s.scalar(select(db.ClientAction.id).where(db.ClientAction.approval_id == ap.id, db.ClientAction.kind.in_(("reissued", "reject"))).limit(1)) is None
+    return s.scalar(select(db.ClientAction.id).where(db.ClientAction.approval_id == ap.id, db.ClientAction.kind.in_(("reissued", "reject", "answered"))).limit(1)) is None
 
 
 def load(ref):
@@ -700,7 +700,7 @@ def project(request: Request, ref: str, user=User):
             todo.append(("%sTask for %s" % ("Product %d: " % tk.line_no if tk.line_no else "", tk.assignee.split()[0] if tk.assignee else "you"),
                          "Done", "/tasks/%d/done" % tk.id, tk.text))       # issue #132: short line, the task itself behind ?
     if o.client_open:                                                   # issue #34
-        todo.append(("The client asked for changes on %d drawing%s" % (o.client_open, "" if o.client_open == 1 else "s"), "See the requests", "/orders/%s/work#client" % ref))
+        todo.append(("The client asked for changes on %d drawing%s" % (o.client_open, "" if o.client_open == 1 else "s"), "See the requests", "/orders/%s/review" % ref))
     for n, nm, why in issued_aside:
         todo.append(("Product %d: needs no drawing, but is issued" % n, "See", "/orders/%s/view/%d" % (ref, n),
                      "%s needs no drawing (%s) but its drawing is issued. Removing it is a quotation change: Cancelled stamp and reissue." % (nm.split("(")[0].strip(), why.lower())))
@@ -789,13 +789,16 @@ def answer(ref: str, qid: int, value: str = Form(""), typed: str = Form(""), bac
             q.answer, q.answered_by, q.answered_at, q.rejected = value, user.name, db.now(), ""
         s.commit()
         no = line.no
-    if back == "view":                                               # v5 N19: answered on the drawing
-        o = load(ref)
-        l = next((x for x in o.lines if x.no == no), None)
-        left = [q for q in (l.questions if l else []) if not q.answer]
-        if l is not None and not left and l.drawing is not None and l.drawing.status == "preview" and not l.issued_current:
-            with db.Session() as s:                                  # the last open question: the drawing updates by itself
+    o = load(ref)                                                    # v5 N19 / N30 (Kushal 8-Dec-2026): the last open question
+    l = next((x for x in o.lines if x.no == no), None)               # answered, wherever: the drawing updates by itself
+    left = [q for q in (l.questions if l else []) if not q.answer]
+    if l is not None and not left and l.drawing is not None and l.drawing.status in ("preview", "failed") and not _locked(o, l):
+        try:
+            with db.Session() as s:
                 _draw_lines(o, s, user.name, only={no})
+        except Exception:
+            __import__("logging").getLogger("desk").exception("%s Product %d: not redrawn after the last answer", ref, no)
+    if back == "view":                                               # v5 N19: answered on the drawing
         return RedirectResponse("/orders/%s/view/%d%s" % (ref, no, "#qs" if left else "#next"), status_code=303)
     from .qbeside import back_to                                     # issue #130: back to the same product, not the top of the page
     return RedirectResponse(back_to(ref, back, no, qid), status_code=303)
@@ -1264,7 +1267,11 @@ def view(request: Request, ref: str, no: int, rev: int = 0, s: int = 1, mode: st
         ai_boxes = __import__("desk.aibridge", fromlist=["ai_boxes"]).ai_boxes(((l.drawing.spec or {}).get("model") or {}).get("blocks"), _part_map(l, skey), bx.get("kind") or "change")
     from . import sketch as _sketch
     sk = _sketch.box(l) if mode == "client" else None                  # #103 part 6: Read this sketch
-    return T.TemplateResponse(request, "view.html", ctx(user, o=o, l=l, tab="p%d" % l.no, sh=sh, src=sh["src"], title=sh["title"], shown=sh["r"], key=skey, base_key=sh["key"],
+    cask = None                                                       # v5 N30: the client's open change request, pinned in the chat
+    if mode == "client" and not rev_q:
+        from . import clientchat
+        cask = clientchat.for_view(o, l)
+        return T.TemplateResponse(request, "view.html", ctx(user, o=o, l=l, tab="p%d" % l.no, sh=sh, cask=cask, cmsg=request.query_params.get("cmsg", "")[:300], src=sh["src"], title=sh["title"], shown=sh["r"], key=skey, base_key=sh["key"],
                               bx=bx, bridge_check=bridge.CHECK, sk=sk, qpins=qpins, qopen=qopen, ai_boxes=ai_boxes, build=build, bpins=bpins, may_keep=bridge._is_admin(user), asks=askhelp.for_line(ref, no), explain=askhelp.explain,
                               panel=_panel_state(o, l, sh, mode), perm_wait=_perm_waiting(o, l), turns=turns, cmp=cmp_, box=box, ai_on=assistant.configured(),
                               rev_q=rev_q, mode=mode, prod=prod, img=img, big=big, sheet=sheet, pages=pages, url=url, step=step, steps=viewer.STEPS,
@@ -3006,6 +3013,8 @@ from . import askhelp                                                 # v5 N13: 
 app.include_router(askhelp.router)
 from . import review as _review                                       # v5 N12: Client approval (desk)
 app.include_router(_review.router)
+from . import clientchat as _clientchat                                   # v5 N30: client changes in the product chat
+app.include_router(_clientchat.router)
 app.include_router(aibridge.router)
 from . import sketch as _sketch_mod                                   # issue #95 / #103 part 6: Read this sketch
 app.include_router(_sketch_mod.router)
