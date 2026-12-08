@@ -1,7 +1,7 @@
 {# Layout step 4: furniture (issues #102 / #103), placed by the rules from the brief only; red flags until right. #}
 <div class="body">
   <div style="font-weight:600">4. Furniture</div>
-  <div class="small sub">From the <a href="/library">product library</a>, standard sizes first. Drag on the plan to move; the check runs on every move.</div>
+  <div class="small sub">From <a href="/library">Products</a>, standard sizes first. Drag on the plan to move; the check runs on every move.</div>
   {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;color:#B91C1C;padding:10px">{{ error }}</div>{% endif %}
   {% if fv.stale %}<div class="card" role="alert" style="border-color:#9A4508;color:#9A4508;padding:8px" class="small">The rooms or the brief changed since the layout was suggested: suggest it again.</div>{% endif %}
   {% for t in fv.flags %}<div class="small" role="alert" style="color:#B91C1C">&#9888; {{ t }}</div>{% endfor %}

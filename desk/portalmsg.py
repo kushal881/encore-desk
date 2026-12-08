@@ -33,7 +33,7 @@ def points(o):
             shown_rid = int(m.shown[1:].split("s")[0]) if m.shown.startswith("r") and m.shown[1:].split("s")[0].isdigit() else 0
             later = [r for r in revs[l.id] if r.id > shown_rid]
             a_ = acts.get(m.ask_id, [])
-            reply = next((a.text for a in reversed(a_) if a.kind in ("reply", "reject")), "")
+            reply = next((a.text for a in reversed(a_) if a.kind in ("reply", "reject", "decision", "answered")), "")
             if m.decision in ("accepted", "edited"):
                 st, cls = ("Encore: done in Rev %s" % later[0].rev, "ok") if later else ("Encore: accepted, being changed", "info")
                 if m.decision == "edited":

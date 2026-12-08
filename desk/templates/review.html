@@ -23,7 +23,7 @@
           <label class="small sub" for="rnote">Note (optional)</label><input id="rnote" name="note">
           <button class="primary">Record</button></form></details>{% endif %}</div>
     {% if rows %}<div style="overflow-x:auto"><table><tr><th>Drawing</th><th>Sent</th><th>Status</th></tr>
-      {% for r in rows %}<tr><td>{% if r.c.ap and r.key == 'changes' %}<a href="/orders/{{ o.source_ref }}/review/{{ r.c.ap.id }}">{% else %}<a href="/orders/{{ o.source_ref }}/view/{{ r.c.l.no }}?rev={{ r.c.r.id }}">{% endif %}Product {{ r.c.l.no }} · {{ r.c.l.name.split('(')[0] }} · Rev {{ r.c.r.rev }}</a></td>
+      {% for r in rows %}<tr><td>{% if r.c.ap and r.key == 'changes' %}<a href="/orders/{{ o.source_ref }}/view/{{ r.c.l.no }}#client">{% else %}<a href="/orders/{{ o.source_ref }}/view/{{ r.c.l.no }}?rev={{ r.c.r.id }}">{% endif %}Product {{ r.c.l.no }} · {{ r.c.l.name.split('(')[0] }} · Rev {{ r.c.r.rev }}</a></td>
         <td class="small">{{ r.c.r.issued_at|when }}</td><td><span class="tag {{ r.cls }}">{{ r.text }}</span>{% if r.c.ap %} <span class="sub small">{{ r.c.ap.name }}</span>{% endif %}</td></tr>{% endfor %}
     </table></div>{% else %}<div class="sub">{{ 'No drawing has been sent to the client yet.' if not all_rows else 'Nothing here.' }}</div>{% endif %}
   </div>

@@ -36,7 +36,7 @@ def cards(o):
             prev = None                                                        # the answer on the revision before, when re-issued since
             if ap is None and len(l.revisions) > 1:
                 prev = _approval_of(l.revisions[-2])
-            done = any(a.kind in ("reissued", "reject") for a in acts)
+            done = any(a.kind in ("reissued", "reject", "answered") for a in acts)
             out.append(dict(l=l, r=r, ap=ap, status=status, status_text=STATUS[status], marks=marks, actions=acts, prev=prev,
                             open=status == "changes" and not done, applied=any(a.kind == "applied" for a in acts),
                             ai_waiting=getattr(l, "ai_waiting", False), can_reissue=_ready(l) and not l.issued_current and not _locked(o, l),
@@ -128,7 +128,7 @@ def reissue(request: Request, ref: str, aid: int, user=User):
     _log(o, aid, "reissued", "%s Rev %s %s" % (l2.last_rev.number, l2.last_rev.rev, ("sent to " + ", ".join(plan["to"])) if sent else "issued; the email was not sent"),
          user, "Product %d re-issued to the client by %s as %s Rev %s after their change request%s." % (
              l2.no, user.name, l2.last_rev.number, l2.last_rev.rev, "" if sent else " (the email could not be sent: %s)" % (log.error if log else "not set up")))
-    return RedirectResponse("/orders/%s/work#client" % ref, status_code=303)
+    return RedirectResponse("/orders/%s/review" % ref, status_code=303)
 
 
 @router.post("/orders/{ref}/client/{aid}/reply")
@@ -146,7 +146,7 @@ def reply(ref: str, aid: int, text: str = Form(""), kind: str = Form("reply"), u
         raise HTTPException(400, "The client has not asked for changes on this drawing")
     _log(o, aid, kind, text, user, "%s to the client on Product %d (%s Rev %s) by %s: %s" % (
         "Reply" if kind == "reply" else "Change request declined", c["l"].no, c["r"].number, c["r"].rev, user.name, text))
-    return RedirectResponse("/orders/%s/work#client" % ref, status_code=303)
+    return RedirectResponse("/orders/%s/review" % ref, status_code=303)
 
 
 def replies_for(approval_id):
@@ -155,4 +155,4 @@ def replies_for(approval_id):
         return []
     with db.Session() as s:
         return list(s.scalars(select(db.ClientAction).where(db.ClientAction.approval_id == approval_id,
-                                                             db.ClientAction.kind.in_(("reply", "reject", "reissued"))).order_by(db.ClientAction.id)))
+                                                             db.ClientAction.kind.in_(("reply", "reject", "reissued", "decision", "answered"))).order_by(db.ClientAction.id)))

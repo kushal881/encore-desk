@@ -100,8 +100,8 @@ def test_desk_and_portal():
     assert "START = 0" in v                                                              # the next request numbers 1, 2, 3 again
     assert any("[1] note 1" in m["body"] for m in MAIL)                                  # the team's email: the client's numbers
     # the designer's copy: the client's number, with the desk's marker number beside it
-    w = staff.get(A + "/work").text
-    assert "[1]</span> note 1" in w and "(marker 3 on your drawing)" in w
+    w = staff.get(A + "/view/1").text                                                   # v5 N30: pinned in the product chat
+    assert 'id="client"' in w and "note 1" in w
 
     # old data: a request saved with the old running numbers still shows correctly
     with db.Session() as s:

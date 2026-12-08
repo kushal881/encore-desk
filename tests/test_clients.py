@@ -41,7 +41,7 @@ def test_client_column(monkeypatch):
     c.post(A + "/draw")
     c.post(A + "/issue", data={"folder_no": "5", "back": "issue"})
     c.post(A + "/access", data={"email": CLIENT, "name": "Mr Singh", "can": "approve"})
-    assert [card(n)["status"] for n in (1, 2, 3)] == ["waiting"] * 3 and "Client approvals" in c.get(A + "/work").text
+    assert [card(n)["status"] for n in (1, 2, 3)] == ["waiting"] * 3 and "Client approvals" not in c.get(A + "/work").text   # v5 N30: the box is gone
     # product 1 approved: the card says so and offers nothing
     c.post("%s/answer-from-client/%d" % (A, rev(1).id), data={"outcome": "approved", "name": "Mr Singh", "how": "phone", "note": "ok on call"})
     assert card(1)["status"] == "approved" and not card(1)["open"]
@@ -56,7 +56,7 @@ def test_client_column(monkeypatch):
         s.add(db.Message(order_id=o.id, who="desk", text="Changes asked on the portal by Mr Singh (%s) on %s Rev A: [1] Increase size to 1050mm" % (CLIENT, r2.number)))
         s.commit()
     h = c.get(A + "/work").text
-    assert "Changes asked" in h and "[1]</span> Increase size to 1050mm" in h and "View the marked-up drawing" in h
+    assert "Increase size to 1050mm" in c.get(A + "/view/2").text                     # v5 N30: pinned in the product chat
     assert "Changes asked on the portal by" not in h                    # not in the main conversation any more
     assert "Client asked for changes" in c.get("/projects").text and "The client asked for changes on 1 drawing" in c.get(A).text
     aid = card(2)["ap"].id
@@ -65,23 +65,23 @@ def test_client_column(monkeypatch):
     c.post("%s/client/%d/apply" % (A, aid), data={"text": "Product 2: make it 1050 long"})
     with db.Session() as s:
         tr = s.query(db.AiTurn).filter_by(status="trial").one()
-    assert card(2)["ai_waiting"] and "A change is waiting in the change panel" in c.get(A + "/work").text
+    assert card(2)["ai_waiting"]
     r = c.post("%s/client/%d/reissue" % (A, aid))
     assert r.status_code == 400 and "Accept or Undo" in r.text
     c.post("%s/view/2/ai/%d/accept" % (A, tr.id))
-    assert card(2)["can_reissue"] and "Re-issue to client" in c.get(A + "/work").text
+    assert card(2)["can_reissue"]
     h = c.get("%s/client/%d/reissue" % (A, aid)).text
     assert "Rev B" in h and CLIENT in h and "Revised drawings: Q-2026-10-444" in h
     c.post("%s/client/%d/reissue" % (A, aid))
     assert rev(2).rev == "B" and rev(2).spec["model"]["L"] == 1050                       # Rev B carries the client's change
     assert sent and sent[-1][0] == [CLIENT] and sent[-1][1].startswith("Revised drawings") and "/portal/" in sent[-1][2] and sent[-1][3]   # combined PDF attached
-    assert card(2)["status"] == "waiting" and "Re-issued after the client" in c.get(A + "/work").text
+    assert card(2)["status"] == "waiting"
     with db.Session() as s:
         assert s.query(db.ClientAction).filter_by(kind="reissued").one().text.endswith("sent to " + CLIENT)
     # changes asked by phone (recorded by staff): the same card; Reply, then Decline closes it; the portal shows both
     c.post("%s/answer-from-client/%d" % (A, rev(3).id), data={"outcome": "changes", "name": "Mr Singh", "how": "phone", "note": "Hinge on the left please"})
     a3 = card(3)["ap"].id
-    assert card(3)["open"] and "Hinge on the left please" in c.get(A + "/work").text
+    assert card(3)["open"] and "Hinge on the left please" in c.get(A + "/view/3").text   # v5 N30: in the product chat
     assert c.post("%s/client/%d/reply" % (A, a3), data={"text": "", "kind": "reply"}).status_code == 400
     c.post("%s/client/%d/reply" % (A, a3), data={"text": "We are checking with production.", "kind": "reply"})
     assert card(3)["open"]
@@ -93,7 +93,7 @@ def test_client_column(monkeypatch):
     with db.Session() as s:
         o = s.query(db.Order).filter_by(source_ref="Q-2026-10-444").one()
         s.add(db.Approval(order_id=o.id, revision_id=rev(1).id, outcome="changes", name="Mr Singh", how="", note="Old request: 2 shelves")); s.commit()
-    assert card(1)["status"] == "changes" and card(1)["open"] and "Old request: 2 shelves" in c.get(A + "/work").text
+    assert card(1)["status"] == "changes" and card(1)["open"] and "Old request: 2 shelves" in c.get(A + "/view/1").text
     # someone else's answer id on this order: not found
     assert c.post("%s/client/999/apply" % A, data={"text": "x"}).status_code == 404
 

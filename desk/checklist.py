@@ -92,7 +92,7 @@ def steps(o, production=True):
                      ("; changes asked on Product %s: apply, accept, re-issue (back to step 8)" % ", ".join(map(str, client_open)) if client_open else ""),
                      who=last_ap.name if last_ap else (step_of["approved"].by if ok9 and "approved" in step_of else ""),
                      when=last_ap.at if last_ap else (step_of["approved"].at if ok9 and "approved" in step_of else None),
-                     url="/orders/%s/work#client" % ref, label="Open",
+                     url="/orders/%s/review" % ref, label="Open",
                      action=("Apply the client's changes on Product %s and issue again" % ", ".join(map(str, client_open))) if client_open else "Waiting for the client's approval"))
     # 10: quotation changes (only when there are some)
     if quotes:

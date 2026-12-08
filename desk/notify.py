@@ -56,10 +56,10 @@ def _open_items(s):
             team = team if team is not None else _team(s, o, users)
             short = "%s · Product %d" % (o.client.name.split()[0] if o.client else o.source_ref, l.no)
             if ap.outcome == "changes":
-                done = s.scalar(select(db.ClientAction.id).where(db.ClientAction.approval_id == ap.id, db.ClientAction.kind.in_(("reissued", "reject"))).limit(1))
+                done = s.scalar(select(db.ClientAction.id).where(db.ClientAction.approval_id == ap.id, db.ClientAction.kind.in_(("reissued", "reject", "answered"))).limit(1))
                 if not done:
                     out["client:%d" % ap.id] = dict(kind="client", title="%s · client asked for changes" % short, ref=o.source_ref,
-                                                    url="/orders/%s/work#client" % o.source_ref, people=team, info=False)
+                                                    url="/orders/%s/view/%d#client" % (o.source_ref, l.no), people=team, info=False)
             elif ap.outcome == "approved" and start is not None and ap.at and ap.at.replace(tzinfo=None) > start.at.replace(tzinfo=None):
                 out["approved:%d" % ap.id] = dict(kind="approved", title="%s · client approved Rev %s" % (short, r.rev), ref=o.source_ref,
                                                   url="/orders/%s/view/%d?rev=%d" % (o.source_ref, l.no, r.id), people=team, info=True)
@@ -117,6 +117,8 @@ def sync(s):
                 s.add(db.Notification(user_name=name, source=src, kind=it["kind"], title=it["title"], order_ref=it["ref"] or "", url=it["url"]))
             elif n.resolved_at is not None and not it["info"]:
                 n.resolved_at = None                                     # open again (e.g. a new request on the same thing)
+            if n is not None and it["url"] and n.url != it["url"]:
+                n.url = it["url"]                                        # v5 N30: old notifications open the new place too
     for (name, src), n in have.items():
         if n.resolved_at is None and src not in items:
             n.resolved_at = db.now()                                     # the thing was resolved: for everyone

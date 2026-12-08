@@ -589,7 +589,7 @@ def chat_events(d):
         rids = [r.id for r in revs]
         aps = list(s.scalars(select(db.Approval).where(db.Approval.revision_id.in_(rids)).order_by(db.Approval.id))) if rids else []
         acts = list(s.scalars(select(db.ClientAction).where(db.ClientAction.approval_id.in_([a_.id for a_ in aps]),
-                                                            db.ClientAction.kind.in_(("reply", "reject", "reissued"))))) if aps else []
+                                                            db.ClientAction.kind.in_(("reply", "reject", "reissued", "decision", "answered"))))) if aps else []
     for k, r in enumerate(revs):
         who = (r.issued_by or "Encore").split(" ")[0]
         if k:
