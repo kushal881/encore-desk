@@ -6,6 +6,7 @@
   <div class="card" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px">
     <div style="flex-grow:1"><h1 style="margin:0;font-size:20px">{{ q.ref }}{% if q.job %} · {{ q.job }}{% endif %}</h1>
       <div class="sub">{{ q.client }} · {{ items|length }} bought-out item{{ 's' if items|length != 1 }}{% if q.archived %} · taken off the active lists{% endif %}</div></div>
+    {% set left = items|rejectattr('ordered_at')|list %}{% if left|length > 1 and can_mark and not q.archived %}<form method="post" action="/purchase/{{ q.ref }}/ordered-all" style="margin:0"><button class="primary">Mark all {{ left|length }} ordered</button></form>{% endif %}
     <a class="btn" href="/purchase/{{ q.ref }}/export.xlsx">Export</a>
     <a class="btn" href="/orders/{{ q.ref }}/products">Open the quotation</a>
   </div>

@@ -128,7 +128,9 @@ details.qhelp[open]>summary{border-color:#0E6B5C;color:#0E6B5C}
 <div class="content">
 <div class="pagehead">{% if not hide_back %}<button type="button" class="sm" onclick="if(history.length>1){history.back()}else{location.href='/'}" aria-label="Back to the previous page">&larr; Back</button>{% endif %}{% block crumb %}{% endblock %}
 {% if help_page is defined and help_page %}{% set hp = guide_help.get(help_page) %}{% if hp %}<a href="/guide/{{ hp[0] }}#{{ hp[1] }}" class="btn" style="min-width:32px;min-height:32px;padding:0 10px;border-radius:16px;font-weight:700" aria-label="Help for this page in the guide" title="Help for this page">?</a>{% endif %}{% endif %}
-{% if bell is defined %}<details class="bell" style="margin-left:auto;position:relative">
+{% if bell is defined %}<form method="get" action="/projects" role="search" style="margin:0 0 0 auto;display:flex">{# Kushal 8-Dec-2026: find a quotation from any page #}
+  <input type="hidden" name="go" value="1"><input type="hidden" name="show" value="All"><input type="search" name="q" placeholder="Quotation or client" aria-label="Find a quotation or client" style="min-height:40px;width:200px"></form>
+<details class="bell" style="margin-left:8px;position:relative">
   <summary aria-label="Notifications: {{ bell[0] }} open" style="list-style:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid #D6D3CA;border-radius:10px;background:#fff;cursor:pointer;color:#17191C">
     <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
     {% if bell[0] %}<span style="background:#B91C1C;color:#fff;border-radius:10px;font-size:12px;font-weight:700;padding:1px 7px">{{ bell[0] }}</span>{% endif %}</summary>

@@ -92,6 +92,27 @@ def _order_and_item(s, ref, iid):
     return o, it
 
 
+@router.post("/purchase/{ref}/ordered-all")
+def mark_all_ordered(ref: str, user=User):
+    """Kushal 8-Dec-2026 (fewer steps): every bought-out item of the quotation not ordered yet, marked ordered in one press."""
+    if user.role == "production":
+        raise HTTPException(403, "Purchase is marked by the office")
+    with db.Session() as s:
+        o = s.scalar(select(db.Order).where(db.Order.source_ref == ref))
+        if o is None:
+            raise HTTPException(404)
+        if o.archived_at:
+            raise HTTPException(400, "%s is taken off the active lists; reopen it first" % ref)
+        todo = [it for it in s.scalars(select(db.NoDrawingLine).where(db.NoDrawingLine.order_id == o.id, db.NoDrawingLine.reason == BOUGHT)) if not it.ordered_at]
+        for it in todo:
+            it.ordered_by, it.ordered_at = user.name[:120], db.now()
+        if todo:
+            s.add(db.Message(order_id=o.id, who="desk", text="%d bought-out item%s marked ordered by %s: %s." % (
+                len(todo), "" if len(todo) == 1 else "s", user.name, "; ".join((it.name or "").split("\n")[0][:60] for it in todo))))
+        s.commit()
+    return RedirectResponse("/purchase/%s" % ref, status_code=303)
+
+
 @router.post("/purchase/{ref}/{iid}/ordered")
 def mark_ordered(ref: str, iid: int, user=User):
     """Marks one bought-out item as ordered (on the desk only; Odoo is not touched). Written in the quotation's history."""

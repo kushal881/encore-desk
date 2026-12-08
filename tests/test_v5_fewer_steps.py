@@ -63,3 +63,23 @@ def test_links_and_approve(monkeypatch):
         r2 = s.query(db.Revision).join(db.OrderLine).filter(db.OrderLine.no == 2).one().id
     v = cl.get("%s/d/%d" % (P, r2)).text
     assert 'value="Mr Singh"' in v and 'value="Director"' in v
+    # Summary: one press to the full set, a message, add or remove a product
+    h = cl.get("/portal").text
+    assert "/set.pdf" in h and "messages#general" in h and "#requests" in h
+    # the last approval leads straight to confirming the order
+    j = cl.post(P + "/approve-code").json()
+    code = re.search(r"(\d{6})", MAIL[-1]["subject"]).group(1)
+    r = cl.post(P + "/approve", data={"name": "Mr Singh", "designation": "Director", "code": code, "agree": "1", "do": "approve"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith(P + "/order?msg="), r.headers["location"]
+    assert "You can confirm the order now" in cl.get(r.headers["location"]).text
+
+
+def test_top_bar_search():
+    """Desk: the search in the top bar opens a single match; several or none: the list."""
+    staff.post("/login/dev/1")
+    h = staff.get("/").text
+    assert 'aria-label="Find a quotation or client"' in h
+    r = staff.get("/projects?go=1&show=All&q=Q-2026-10-444", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == A
+    assert staff.get("/projects?go=1&show=All&q=zzzz-none").status_code == 200
+    assert staff.get("/projects?go=1&show=All&q=").status_code == 200                # empty: the list

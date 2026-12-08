@@ -592,6 +592,10 @@ async def approve_set(request: Request, ref: str):
     if err:
         return back(err)
     done = _approve(request, o, a, waiting, f["name"], f["designation"])
+    from . import ordering                                                 # Kushal 8-Dec-2026: the last approval leads straight to
+    st = ordering.state(_desk().load(ref))                                 # confirming the order
+    if done and st["approved_all"] and not st["locked"] and not st["waiting"]:
+        return RedirectResponse("/portal/orders/%s/order?msg=%s" % (ref, quote("Every drawing is approved. You can confirm the order now.")), status_code=303)
     return RedirectResponse("/portal/orders/%s%s?done=approved-%d" % (ref, "/d/%d" % rid if rid else "", len(done)), status_code=303)
 
 
