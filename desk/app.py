@@ -3057,3 +3057,6 @@ app.include_router(_reqlist)
 # v6 N8 (desk #264): the Rates master
 from .rates import router as _rates  # noqa: E402
 app.include_router(_rates)
+# v6 N9 (desk #265): costing rules and the sample workstation calculator
+from .costing import router as _costing  # noqa: E402
+app.include_router(_costing)
