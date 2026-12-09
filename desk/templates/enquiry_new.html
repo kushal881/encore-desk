@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}New enquiry · Encore drawing desk{% endblock %}
+{% block body %}
+{# v6 N1 (desk #257): a new enquiry from the client's own files. Reading the files comes with N2-N4. #}
+{% set f = form or {} %}
+<div class="page">
+  <h1 style="margin:0;font-size:22px">New enquiry</h1>
+  <div class="sub">For a client who has no quotation yet. Add whatever they sent: plans, their BOQ, sketches, photos, site sizes.</div>
+  {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;background:#FDE8E8;color:#B91C1C"><b>{{ error }}</b></div>{% endif %}
+  <form method="post" action="/enquiries/new" enctype="multipart/form-data" class="card" style="display:flex;flex-direction:column;gap:12px;max-width:760px">
+    <label>Client <span class="sub small">(required)</span><br>
+      <input name="client" list="clientnames" value="{{ f.client or '' }}" required style="width:100%" placeholder="Company name, as in Odoo if they are already a client"></label>
+    <datalist id="clientnames">{% for n in clients %}<option value="{{ n }}">{% endfor %}</datalist>
+    <div style="display:flex;flex-wrap:wrap;gap:12px">
+      <label style="flex:1 1 220px">Contact person<br><input name="contact" value="{{ f.contact or '' }}" style="width:100%"></label>
+      <label style="flex:1 1 160px">Phone<br><input name="phone" value="{{ f.phone or '' }}" style="width:100%"></label>
+      <label style="flex:1 1 220px">Email<br><input name="email" type="email" value="{{ f.email or '' }}" style="width:100%"></label>
+    </div>
+    <label>Site<br><input name="site" value="{{ f.site or '' }}" style="width:100%" placeholder="Address or area of the site"></label>
+    <fieldset style="border:0;padding:0;margin:0"><legend>Type of job</legend>
+      {% for k, name, hint in kinds %}<label style="display:flex;gap:8px;align-items:flex-start;padding:4px 0"><input type="radio" name="kind" value="{{ k }}" {{ 'checked' if (f.kind or 'office') == k }}>
+        <span><b>{{ name }}</b><span class="sub small" style="display:block">{{ hint }}</span></span></label>{% endfor %}
+    </fieldset>
+    <label>Client's files<br><input type="file" name="files" multiple accept=".jpg,.jpeg,.png,.heic,.heif,.pdf,.dxf,.dwg,.xlsx,.xls,.csv">
+      <span class="sub small" style="display:block">{{ file_types|capitalize }}; up to {{ max_mb }} MB each. You can add more later.</span></label>
+    <label>Notes<br><textarea name="notes" rows="3" style="width:100%" placeholder="What the client asked for, in your words">{{ f.notes or '' }}</textarea></label>
+    <div><button class="btn">Save enquiry</button> <a class="sub" href="/enquiries" style="margin-left:12px">Cancel</a></div>
+  </form>
+</div>
+{% endblock %}

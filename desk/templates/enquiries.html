@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Enquiries · Encore drawing desk{% endblock %}
+{% block body %}
+{# v6 N1 (desk #257): enquiries that start from the client's files, before any Odoo quotation. #}
+<div class="page">
+  <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+    <h1 style="margin:0;font-size:22px;flex-grow:1">Enquiries</h1>
+    <a class="btn" href="/enquiries/new">New enquiry</a>
+  </div>
+  <form method="get" action="/enquiries"><input type="search" name="q" value="{{ q }}" placeholder="Search enquiry number, client or site" aria-label="Search enquiries" style="width:100%"></form>
+  <div class="card">
+    <div class="scroll"><table>
+      <tr><th>Enquiry</th><th>Client</th><th>Type</th><th style="text-align:right">Files</th><th>Status</th><th>Opened</th></tr>
+      {% for r in rows %}
+      <tr><td><a href="/enquiries/{{ r.number }}"><b>{{ r.number }}</b></a></td><td>{{ r.client }}{% if r.site %}<span class="sub small" style="display:block">{{ r.site }}</span>{% endif %}</td>
+        <td class="sub small">{{ r.kind }}</td><td style="text-align:right">{{ r.files }}</td><td>{{ r.status }}</td><td class="sub small">{{ r.at }}{{ ' · ' ~ r.by if r.by }}</td></tr>
+      {% else %}
+      <tr><td colspan="6" class="sub" style="text-align:center;padding:20px">{% if q %}No enquiries match "{{ q }}".{% else %}No enquiries yet. <a href="/enquiries/new">Start one from the client's files</a>.{% endif %}</td></tr>
+      {% endfor %}
+    </table></div>
+  </div>
+</div>
+{% endblock %}
