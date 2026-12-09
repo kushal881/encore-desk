@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Compare · {{ e.number }}{% endblock %}
+{% block body %}
+{# v6 N5 (desk #261): what changed between two confirmed revisions of the Requirement List. #}
+<div class="page">
+  <div class="sub"><a href="/enquiries">Enquiries</a> › <a href="/enquiries/{{ e.number }}">{{ e.number }}</a> › <a href="/enquiries/{{ e.number }}/list">BOQ</a> › Compare</div>
+  <h1 style="margin:0;font-size:22px">{{ 'Rev %d'|format(a) if a else 'Read' }} → {{ 'Rev %d'|format(b) if b else 'now' }}</h1>
+  {% if revs|length > 1 %}<form class="sub" style="display:flex;gap:8px;align-items:center">From <select name="a">{% for r in revs %}<option {{ 'selected' if r==a }}>{{ r }}</option>{% endfor %}</select> to <select name="b">{% for r in revs %}<option {{ 'selected' if r==b }}>{{ r }}</option>{% endfor %}</select><button class="sm">Show</button></form>{% endif %}
+  <div class="card"><div class="scroll"><table>
+    <tr><th>Change</th><th>#</th><th>Item</th><th style="text-align:right">Qty</th><th>Supply as</th></tr>
+    {% for c, o, n in changes %}{% set x = n or o %}
+    <tr><td><span class="tag">{{ c }}</span></td><td class="sub">{{ x.serial }}</td><td>{{ x.text }}<span class="sub small" style="display:block">{{ x.area }}{{ ' · ' ~ x.size if x.size }}</span></td>
+      <td style="text-align:right">{% if o and n and o.qty != n.qty %}{{ '%g'|format(o.qty or 0) }} → {{ '%g'|format(n.qty or 0) }}{% else %}{{ '%g'|format(x.qty or 0) }}{% endif %}</td>
+      <td class="sub small">{% if o and n and o.model != n.model %}{{ o.model or '—' }} → {{ n.model or '—' }}{% else %}{{ x.model }}{% endif %}</td></tr>
+    {% else %}<tr><td colspan="5" class="sub" style="text-align:center;padding:14px">No changes.</td></tr>{% endfor %}
+  </table></div></div>
+</div>
+{% endblock %}

@@ -88,7 +88,8 @@ def test_read_files_on_the_enquiry_page():
     with db.Session() as s:
         n = s.query(db.ReqLine).count()
         pic = s.query(db.ReqLine).filter(db.ReqLine.picture != "").first()
-        assert n == 7 and all(l.tag == "to_confirm" for l in s.query(db.ReqLine))
+        assert n == 7 and {l.tag for l in s.query(db.ReqLine)} <= {"to_confirm", "bought", "scope"}
+        assert s.query(db.ReqLine).filter(db.ReqLine.text.like("Booth sofa%")).first().tag == "bought"   # N5 first guess: seating is bought out
     assert c.get("/enquiries/lines/%d/picture" % pic.id).status_code == 200
     c.post(loc + "/read")                                                    # reading again replaces, never doubles
     with db.Session() as s:

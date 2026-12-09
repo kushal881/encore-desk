@@ -997,6 +997,25 @@ class ReqLine(Base):
     flags: Mapped[list] = mapped_column(JSON, default=list)
     tag: Mapped[str] = mapped_column(String(20), default="to_confirm")
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # v6 N5 (#261): the salesperson's decisions on the line
+    model: Mapped[str] = mapped_column(Text, default="")                   # Encore model or bought-out product, from Products
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("library_product.id"), nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="")                    # answer to the checks, or the term's wording
+    checked: Mapped[bool] = mapped_column(Boolean, default=False)          # the line's checks were looked at
+    removed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    by: Mapped[str] = mapped_column(String(120), default="")
+
+
+class ReqListRev(Base):
+    """v6 N5 (#261): a confirmed Requirement List, kept as it was confirmed (Rev 1, 2...), for comparing and for what
+    the drawings were made from."""
+    __tablename__ = "req_list_rev"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enquiry_id: Mapped[int] = mapped_column(ForeignKey("enquiry.id"), index=True)
+    rev: Mapped[int] = mapped_column(Integer, default=1)
+    lines: Mapped[list] = mapped_column(JSON, default=list)
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class StoredFile(Base):
