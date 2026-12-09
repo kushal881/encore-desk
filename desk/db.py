@@ -975,6 +975,30 @@ class EnquiryFile(Base):
     removed_by: Mapped[str] = mapped_column(String(120), default="")
 
 
+class ReqLine(Base):
+    """v6 N3 (desk #259): one line of an enquiry's Requirement List, read from a client file (rules first, AI only where
+    the rules can't). kind item = something to supply; term = a tender or BOQ condition to accept or except.
+    tag stays to_confirm until the salesperson confirms the list (N5). flags: plain-words checks on this line."""
+    __tablename__ = "req_line"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enquiry_id: Mapped[int] = mapped_column(ForeignKey("enquiry.id"), index=True)
+    rev: Mapped[int] = mapped_column(Integer, default=0)
+    no: Mapped[int] = mapped_column(Integer, default=0)                   # order on the list
+    kind: Mapped[str] = mapped_column(String(10), default="item")         # item | term
+    area: Mapped[str] = mapped_column(String(200), default="")
+    serial: Mapped[str] = mapped_column(String(40), default="")
+    text: Mapped[str] = mapped_column(Text, default="")
+    size: Mapped[str] = mapped_column(String(120), default="")
+    unit: Mapped[str] = mapped_column(String(40), default="")
+    qty: Mapped[float | None] = mapped_column(Float, nullable=True)
+    file_id: Mapped[int | None] = mapped_column(ForeignKey("enquiry_file.id"), nullable=True)
+    where: Mapped[str] = mapped_column(String(200), default="")           # "Sheet BOH & Staff, row 12"
+    picture: Mapped[str] = mapped_column(Text, default="")
+    flags: Mapped[list] = mapped_column(JSON, default=list)
+    tag: Mapped[str] = mapped_column(String(20), default="to_confirm")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class StoredFile(Base):
     """A file the desk keeps in the private storage bucket (storage.py): where it was made on the desk's disk, and its
     name in the bucket. The disk copy is only a working copy; the bucket copy is the one kept."""
