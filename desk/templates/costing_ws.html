@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Workstation calculator · Encore drawing desk{% endblock %}
+{% block body %}
+{# v6 N9 (desk #265): sample ZEE workstation costing from the Rates master. #}
+<div class="page">
+  <div class="sub"><a href="/settings">Settings</a> › <a href="/settings/rates">Rates</a> › Workstation calculator</div>
+  <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><h1 style="margin:0;font-size:22px;flex-grow:1">ZEE workstation calculator</h1>
+    {% if n_ph %}<span class="tag" style="background:#FDF1E2;color:#9A4508">{{ n_ph }} placeholder rates in use</span>{% endif %}</div>
+  <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+    <form class="card" method="get" style="flex:1 1 280px;display:flex;flex-direction:column;gap:10px">
+      <label>Seats<br><input type="number" name="seats" min="1" max="999" value="{{ seats }}" style="width:100%"></label>
+      <label>Seat size<br><select name="width" style="width:100%">{% for w in (900, 1000, 1050, 1200, 1350, 1500) %}<option value="{{ w }}" {{ 'selected' if w==width }}>{{ w }} x {{ depth }}</option>{% endfor %}</select></label>
+      <label>Depth<br><select name="depth" style="width:100%">{% for d in (600, 750) %}<option {{ 'selected' if d==depth }}>{{ d }}</option>{% endfor %}</select></label>
+      <label>Layout<br><select name="layout" style="width:100%"><option value="b2b" {{ 'selected' if layout=='b2b' }}>Back to back</option><option value="linear" {{ 'selected' if layout=='linear' }}>Linear</option></select></label>
+      <label>Screen<br><select name="screen" style="width:100%"><option value="pinup" {{ 'selected' if screen=='pinup' }}>Pin-up</option><option value="glass" {{ 'selected' if screen=='glass' }}>Glass</option><option value="none" {{ 'selected' if screen=='none' }}>None</option></select></label>
+      <label><input type="checkbox" name="pedestal" value="1" {{ 'checked' if pedestal }}> Pedestal, 3 drawer, per seat</label>
+      <button class="btn">Work it out</button>
+    </form>
+    <div class="card" style="flex:2 1 380px"><div class="scroll"><table>
+      {% for a, b, c in r.lines %}<tr><td>{{ a }}<span class="sub small" style="display:block">{{ b }}</span></td><td style="text-align:right">Rs {{ '{:,}'.format(c) }}</td></tr>{% endfor %}
+      <tr><td><b>Factory cost</b></td><td style="text-align:right"><b>Rs {{ '{:,}'.format(r.factory) }}</b></td></tr>
+      <tr><td>Margin</td><td style="text-align:right">Rs {{ '{:,}'.format(r.margin) }}</td></tr>
+      <tr><td class="sub">Discount scope (not shown to the client)</td><td style="text-align:right" class="sub">Rs {{ '{:,}'.format(r.discount) }}</td></tr>
+      <tr><td>Delivery and installation, at cost</td><td style="text-align:right">Rs {{ '{:,}'.format(r.site) }}</td></tr>
+      <tr><td><b>Quoted, before GST</b></td><td style="text-align:right"><b>Rs {{ '{:,}'.format(r.total) }}</b></td></tr>
+      <tr><td>Per seat</td><td style="text-align:right"><b>Rs {{ '{:,}'.format(r.per_seat) }}</b></td></tr>
+    </table></div><div class="sub small">{{ r.sheets }} boards for the whole order. Sample method until drawings give the exact parts.</div></div>
+  </div>
+</div>
+{% endblock %}

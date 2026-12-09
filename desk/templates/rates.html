@@ -5,7 +5,7 @@
 <div class="page">
   <div class="sub"><a href="/settings">Settings</a> › Rates</div>
   <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><h1 style="margin:0;font-size:22px;flex-grow:1">Rates</h1>
-    {% if n_placeholder %}<span class="tag" style="background:#FDF1E2;color:#9A4508">{{ n_placeholder }} placeholder rates</span>{% endif %}</div>
+    {% if n_placeholder %}<span class="tag" style="background:#FDF1E2;color:#9A4508">{{ n_placeholder }} placeholder rates</span>{% endif %}<a class="btn sm" href="/costing/workstation">Workstation calculator</a></div>
   {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;background:#FDE8E8;color:#B91C1C"><b>{{ error }}</b></div>{% endif %}
   <div style="display:flex;flex-wrap:wrap;gap:6px">{% for g in groups %}<a class="tag" href="?group={{ g|urlencode }}" style="{{ 'outline:2px solid #0E6B5C' if g==group }}">{{ g }}</a>{% endfor %}</div>
   <div class="card"><div class="scroll"><table>
