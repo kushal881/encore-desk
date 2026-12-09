@@ -3051,3 +3051,6 @@ app.include_router(_layoutsync.router)
 # v6 N1 (desk #257): New enquiry, from the client's files before any Odoo quotation
 from .enquiry import router as _enquiry  # noqa: E402
 app.include_router(_enquiry)
+# v6 N5 (desk #261): the Requirement List
+from .reqlist import router as _reqlist  # noqa: E402
+app.include_router(_reqlist)

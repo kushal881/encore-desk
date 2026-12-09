@@ -43,8 +43,8 @@
   </div>
   {% if items or terms %}
   <div class="card">
-    <div style="font-weight:600;font-size:16px">Requirement List (read, not confirmed yet)</div>
-    <div class="sub small">{{ items|length }} items{{ ' · %d with checks to look at'|format(items|selectattr('flags')|list|length) if items|selectattr('flags')|list }}. Confirming the list comes with the next update.</div>
+    <div style="font-weight:600;font-size:16px">BOQ (read, not confirmed yet)</div>
+    <a class="btn sm" href="/enquiries/{{ e.number }}/list" style="float:right">Open the list</a><div class="sub small">{{ items|length }} items{{ ' · %d with checks to look at'|format(items|selectattr('flags')|list|length) if items|selectattr('flags')|list }}. Decide each line and confirm in the list.</div>
     <div class="scroll"><table>
       <tr><th>#</th><th>Area</th><th>Item</th><th>Size</th><th style="text-align:right">Qty</th><th>Picture</th></tr>
       {% for l in items %}

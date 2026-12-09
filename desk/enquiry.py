@@ -18,6 +18,7 @@ from . import db, engines, storage
 from .app import T, User, ctx
 from .references import kind_of, MAX_MB
 from . import boqread
+from .reqlist import auto_tag
 
 router = APIRouter()
 
@@ -157,7 +158,7 @@ def read_files(enquiry_id):
                         out.write(data)
                 s.add(db.ReqLine(enquiry_id=enquiry_id, rev=e.list_rev, no=start + k, kind=d["kind"], area=d["area"][:200], serial=d["serial"][:40],
                                  text=d["text"], size=d["size"][:120], unit=d["unit"][:40], qty=d["qty"], file_id=f.id, where=d["where"][:200],
-                                 picture=pic, flags=d["flags"]))
+                                 picture=pic, flags=d["flags"], tag=auto_tag(d["text"], d["kind"])))
             if got and e.status == "new":
                 e.status = "list"
             s.commit()

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}BOQ · {{ e.number }}{% endblock %}
+{% block body %}
+{# v6 N5 (desk #261): decide every line, then confirm the list as a revision. #}
+<div class="page">
+  <div class="sub"><a href="/enquiries">Enquiries</a> › <a href="/enquiries/{{ e.number }}">{{ e.number }}</a> › BOQ</div>
+  <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+    <h1 style="margin:0;font-size:22px;flex-grow:1">{{ e.client_name }}</h1>
+    <span class="tag">Rev {{ e.list_rev or 0 }}{{ ' · changes not confirmed' if revs and n_open }}</span>
+    {% if revs %}<a class="btn sm" href="/enquiries/{{ e.number }}/compare">Compare revisions</a>{% endif %}
+  </div>
+  {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;background:#FDE8E8;color:#B91C1C"><b>{{ error }}</b></div>{% endif %}
+  {% if done %}<div class="sub" role="status" style="color:#0F5132">{{ done }}</div>{% endif %}
+  {% if not items and not terms %}
+  <div class="card sub" style="text-align:center;padding:24px">Nothing read yet. <a href="/enquiries/{{ e.number }}">Add the client's files and press Read files</a>.</div>
+  {% else %}
+  <div style="display:flex;flex-wrap:wrap;gap:6px">
+    <a class="tag" href="?show=all" style="{{ 'outline:2px solid #0E6B5C' if show=='all' }}">All {{ items|length }}</a>
+    <a class="tag" href="?show=open" style="{{ 'outline:2px solid #0E6B5C' if show=='open' }}">To decide {{ n_open }}</a>
+    {% for k, n in tags %}{% if counts[k] %}<a class="tag" href="?show={{ k }}" style="{{ 'outline:2px solid #0E6B5C' if show==k }}">{{ n }} {{ counts[k] }}</a>{% endif %}{% endfor %}
+  </div>
+  <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+    <div class="card" style="flex:2 1 460px">
+      <div class="scroll"><table>
+        <tr><th></th><th>Area</th><th>Item</th><th style="text-align:right">Qty</th><th>Supply as</th></tr>
+        {% for l in shown %}
+        <tr style="{{ 'background:#F4FAF8' if sel and l.id==sel.id }}">
+          <td>{% if l.picture %}<img src="/enquiries/lines/{{ l.id }}/picture" alt="" style="max-width:48px;max-height:40px">{% else %}<span class="sub small">{{ l.serial }}</span>{% endif %}</td>
+          <td class="sub small">{{ l.area }}</td>
+          <td><a href="?line={{ l.id }}&show={{ show }}">{{ l.text }}</a>{% if l.size %}<span class="sub small" style="display:block">{{ l.size }}</span>{% endif %}
+            {% for p in opens[l.id] %}<span class="tag" style="background:#FDF1E2;color:#9A4508;margin:2px 4px 0 0;display:inline-block">{{ p }}</span>{% endfor %}</td>
+          <td style="text-align:right">{{ ('%g'|format(l.qty)) if l.qty is not none else '—' }} {{ l.unit }}</td>
+          <td><span class="tag">{{ tag_names[l.tag] }}</span>{% if l.model %}<span class="sub small" style="display:block">{{ l.model }}</span>{% endif %}</td>
+        </tr>
+        {% else %}<tr><td colspan="5" class="sub" style="text-align:center;padding:14px">No lines here.</td></tr>{% endfor %}
+      </table></div>
+    </div>
+    {% if sel %}
+    <form class="card" method="post" action="/enquiries/lines/{{ sel.id }}/save" style="flex:1 1 300px;display:flex;flex-direction:column;gap:8px">
+      <input type="hidden" name="show" value="{{ show }}">
+      <div style="font-weight:600">{{ sel.serial or 'Line' }} · {{ sel.area or 'No area' }}</div>
+      {% if sel.picture %}<img src="/enquiries/lines/{{ sel.id }}/picture" alt="Picture from the client's file" style="max-width:100%;border:1px solid #E5E2DA;border-radius:8px">{% endif %}
+      <span class="sub small">{{ sel.where }}</span>
+      <fieldset style="border:0;padding:0;margin:0"><legend class="sub small">Supply as</legend>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">{% for k, n in tags %}<label class="tag" style="cursor:pointer"><input type="radio" name="tag" value="{{ k }}" {{ 'checked' if sel.tag==k }}> {{ n }}</label>{% endfor %}</div></fieldset>
+      <label class="sub small">Encore model or product (when Encore model or Bought-out)<br>
+        <input name="model" list="models" value="{{ sel.model }}" style="width:100%" placeholder="Pick from Products"></label>
+      <datalist id="models">{% for m in choices %}<option value="{{ m }}">{% endfor %}</datalist>
+      <label class="sub small">Item<br><textarea name="text" rows="2" style="width:100%">{{ sel.text }}</textarea></label>
+      <div style="display:flex;gap:8px"><label class="sub small" style="flex:1">Qty<br><input name="qty" value="{{ ('%g'|format(sel.qty)) if sel.qty is not none }}" style="width:100%"></label>
+        <label class="sub small" style="flex:2">Size<br><input name="size" value="{{ sel.size }}" style="width:100%"></label></div>
+      <label class="sub small">Area<br><input name="area" value="{{ sel.area }}" style="width:100%"></label>
+      {% if sel.flags %}<div style="border:1px solid #F0C48C;background:#FDF8F0;border-radius:8px;padding:8px">
+        {% for f in sel.flags %}<div class="small">{{ f }}</div>{% endfor %}
+        <label class="small"><input type="checkbox" name="checked" value="1" {{ 'checked' if sel.checked }}> Looked at</label></div>{% endif %}
+      <label class="sub small">Note<br><input name="note" value="{{ sel.note }}" style="width:100%"></label>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button class="btn sm">Save</button><span style="flex-grow:1"></span>
+        <button class="sm" type="button" onclick="document.getElementById('split').hidden=!document.getElementById('split').hidden">Split</button>
+        <button class="sm" formaction="/enquiries/lines/{{ sel.id }}/remove" onclick="return confirm('Remove this line? It stays in the record.')">Remove</button></div>
+    </form>
+    {% endif %}
+  </div>
+  {% if sel %}<form id="split" hidden class="card" method="post" action="/enquiries/lines/{{ sel.id }}/split" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end">
+    <label class="sub small">Quantity for the new line<br><input name="qty" style="width:140px"></label>
+    <label class="sub small">Its area<br><input name="area" value="{{ sel.area }}"></label><button class="btn sm">Split</button></form>{% endif %}
+  {% if terms %}
+  <div class="card"><div style="font-weight:600">Terms in the client's file</div>
+    {% for t in terms %}
+    <form method="post" action="/enquiries/lines/{{ t.id }}/save" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #EFEDE7">
+      <span style="flex:2 1 260px">{{ t.text }}{% for p in opens[t.id] %} <span class="tag" style="background:#FDF1E2;color:#9A4508">{{ p }}</span>{% endfor %}</span>
+      <select name="tag" aria-label="Accept or except"><option value="to_confirm" {{ 'selected' if t.tag not in ('accept','except') }}>Choose</option><option value="accept" {{ 'selected' if t.tag=='accept' }}>Accept</option><option value="except" {{ 'selected' if t.tag=='except' }}>Except</option></select>
+      <input name="note" value="{{ t.note }}" placeholder="Our wording, if excepted" style="flex:1 1 200px"><button class="sm">Save</button>
+    </form>{% endfor %}
+  </div>{% endif %}
+  <details class="card"><summary>Add a line</summary>
+    <form method="post" action="/enquiries/{{ e.number }}/lines/add" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
+      <input name="area" placeholder="Area"><input name="text" placeholder="Item" required style="flex:2 1 220px"><input name="size" placeholder="Size"><input name="qty" placeholder="Qty" style="width:80px"><button class="btn sm">Add</button></form></details>
+  <form class="card" method="post" action="/enquiries/{{ e.number }}/confirm" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+    <span style="flex-grow:1">{% if n_open %}<span class="tag" style="background:#FDF1E2;color:#9A4508">{{ n_open }} to decide</span>{% else %}<span class="tag" style="background:#E3F1EE;color:#0E6B5C">Every line decided</span>{% endif %}</span>
+    <button class="btn" {{ 'disabled title="Decide the open lines first"' if n_open }} onclick="return confirm('Confirm the list as Rev {{ (e.list_rev or 0) + 1 }}?')">Confirm list</button></form>
+  {% endif %}
+</div>
+{% endblock %}
