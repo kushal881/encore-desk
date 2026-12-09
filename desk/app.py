@@ -3054,3 +3054,6 @@ app.include_router(_enquiry)
 # v6 N5 (desk #261): the Requirement List
 from .reqlist import router as _reqlist  # noqa: E402
 app.include_router(_reqlist)
+# v6 N8 (desk #264): the Rates master
+from .rates import router as _rates  # noqa: E402
+app.include_router(_rates)

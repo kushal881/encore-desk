@@ -8,6 +8,7 @@
   <style>.sdetail{display:none}.sdetail:target{display:flex}</style>
   <nav class="tiles" id="settings-tiles" aria-label="Settings">
     {% if is_admin %}<a class="tile card" href="/users" style="flex:1 1 150px"><div style="font-weight:600">Users and roles</div><div class="sub small">{{ n_users }} user{{ 's' if n_users != 1 }}</div></a>{% endif %}
+    <a class="tile card" href="/settings/rates" style="flex:1 1 150px"><div style="font-weight:600">Rates</div><div class="sub small">Boards, hardware, labour, margin</div></a>
     <a class="tile card" href="/standards" style="flex:1 1 150px"><div style="font-weight:600">Standards</div><div class="sub small">Sizes, limits, clearances</div></a>
     {% if is_admin %}<a class="tile card" href="/engine-requests" style="flex:1 1 150px"><div style="font-weight:600">Drawing improvements</div><div class="sub small">{{ n_impr }} waiting</div></a>{% endif %}
     <a class="tile card" href="/approvals" style="flex:1 1 150px"><div style="font-weight:600">Approvals log</div><div class="sub small">Who approved what</div></a>

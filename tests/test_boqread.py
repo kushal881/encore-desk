@@ -84,7 +84,7 @@ def test_read_files_on_the_enquiry_page():
     assert "Requirement List" not in page                                    # old enquiry / not read yet: no list
     r = c.post(loc + "/read")
     assert "BOQ.xlsx: 6 items and 1 term read." in r.text and "Reading PDF pages comes in the next updates." in r.text
-    assert "Centre table" in r.text and "Serial 2.04 is used 2 times" in r.text and "fire retardant" in r.text and "List read" in r.text
+    assert "Centre table" in r.text and "Serial 2.04 is used 2 times" in r.text and "fire retardant" in r.text and "BOQ read" in r.text
     with db.Session() as s:
         n = s.query(db.ReqLine).count()
         pic = s.query(db.ReqLine).filter(db.ReqLine.picture != "").first()

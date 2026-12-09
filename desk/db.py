@@ -1018,6 +1018,33 @@ class ReqListRev(Base):
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class Rate(Base):
+    """v6 N8 (desk #264): one rate used for costing: a board, edge band, hardware item, MS and powder coat, machine or
+    labour time, site cost, or a margin rule. placeholder = not yet Kushal's real rate. Rates are never deleted."""
+    __tablename__ = "rate"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group: Mapped[str] = mapped_column(String(60), default="")
+    key: Mapped[str] = mapped_column(String(60), unique=True)              # used by the costing rules, never shown
+    name: Mapped[str] = mapped_column(Text, default="")
+    unit: Mapped[str] = mapped_column(String(20), default="")
+    rate: Mapped[float] = mapped_column(Float, default=0)
+    placeholder: Mapped[bool] = mapped_column(Boolean, default=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    changed_by: Mapped[str] = mapped_column(String(120), default="")
+    changed_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class RateChange(Base):
+    """v6 N8: the history of a rate. A costing keeps the rates it was made with."""
+    __tablename__ = "rate_change"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    rate_id: Mapped[int] = mapped_column(ForeignKey("rate.id"), index=True)
+    old: Mapped[float | None] = mapped_column(Float, nullable=True)
+    new: Mapped[float] = mapped_column(Float, default=0)
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class StoredFile(Base):
     """A file the desk keeps in the private storage bucket (storage.py): where it was made on the desk's disk, and its
     name in the bucket. The disk copy is only a working copy; the bucket copy is the one kept."""
