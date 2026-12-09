@@ -28,7 +28,26 @@ KINDS = (("office", "Office layout", "A floor plan to furnish: layout, then prod
          ("oem", "OEM costing", "Someone else's product to cost and make in quantity"),
          ("trading", "Trading", "Bought and resold, such as cable trays: no drawings"))
 KIND_NAMES = {k: n for k, n, _ in KINDS}
-STATUS_NAMES = {"new": "New", "list": "List read"}
+STATUS_NAMES = {"new": "New", "list": "BOQ read", "confirmed": "BOQ confirmed", "costed": "Costing approved", "quoted": "Quotation sent"}
+# v6 N11 (#267): the steps every enquiry runs through, and the ones each type of job skips
+STEPS = ("Files", "BOQ", "Layout", "Drawings", "Costing", "Quotation", "Sent")
+SKIP = {"office": (), "boq": ("Layout",), "custom": ("Layout",), "oem": ("Layout", "Drawings"), "trading": ("Layout", "Drawings")}
+REACHED = {"new": 0, "list": 1, "confirmed": 2, "costed": 5, "quoted": 6}
+
+
+def steps(e, has_files=True):
+    """-> [(step, state)] for the enquiry's type: state is done, now or todo. A confirmed BOQ moves on to the first step
+    the type doesn't skip."""
+    names = [x for x in STEPS if x not in SKIP.get(e.kind, ())]
+    at = REACHED.get(e.status, 0)
+    if e.status == "new" and has_files:
+        at = 0
+    now = STEPS[at]
+    while now not in names:
+        at += 1
+        now = STEPS[at]
+    i = names.index(now)
+    return [(n, "done" if k < i else "now" if k == i else "todo") for k, n in enumerate(names)]
 FILE_TYPES = "photos (jpg, png, heic), PDF, DXF / DWG drawings and Excel sheets"
 
 
@@ -253,8 +272,23 @@ def enquiry_page(request: Request, number: str, error: str = "", done: str = "",
     e, files = get(number)
     items, terms = lines_of(e.id)
     return T.TemplateResponse(request, "enquiry.html", ctx(user, e=e, files=files, items=items, terms=terms, done=done, kind_name=KIND_NAMES.get(e.kind, e.kind),
+                                                            steps=steps(e, bool(files)), kinds=KINDS,
                                                             status_name=STATUS_NAMES.get(e.status, e.status.title()), error=error,
                                                             max_mb=MAX_MB, file_types=FILE_TYPES, nav="new"))
+
+
+@router.post("/enquiries/{number}/kind")
+def change_kind(number: str, kind: str = Form(""), user=User):
+    """v6 N11: the type of job can change while the BOQ is not yet confirmed."""
+    _need(user)
+    with db.Session() as s:
+        e = s.scalar(select(db.Enquiry).where(db.Enquiry.number == number))
+        if e is None:
+            raise HTTPException(404, "Enquiry %s was not found" % number)
+        if kind in KIND_NAMES and e.status in ("new", "list"):
+            e.kind = kind
+            s.commit()
+    return RedirectResponse("/enquiries/%s" % number, status_code=303)
 
 
 @router.post("/enquiries/{number}/read")
