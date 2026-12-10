@@ -2,7 +2,7 @@
 "Encore quotation - make_quotation.py" (Kushal 30-Nov-2026): header, QUOTATION bar, company / GSTIN block, client,
 invoice and shipping addresses, item table with pictures, GST (CGST + SGST inside Haryana, else IGST), standard terms,
 bank details. Added for the desk: "Not in our scope" lines and the client's terms we except.
-The header banner is desk/static/quotation/header.png when it is there; until then the Encore logo is used."""
+Banner, icons and fonts are copies of the template assets (Encore Drawings\\templates)."""
 import os
 from reportlab.lib.pagesizes import A4
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Table, TableStyle, Spacer, Image, KeepTogether, ListFlowable, ListItem
@@ -94,16 +94,18 @@ def build(data, out_pdf):
     t = Table([[left, right]], colWidths=[320, W - 320]); t.setStyle(grid(1))
     story += [t, Spacer(1, 14)]
 
+    icon = lambda n: f'<img src="{A(n + ".png")}" width="7" height="7" valign="-1"/>&nbsp;&nbsp;' if os.path.exists(A(n + ".png")) else ""
+
     def block(title_, who, lines, phone=None, email=None, gstin=None):
         out = [Paragraph(f"<u><b>{title_}</b></u>", NB), Spacer(1, 2)]
         if who:
             out.append(Paragraph(_esc(who), N))
         if lines:
-            out.append(Paragraph("<br/>".join(_esc(x) for x in lines), N))
+            out.append(Paragraph(icon("pin") + "<br/>&nbsp;&nbsp;&nbsp;&nbsp;".join(_esc(x) for x in lines), N))
         if phone:
-            out.append(Paragraph("Phone - " + _esc(phone), N))
+            out.append(Paragraph(icon("phone") + _esc(phone), N))
         if email:
-            out.append(Paragraph("Email - " + _esc(email), N))
+            out.append(Paragraph(icon("mail") + _esc(email), N))
         if gstin:
             out.append(Paragraph("<b>GSTIN</b> - " + _esc(gstin), N))
         return out
@@ -119,7 +121,7 @@ def build(data, out_pdf):
     items = [dict(it) for it in data["items"]]
     for k, nm, unit in (("installation", "Installation", "Nos"), ("delivery", "Delivery", "Units")):
         if data.get(k):
-            items.append(dict(name=nm, details=[], image=None, qty=1, unit=unit, rate=data[k]))
+            items.append(dict(name=nm, details=[], image=A(k + ".png"), qty=1, unit=unit, rate=data[k]))
     for i, it in enumerate(items, 1):
         img = it.get("image")
         cell = Image(img, 78, 72, kind="proportional") if img and os.path.exists(img) else ""
