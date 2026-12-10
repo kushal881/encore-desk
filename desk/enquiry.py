@@ -271,7 +271,9 @@ def enquiry_page(request: Request, number: str, error: str = "", done: str = "",
     _need(user)
     e, files = get(number)
     items, terms = lines_of(e.id)
-    return T.TemplateResponse(request, "enquiry.html", ctx(user, e=e, files=files, items=items, terms=terms, done=done, kind_name=KIND_NAMES.get(e.kind, e.kind),
+    with db.Session() as s:
+        has_project = s.scalar(select(db.Order.id).where(db.Order.source_ref == e.number)) is not None
+    return T.TemplateResponse(request, "enquiry.html", ctx(user, e=e, files=files, items=items, terms=terms, done=done, has_project=has_project, kind_name=KIND_NAMES.get(e.kind, e.kind),
                                                             steps=steps(e, bool(files)), kinds=KINDS,
                                                             status_name=STATUS_NAMES.get(e.status, e.status.title()), error=error,
                                                             max_mb=MAX_MB, file_types=FILE_TYPES, nav="new"))

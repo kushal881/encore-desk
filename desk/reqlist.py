@@ -74,7 +74,7 @@ def live_lines(s, enquiry_id):
 
 
 def snapshot(l):
-    return dict(area=l.area, serial=l.serial, text=l.text, size=l.size, unit=l.unit, qty=l.qty, kind=l.kind, tag=l.tag,
+    return dict(id=l.id, area=l.area, serial=l.serial, text=l.text, size=l.size, unit=l.unit, qty=l.qty, kind=l.kind, tag=l.tag,
                 model=l.model, note=l.note)
 
 
@@ -94,7 +94,50 @@ def confirm(number, user):
         s.add(db.ReqListRev(enquiry_id=e.id, rev=e.list_rev, lines=[snapshot(l) for l in lines], by=user.name[:120]))
         e.status = "confirmed"
         s.commit()
-        return e.list_rev
+        rev, number, kind = e.list_rev, e.number, e.kind
+    to_project(number, rev, kind, user)
+    return rev
+
+
+def to_project(number, rev, kind, user):
+    """v6 N6 (#262): Rev 1 makes the project (its products from the BOQ); a later revision goes through the quotation change
+    matrix like an Odoo quotation change, by drawing stage. Trading and OEM costing jobs have no drawings: no project."""
+    from .sources.enquiry import NO_DRAWING  # noqa: F401
+    if kind in ("trading", "oem"):
+        return None
+    from .app import load
+    from . import quotes
+    with db.Session() as s:
+        o = s.scalar(select(db.Order).where(db.Order.source_ref == number))
+    if o is None:
+        o = load(number)
+        with db.Session() as s:
+            od = s.get(db.Order, o.id)
+            od.needs_layout = kind == "office"
+            od.brief = "From enquiry %s, BOQ Rev %d." % (number, rev)
+            s.add(db.Message(order_id=o.id, who="desk", text="Project made from enquiry %s, BOQ Rev %d, confirmed by %s." % (number, rev, user.name)))
+            s.commit()
+        return o
+    quotes.check(number, why="BOQ Rev %d" % rev)
+    return o
+
+
+def brief_lines(number):
+    """BOQ lines per area, as layout brief lines ("12 ZEE linear 1200 x 600"): {area (lower case): [text]}."""
+    with db.Session() as s:
+        e = s.scalar(select(db.Enquiry).where(db.Enquiry.number == number))
+        if e is None:
+            return {}
+        rev = s.scalars(select(db.ReqListRev).where(db.ReqListRev.enquiry_id == e.id).order_by(db.ReqListRev.rev.desc())).first()
+    out = {}
+    for d in (rev.lines if rev else []):
+        if d.get("kind") != "item" or d.get("tag") in ("scope", "trading") or not d.get("qty"):
+            continue
+        what = (d.get("model") or d.get("text") or "").strip()
+        size = d.get("size") or ""
+        txt = "%g %s%s" % (d["qty"], what, (" " + size) if size and size not in what else "")
+        out.setdefault((d.get("area") or "").strip().lower(), []).append(txt)
+    return out
 
 
 def compare(old, new):
