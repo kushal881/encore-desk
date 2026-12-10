@@ -3061,3 +3061,6 @@ app.include_router(_rates)
 # v6 N9 (desk #265): costing rules and the sample workstation calculator
 from .costing import router as _costing  # noqa: E402
 app.include_router(_costing)
+# v6 N10 (desk #266): the enquiry's quotation
+from .enqquote import router as _enqquote  # noqa: E402
+app.include_router(_enqquote)
