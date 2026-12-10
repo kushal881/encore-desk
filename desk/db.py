@@ -1004,6 +1004,8 @@ class ReqLine(Base):
     checked: Mapped[bool] = mapped_column(Boolean, default=False)          # the line's checks were looked at
     removed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     by: Mapped[str] = mapped_column(String(120), default="")
+    cost: Mapped[float | None] = mapped_column(Float, nullable=True)      # v6 N9: factory cost per unit (purchase price for bought-out)
+    cost_how: Mapped[str] = mapped_column(String(120), default="")        # where the cost came from: calculator, drawing BOM, vendor rate...
 
 
 class ReqListRev(Base):
@@ -1042,6 +1044,22 @@ class RateChange(Base):
     old: Mapped[float | None] = mapped_column(Float, nullable=True)
     new: Mapped[float] = mapped_column(Float, default=0)
     by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Costing(Base):
+    """v6 N9 (desk #265): an approved costing of one BOQ revision, kept as approved with the rates it used. A BOQ change
+    after approval makes it out of date (boq_rev no longer the latest)."""
+    __tablename__ = "costing"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enquiry_id: Mapped[int] = mapped_column(ForeignKey("enquiry.id"), index=True)
+    boq_rev: Mapped[int] = mapped_column(Integer, default=0)
+    lines: Mapped[list] = mapped_column(JSON, default=list)
+    rates: Mapped[dict] = mapped_column(JSON, default=dict)
+    totals: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(20), default="approved")     # approved | waiting (needs the second approval)
+    approved_by: Mapped[str] = mapped_column(String(120), default="")
+    second_by: Mapped[str] = mapped_column(String(120), default="")
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
