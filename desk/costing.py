@@ -115,13 +115,14 @@ def sheet(number):
             why = "Not drawn yet"
         if why:
             opens.append("%s: %s" % (l.serial or l.text[:30], why))
-        rows.append(dict(id=l.id, serial=l.serial, area=l.area, text=l.model or l.text, tag=l.tag, qty=l.qty or 0, cost=l.cost, how=l.cost_how,
+        rows.append(dict(id=l.id, serial=l.serial, area=l.area, size=l.size, text=l.model or l.text, tag=l.tag, qty=l.qty or 0, cost=l.cost, how=l.cost_how,
                          amount=round(amt), why=why))
         factory += amt
     seats = sum(x["qty"] for x in rows if x["tag"] == "encore" and "workstation" in x["text"].lower())
     delivery = r["delivery_trip"] * max(1, -(-int(sum(x["qty"] for x in rows)) // 60)) if rows else 0
     install = r["install_ws"] * seats
     totals = quoted(factory, delivery, install, r)
+    totals.update(delivery=round(delivery), install=round(install))
     current = latest is not None and latest.boq_rev == e.list_rev
     return dict(e=e, rows=rows, totals=totals, opens=opens, latest=latest, current=current, rates=r)
 

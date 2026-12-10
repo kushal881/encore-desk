@@ -1063,6 +1063,24 @@ class Costing(Base):
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class EnqQuote(Base):
+    """v6 N10 (desk #266): one sent or drafted version of an enquiry's quotation. The quotation number stays; Ref goes
+    1, 2, 3... with each version (Kushal 4-Dec-2026). data = what the PDF was made from, kept as sent."""
+    __tablename__ = "enq_quote"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enquiry_id: Mapped[int] = mapped_column(ForeignKey("enquiry.id"), index=True)
+    number: Mapped[str] = mapped_column(String(40), default="")
+    ref: Mapped[int] = mapped_column(Integer, default=1)
+    date: Mapped[str] = mapped_column(String(20), default="")
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    pdf: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="draft")     # draft | sent | accepted | changes
+    sent_to: Mapped[str] = mapped_column(Text, default="")
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    answer: Mapped[str] = mapped_column(Text, default="")                # the client's acceptance or change request
+
+
 class StoredFile(Base):
     """A file the desk keeps in the private storage bucket (storage.py): where it was made on the desk's disk, and its
     name in the bucket. The disk copy is only a working copy; the bucket copy is the one kept."""

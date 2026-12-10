@@ -28,6 +28,6 @@
   </table></div></div>
   <form class="card" method="post" action="/enquiries/{{ e.number }}/costing/approve" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
     <span class="sub" style="flex-grow:1">Kushal or Sushil approves. Over Rs {{ '{:,}'.format(second_over) }} the other one approves too.</span>
-    <button class="btn" {{ 'disabled' if opens or not can_approve }}>Approve costing</button></form>
+    <button class="btn" {{ 'disabled' if opens or not can_approve }}>Approve costing</button>{% if latest and current and latest.status == 'approved' %} <a class="btn" href="/enquiries/{{ e.number }}/quotation">Make quotation</a>{% endif %}</form>
 </div>
 {% endblock %}
