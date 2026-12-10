@@ -24,7 +24,7 @@
       <div style="font-weight:600;font-size:16px;flex-grow:1">Client's files ({{ files|length }})</div>
       <form method="post" action="/enquiries/{{ e.number }}/read"><button class="btn" {{ 'disabled' if not files }}>Read files</button></form>
     </div>
-    <div class="sub small">Excel and CSV files are read now. PDFs, photos and CAD drawings come in the next updates.</div>
+    <div class="sub small">Excel, CSV and CAD plans (.dxf, .dwg) are read now. PDFs and photos come in the next updates.</div>
     {% if done %}<div class="sub" role="status" style="margin-top:6px;color:#0F5132">{{ done }}</div>{% endif %}
     <div class="scroll"><table>
       <tr><th>File</th><th>Type</th><th>Added</th><th></th></tr>
