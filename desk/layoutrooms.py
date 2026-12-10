@@ -170,6 +170,24 @@ def save_room(ref: str, rid: int, name: str = Form(None), site_w: str = Form(Non
     return _go(ref, "rooms", rid)
 
 
+def fill_from_boq(s, o, lay):
+    """v6 N6 (#262): a project made from an enquiry gets each room's brief from the BOQ lines of the area with the same name.
+    Only adds lines a room's brief does not already have. -> number of rooms filled."""
+    if getattr(o, "source", "") != "enquiry":
+        return 0
+    from .reqlist import brief_lines
+    by_area = brief_lines(o.source_ref)
+    n = 0
+    for r in s.scalars(select(db.LayoutRoom).where(db.LayoutRoom.layout_id == lay.id)):
+        want = by_area.get((r.name or "").strip().lower(), [])
+        have = {b.get("text") for b in (r.brief or [])}
+        new = [parse_line(t) for t in want if t not in have]
+        if new:
+            r.brief = list(r.brief or []) + new
+            n += 1
+    return n
+
+
 @router.post("/orders/{ref}/layout/rooms-ok")
 def rooms_ok(ref: str, user=User):
     """Every room has a name and a size: on to the brief. Rooms not site-verified are allowed, and shown as such."""
@@ -184,9 +202,11 @@ def rooms_ok(ref: str, user=User):
         x = s.get(db.Layout, lay.id)
         if reached(x) < 2:
             x.status = "brief"
+        filled = fill_from_boq(s, o, lay)
         n_ver = sum(1 for r in rows if r.verified)
         s.add(db.Message(order_id=o.id, who="desk", text="Layout rooms confirmed by %s: %d room%s, %d site-verified, %d with a different site size." % (
-            user.name, len(rows), "" if len(rows) == 1 else "s", n_ver, sum(1 for r in rows if differs(r)))))
+            user.name, len(rows), "" if len(rows) == 1 else "s", n_ver, sum(1 for r in rows if differs(r))) + (
+            " Brief filled from the BOQ for %d room%s." % (filled, "" if filled == 1 else "s") if filled else "")))
         s.commit()
     return _go(ref, "brief")
 

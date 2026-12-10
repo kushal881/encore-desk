@@ -22,7 +22,8 @@ T = Jinja2Templates(directory=os.path.join(os.path.dirname(os.path.abspath(__fil
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 T.env.filters["when"] = lambda d: d.replace(tzinfo=d.tzinfo or datetime.timezone.utc).astimezone(IST).strftime("%d %b %Y, %H:%M") if d else ""
 ODOO = OdooSource()
-SOURCE = Sources(ODOO if ODOO.configured else None, SampleSource())      # when Odoo is replaced, only this line changes
+from .sources.enquiry import EnquirySource  # noqa: E402  (v6 N6: a confirmed BOQ is read like a quotation)
+SOURCE = Sources(EnquirySource(), ODOO if ODOO.configured else None, SampleSource())      # when Odoo is replaced, only this line changes
 if auth.ON_SERVER and not os.environ.get("SECRET_KEY"):
     raise RuntimeError("SECRET_KEY must be set on the server")
 app.add_middleware(SessionMiddleware, secret_key=os.environ.get("SECRET_KEY") or secrets.token_urlsafe(32), https_only=auth.ON_SERVER, same_site="lax", max_age=12 * 3600)
