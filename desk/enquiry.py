@@ -28,11 +28,11 @@ KINDS = (("office", "Office layout", "A floor plan to furnish: layout, then prod
          ("oem", "OEM costing", "Someone else's product to cost and make in quantity"),
          ("trading", "Trading", "Bought and resold, such as cable trays: no drawings"))
 KIND_NAMES = {k: n for k, n, _ in KINDS}
-STATUS_NAMES = {"new": "New", "list": "BOQ read", "confirmed": "BOQ confirmed", "costed": "Costing approved", "quoted": "Quotation sent"}
+STATUS_NAMES = {"new": "New", "list": "BOQ read", "confirmed": "BOQ confirmed", "changed": "BOQ changed, confirm again", "costed": "Costing approved", "quoted": "Quotation sent"}
 # v6 N11 (#267): the steps every enquiry runs through, and the ones each type of job skips
 STEPS = ("Files", "BOQ", "Layout", "Drawings", "Costing", "Quotation", "Sent")
 SKIP = {"office": (), "boq": ("Layout",), "custom": ("Layout",), "oem": ("Layout", "Drawings"), "trading": ("Layout", "Drawings")}
-REACHED = {"new": 0, "list": 1, "confirmed": 2, "costed": 5, "quoted": 6}
+REACHED = {"new": 0, "list": 1, "changed": 1, "confirmed": 2, "costed": 5, "quoted": 6}
 
 
 def steps(e, has_files=True):

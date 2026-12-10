@@ -190,6 +190,13 @@ def list_page(request: Request, number: str, line: int = 0, show: str = "all", e
                                                             choices=products(sel.tag) if sel and sel.tag in ("encore", "bought") else [], nav="new"))
 
 
+def _edited(s, enquiry_id):
+    """A change after the BOQ was confirmed: it must be confirmed again (a new revision) before costing or drawings use it."""
+    e = s.get(db.Enquiry, enquiry_id)
+    if e.status not in ("new", "list"):
+        e.status = "changed"
+
+
 def _line(s, lid):
     l = s.get(db.ReqLine, lid)
     if l is None or l.removed_at:
@@ -223,6 +230,7 @@ def save_line(lid: int, tag: str = Form(""), model: str = Form(""), qty: str = F
             l.note = (note or "").strip()[:2000]
             l.checked = bool(checked) or l.checked
         l.by = user.name[:120]
+        _edited(s, l.enquiry_id)
         s.commit()
     nxt = "&line=%d" % lid
     return RedirectResponse("/enquiries/%s/list?show=%s%s&done=Saved" % (number, show, nxt), status_code=303)
@@ -244,7 +252,7 @@ def split_line(lid: int, qty: str = Form(""), area: str = Form(""), user=User):
         n = db.ReqLine(enquiry_id=l.enquiry_id, rev=l.rev, no=l.no, kind=l.kind, area=(area or l.area)[:200], serial=l.serial, text=l.text,
                        size=l.size, unit=l.unit, qty=q, file_id=l.file_id, where=l.where, picture=l.picture, flags=l.flags, tag=l.tag,
                        model=l.model, checked=l.checked, by=user.name[:120])
-        s.add(n); s.commit()
+        s.add(n); _edited(s, l.enquiry_id); s.commit()
         nid = n.id
     return RedirectResponse("/enquiries/%s/list?line=%d&done=Split" % (number, nid), status_code=303)
 
@@ -256,6 +264,7 @@ def remove_line(lid: int, user=User):
         l = _line(s, lid)
         number = s.get(db.Enquiry, l.enquiry_id).number
         l.removed_at, l.by = db.now(), user.name[:120]
+        _edited(s, l.enquiry_id)
         s.commit()
     return RedirectResponse("/enquiries/%s/list?done=Line removed" % number, status_code=303)
 
@@ -274,7 +283,7 @@ def add_line(number: str, area: str = Form(""), text: str = Form(""), qty: str =
             q = None
         l = db.ReqLine(enquiry_id=e.id, rev=e.list_rev, no=last + 1, kind="item", area=area.strip()[:200], text=text.strip(), size=size.strip()[:120],
                        qty=q, tag=auto_tag(text), where="Added by %s" % user.name, by=user.name[:120])
-        s.add(l); s.commit()
+        s.add(l); _edited(s, e.id); s.commit()
         lid = l.id
     return RedirectResponse("/enquiries/%s/list?line=%d&done=Line added" % (number, lid), status_code=303)
 
