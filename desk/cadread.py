@@ -2,13 +2,17 @@
 
 Rules, not guesses: every furniture block placed on the plan is counted by room, with its size from the block and a small
 picture of it. A block is named by the words in its block name or layer (workstation, chair, storage...). A block the rules
-cannot name is still listed, under its own block name, with a check "Name this block". Doors, windows, columns, title
+cannot name is still listed, under its own block name, with a check "Name this block". Part 2 (Kushal 11-Dec build): when
+the AI key is set, the blocks the rules could not name are sent to the AI in one call (block name, layer, size, picture); its
+name goes on the line with "Named by the AI from the block drawing: check it" (and "not sure" when it is not), and a block it
+thinks is not furniture is kept with "The AI thinks this is not furniture: remove it if so". Nothing is dropped; without
+the key, or when the AI fails, the line stays as before with "Name this block". Doors, windows, columns, title
 blocks and the like are left out. Rooms come from the layout tool's plan reader (plan.read_dxf); when it can't find rooms
 the whole plan is one area.
 
 read(path, name, work_dir) -> [dict(kind, area, serial, text, size, unit, qty, where, picture_data, flags)] like boqread."""
 import io, os, re
-from . import plan
+from . import assistant, plan
 from .boqread import NotReadable
 
 # A block is what the first row whose words its block name (or else its layer) contains says. "" = not furniture.
@@ -118,5 +122,38 @@ def read(path, name, work_dir):
         pic = _picture(g["ref"])
         out.append(dict(kind="item", area=area, serial="", text=text if g["named"] else blk, size="%d x %d mm" % (w, d), unit="Nos",
                         qty=float(g["qty"]), where="%s, block %s, layer %s" % (name, blk, g["layer"]),
-                        picture_data=(pic, "png") if pic else None, flags=flags))
+                        picture_data=(pic, "png") if pic else None, flags=flags, _block=blk, _layer=g["layer"]))
+    _ai_names([l for l in out if "Name this block" in l["flags"]])
+    for l in out:
+        l.pop("_block"); l.pop("_layer")
     return out
+
+
+AI_MAX = 30                                          # blocks per plan sent to the AI; the rest keep "Name this block"
+
+
+def _ai_names(lines):
+    """Part 2: one AI call names the blocks the rules could not (the same block in two rooms is asked once)."""
+    if not lines or not assistant.configured():
+        return
+    uniq = list(dict.fromkeys(l["_block"] for l in lines))[:AI_MAX]
+    first = {b: next(l for l in lines if l["_block"] == b) for b in uniq}
+    try:
+        got = assistant.block_names([dict(block=b, layer=first[b]["_layer"], size=first[b]["size"],
+                                          png=(first[b]["picture_data"] or (None,))[0]) for b in uniq])
+    except RuntimeError as x:
+        for l in lines:
+            l["flags"].append("The AI could not name it (%s)" % x)
+        return
+    names = dict(zip(uniq, got))
+    for l in lines:
+        n = names.get(l["_block"])
+        if not n or not n["name"]:
+            continue
+        l["flags"].remove("Name this block")
+        if not n["furniture"]:
+            l["flags"].append("The AI thinks this is not furniture (%s): remove it if so" % (n["why"] or n["name"]))
+        else:
+            l["text"] = n["name"]
+            l["flags"].append("Named by the AI from the block drawing (block %s): check it" % l["_block"] +
+                              ("" if n["sure"] else ". The AI is not sure: %s" % (n["why"] or "look at the picture")))

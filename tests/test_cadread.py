@@ -72,3 +72,42 @@ def test_enquiry_reads_plan_twice():
         assert {l.tag for l in lines if l.text == "Chair"} == {"bought"}
         assert all(l.picture and os.path.exists(l.picture) for l in lines)
     assert "Name this block" in c.get("/enquiries/%s/list" % n).text
+
+
+def test_ai_names_unknown_blocks(monkeypatch):
+    """Part 2: the AI names the blocks the rules could not; nothing dropped; unsure and not-furniture said on the line."""
+    from desk import assistant
+    p = furnished(os.path.join(D, "ai.dxf"))
+    doc = ezdxf.readfile(p); m = doc.modelspace()
+    fx = doc.blocks.new("ZZ-9"); fx.add_lwpolyline([(0, 0), (900, 0), (900, 900), (0, 900)], close=True)
+    m.add_blockref("ZZ-9", (8800, 4500), dxfattribs={"layer": "A-FURN"}); doc.saveas(p)
+    asked = []
+    def names(blocks):
+        asked.append([b["block"] for b in blocks]); assert all(b["png"] for b in blocks)
+        return [dict(name="Manager table" if b["block"] == "BLK-77A" else "Floor box", furniture=b["block"] == "BLK-77A",
+                     sure=False, why="looks like a desk with a return") for b in blocks]
+    monkeypatch.setattr(assistant, "configured", lambda: True)
+    monkeypatch.setattr(assistant, "block_names", names)
+    rows = cadread.read(p, "ai.dxf", D)
+    assert asked == [["BLK-77A", "ZZ-9"]]                                     # one call, each block once
+    t = next(r for r in rows if r["text"] == "Manager table")
+    assert t["size"] == "1800 x 900 mm" and "Name this block" not in t["flags"]
+    assert any("Named by the AI" in f and "not sure" in f for f in t["flags"])
+    z = next(r for r in rows if "ZZ-9" in r["where"])
+    assert z["text"] == "ZZ-9" and any("not furniture" in f for f in z["flags"])   # kept, never dropped
+    assert got_named(rows)
+
+
+def got_named(rows):
+    return {r["text"] for r in rows} >= {"Workstation", "Chair"}                   # rule-named lines untouched
+
+
+def test_ai_failure_keeps_name_this_block(monkeypatch):
+    from desk import assistant
+    monkeypatch.setattr(assistant, "configured", lambda: True)
+    def boom(blocks):
+        raise RuntimeError("The assistant is busy")
+    monkeypatch.setattr(assistant, "block_names", boom)
+    rows = cadread.read(furnished(os.path.join(D, "f.dxf")), "f.dxf", D)
+    odd = next(r for r in rows if r["text"] == "BLK-77A")
+    assert odd["flags"] == ["Name this block", "The AI could not name it (The assistant is busy)"]
