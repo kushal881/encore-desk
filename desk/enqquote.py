@@ -102,12 +102,14 @@ def make(number, form, user):
             s.add(q)
         data["number"] = data["number"].strip()
         data["reference"] = str(q.ref)
+        from . import quoteedit
+        data["items"] = quoteedit.carry(last.data if last is not None else None, data["items"])   # edits of the version before stay
         q.number, q.date, q.data, q.by, q.status = data["number"], data["date"], data, user.name[:120], "draft"
         s.flush()
         folder = os.path.join(engines.FILES, "enquiries", str(e.id), "Quotation")
         os.makedirs(folder, exist_ok=True)
         q.pdf = os.path.join(folder, "Encore Quotation - %s Ref %d - %s.pdf" % (data["number"], q.ref, re.sub(r'[<>:"/\\|?*]', "", e.client_name)))
-        quotepdf.build(data, q.pdf)
+        quotepdf.build(quoteedit.for_pdf(data), q.pdf)
         s.commit(); s.refresh(q); s.expunge(q)
     return q
 
@@ -123,6 +125,9 @@ def send(number, qid, to, user, base=""):
         q = s.get(db.EnqQuote, qid)
         if q is None or q.enquiry_id != e.id or q.status != "draft":
             raise HTTPException(400, "Only the latest draft can be sent")
+        from . import quoteedit
+        if quoteedit.waiting(q.id):
+            raise HTTPException(400, "A rate, discount or price change is waiting for Kushal or Sushil: it can be sent after they decide")
         link = "%s/portal/quotation/%s" % ((base or os.environ.get("DESK_URL", "")).rstrip("/"), token(q.id, to[0]))
         body = ("Dear %s,\n\nPlease find attached our quotation %s (Ref %d) for %s.\n\nYou can accept it, or tell us what to change, "
                 "on this secure page:\n%s\n\nYou can also reply to this email.\n\n"
@@ -171,7 +176,11 @@ def page(request: Request, number: str, error: str = "", done: str = "", user=Us
         lock = x.detail
     last = rows[-1] if rows else None
     form = (last.data or {}) if last else {}
+    from . import quoteedit
+    items = [quoteedit.norm(dict(it)) for it in ((last.data or {}).get("items", []) if last else [])]
     return T.TemplateResponse(request, "enqquote.html", ctx(user, e=e, rows=rows, last=last, lock=lock, form=form, error=error, done=done,
+                                                             items=items, chatter=quoteedit.chatter(e.id), boss=quoteedit.is_boss(user),
+                                                             n_waiting=quoteedit.waiting(last.id) if last else 0,
                                                              totals={r.id: quotepdf.totals(r.data) for r in rows if r.data}, nav="new"))
 
 

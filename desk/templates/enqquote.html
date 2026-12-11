@@ -25,6 +25,45 @@
     <span style="flex-grow:1"><b>The client's answer</b> <span class="sub small">when they reply by email or phone; the email also has a link where they can answer online</span></span>
     <input name="note" placeholder="What they said" style="flex:1 1 220px"><button class="sm" name="what" value="changes">Changes asked</button><button class="btn sm" name="what" value="accepted">Accepted</button></form>
   {% endif %}
+  {% if last and last.status == 'draft' and items %}
+  {# v6 (Kushal 11-Dec-2026): quick edits on the draft. Quantity, description, picture: saved at once. A rate below the list
+     price, any discount and a list price change go to Kushal or Sushil unless they make it. #}
+  <div class="card" id="lines"><b>Change Ref {{ last.ref }} before sending</b>
+    <span class="sub small" style="display:block">Quantity, description and picture change at once. {% if boss %}Your rate, discount and price changes apply at once.{% else %}A rate below the list price, any discount and a new list price go to Kushal or Sushil first.{% endif %} Every change is in the chatter, with Undo.</span>
+    {% if n_waiting %}<div class="tag" style="background:#FDF1E2;color:#9A4508;margin-top:6px">{{ n_waiting }} change{{ 's' if n_waiting > 1 }} waiting for approval: sending is held</div>{% endif %}
+    {% for it in items %}
+    <form method="post" enctype="multipart/form-data" action="/enquiries/{{ e.number }}/quotation/{{ last.id }}/line/{{ loop.index0 }}" style="display:grid;grid-template-columns:90px 1fr;gap:10px;border-top:1px solid #E3E1DA;padding-top:10px;margin-top:10px">
+      <div><b>Product {{ loop.index }}</b>{% if it.image %}<img src="/enquiries/quotations/{{ last.id }}/picture/{{ loop.index0 }}" alt="Picture of product {{ loop.index }}" style="width:86px;height:70px;object-fit:contain;display:block;margin-top:4px">{% endif %}
+        <label class="sub small">Picture<input type="file" name="picture" accept=".jpg,.jpeg,.png" style="width:86px"></label></div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <label class="sub small">Description (first line is the name)<textarea name="text" rows="2" style="width:100%">{{ ([it.name] + (it.details or []))|join('\n') }}</textarea></label>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
+          <label class="sub small">Quantity<br><input name="qty" inputmode="decimal" value="{{ '%g'|format(it.qty) }}" style="width:80px"></label>
+          <label class="sub small">Rate (Rs)<br><input name="rate" inputmode="decimal" value="{{ '%.2f'|format(it.base_rate) }}" style="width:110px"></label>
+          <label class="sub small">Discount %<br><input name="disc" inputmode="decimal" value="{{ '%g'|format(it.disc or 0) }}" style="width:70px"></label>
+          <label class="sub small">List price (Rs)<br><input name="price" inputmode="decimal" value="{{ '%.2f'|format(it.list_rate) }}" style="width:110px" title="{{ 'Change the list price' if boss else 'Propose a new list price to Kushal or Sushil' }}"></label>
+          <span class="sub small">Net Rs {{ '{:,.2f}'.format(it.rate) }} each</span>
+          <input name="note" placeholder="Why (for approvals)" style="flex:1 1 140px"><button class="sm">Save product {{ loop.index }}</button></div></div>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if last %}
+  <div class="card" id="chatter"><b>Chatter</b> <span class="sub small">every change and note on this quotation</span>
+    <form method="post" action="/enquiries/{{ e.number }}/quotation/{{ last.id }}/note" style="display:flex;gap:8px;margin:8px 0"><input name="text" placeholder="Write a note" aria-label="Note" style="flex:1"><button class="sm">Add note</button></form>
+    {% for x, ref, words in chatter %}
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid #E3E1DA;padding:6px 0">
+      <span style="flex:1 1 300px"><b>{{ x.by }}</b> <span class="sub small">{{ x.at.strftime('%d %b %H:%M') }} · Ref {{ ref }}</span><br>{{ words }}{% if x.note and x.kind != 'note' %} <span class="sub small">({{ x.note }})</span>{% endif %}</span>
+      {% if x.kind != 'note' %}<span class="tag" style="{{ 'background:#FDF1E2;color:#9A4508' if x.status == 'waiting' else '' }}">{{ {'done':'Done','waiting':'Waiting for Kushal / Sushil','approved':'Approved by ' ~ x.decided_by,'rejected':'Rejected by ' ~ x.decided_by,'withdrawn':'Withdrawn','undone':'Undone'}.get(x.status, x.status) }}</span>{% endif %}
+      {% if last.status == 'draft' and ref == last.ref %}
+        {% if x.status == 'waiting' and boss %}<form method="post" action="/enquiries/{{ e.number }}/quotation/edits/{{ x.id }}/approve" style="display:inline"><button class="btn sm">Approve</button></form><form method="post" action="/enquiries/{{ e.number }}/quotation/edits/{{ x.id }}/reject" style="display:inline"><button class="sm">Reject</button></form>
+        {% elif x.status == 'waiting' and x.by == user.name %}<form method="post" action="/enquiries/{{ e.number }}/quotation/edits/{{ x.id }}/withdraw" style="display:inline"><button class="sm">Withdraw</button></form>{% endif %}
+        {% if x.status in ('done', 'approved') and x.kind != 'note' %}<form method="post" action="/enquiries/{{ e.number }}/quotation/edits/{{ x.id }}/undo" style="display:inline"><button class="sm">Undo</button></form>{% endif %}
+      {% endif %}
+    </div>
+    {% else %}<div class="sub small">No changes or notes yet.</div>{% endfor %}
+  </div>
+  {% endif %}
   {% if not lock and (not last or last.status != 'accepted') %}
   <details class="card" {{ 'open' if not rows or (last and last.status in ('sent', 'changes')) }}><summary><b>{{ 'Make Ref %d'|format((last.ref + 1) if last and last.status != 'draft' else (last.ref if last else 1)) }}</b> <span class="sub small">from the approved costing, today's date</span></summary>
     <form method="post" action="/enquiries/{{ e.number }}/quotation/make" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;max-width:620px">

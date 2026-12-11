@@ -3064,3 +3064,5 @@ app.include_router(_costing)
 # v6 N10 (desk #266): the enquiry's quotation
 from .enqquote import router as _enqquote  # noqa: E402
 app.include_router(_enqquote)
+from .quoteedit import router as _quoteedit  # noqa: E402  v6 (Kushal 11-Dec-2026): quick edits and chatter on the quotation
+app.include_router(_quoteedit)
