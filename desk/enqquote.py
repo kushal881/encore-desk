@@ -5,13 +5,16 @@
   A draft not yet sent is simply made again.
 - Not our scope lines are listed as exclusions; the client's terms we except are listed with our wording.
 - Nothing goes to the client without the user confirming (Kushal 8-Dec-2026). The PDF goes by email from info@.
-- The client's answer (accepted, or changes asked) is recorded; the portal answer comes with the next part."""
+- The client's answer (accepted, or changes asked) is recorded by staff, or given by the client online (part 2): the email
+  carries a personal link to /portal/quotation/<token> for that Ref only (signed, 60 days). Only the latest sent Ref can be
+  answered, once; an older Ref shows which Ref replaced it. The answer goes on the staff bell until someone opens it."""
 import datetime, os, re
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from urllib.parse import quote
 from . import db, engines, issuing
+from itsdangerous import BadSignature, SignatureExpired
 from .app import T, User, ctx
 from . import costing as costing_mod
 from . import quotepdf
@@ -108,7 +111,7 @@ def make(number, form, user):
     return q
 
 
-def send(number, qid, to, user):
+def send(number, qid, to, user, base=""):
     """Emails the draft to the client after the user confirmed. -> the EnqQuote."""
     _need(user)
     to = [x.strip() for x in re.split(r"[,; ]+", to or "") if x.strip()]
@@ -119,8 +122,10 @@ def send(number, qid, to, user):
         q = s.get(db.EnqQuote, qid)
         if q is None or q.enquiry_id != e.id or q.status != "draft":
             raise HTTPException(400, "Only the latest draft can be sent")
-        body = ("Dear %s,\n\nPlease find attached our quotation %s (Ref %d) for %s.\n\nFor any change, reply to this email.\n\n"
-                "Regards,\n%s\nEncore Prime Furniture" % (e.contact or "Sir / Madam", q.number, q.ref, e.site or "your project", user.name))
+        link = "%s/portal/quotation/%s" % ((base or os.environ.get("DESK_URL", "")).rstrip("/"), token(q.id, to[0]))
+        body = ("Dear %s,\n\nPlease find attached our quotation %s (Ref %d) for %s.\n\nYou can accept it, or tell us what to change, "
+                "on this secure page:\n%s\n\nYou can also reply to this email.\n\n"
+                "Regards,\n%s\nEncore Prime Furniture" % (e.contact or "Sir / Madam", q.number, q.ref, e.site or "your project", link, user.name))
         try:
             issuing.send(to, [], "Quotation %s Ref %d - Encore Prime Furniture" % (q.number, q.ref), body, q.pdf, os.path.basename(q.pdf))
         except RuntimeError as x:
@@ -143,6 +148,7 @@ def answer(number, qid, what, note, user):
         if q is None or q.enquiry_id != e.id or q.status != "sent":
             raise HTTPException(400, "Only a sent quotation can be answered")
         q.status, q.answer = what, ("%s (recorded by %s)" % ((note or "").strip() or "Accepted", user.name))[:2000]
+        q.answer_by, q.answer_at, q.seen_at = user.name[:200], db.now(), db.now()
         s.commit()
 
 
@@ -152,6 +158,12 @@ def page(request: Request, number: str, error: str = "", done: str = "", user=Us
     with db.Session() as s:
         e = _enq(s, number); s.expunge(e)
     rows = versions(e.id)
+    online = [r for r in rows if r.answer_by.startswith("client:") and r.seen_at is None]
+    if online:
+        with db.Session() as s:
+            for r in online:
+                s.get(db.EnqQuote, r.id).seen_at = db.now()
+            s.commit()
     try:
         approved_costing(number); lock = ""
     except HTTPException as x:
@@ -187,9 +199,10 @@ def pdf(request: Request, qid: int, user=User):
 
 
 @router.post("/enquiries/{number}/quotation/{qid}/send")
-def send_post(number: str, qid: int, to: str = Form(""), user=User):
+def send_post(request: Request, number: str, qid: int, to: str = Form(""), user=User):
+    from . import portal
     try:
-        q = send(number, qid, to, user)
+        q = send(number, qid, to, user, portal.base_url(request))
     except HTTPException as x:
         if x.status_code in (403, 404):
             raise
@@ -206,3 +219,80 @@ def answer_post(number: str, qid: int, what: str = Form(""), note: str = Form(""
             raise
         return RedirectResponse("/enquiries/%s/quotation?error=%s" % (number, quote(x.detail)), status_code=303)
     return RedirectResponse("/enquiries/%s/quotation?done=Recorded" % number, status_code=303)
+
+
+# ---- v6 N10 part 2: the client answers online -------------------------------------------------------------------------
+LINK_DAYS = 60
+
+
+def token(qid, email):
+    from . import portal
+    return portal._ser("enq-quote").dumps(dict(q=qid, e=(email or "").strip().lower()))
+
+
+def _from_token(tok):
+    """-> (EnqQuote, Enquiry, email, latest sent Ref of that enquiry) or HTTPException 404 with plain words."""
+    from . import portal
+    try:
+        d = portal._ser("enq-quote").loads(tok, max_age=LINK_DAYS * 86400)
+    except SignatureExpired:
+        raise HTTPException(404, "This link has expired. Please ask your Encore sales person to send the quotation again.")
+    except BadSignature:
+        raise HTTPException(404, "This link is not valid.")
+    with db.Session() as s:
+        q = s.get(db.EnqQuote, int(d.get("q", 0)))
+        if q is None or q.status == "draft":
+            raise HTTPException(404, "This quotation is not available.")
+        e = s.get(db.Enquiry, q.enquiry_id)
+        latest = s.scalars(select(db.EnqQuote).where(db.EnqQuote.enquiry_id == q.enquiry_id, db.EnqQuote.status != "draft")
+                           .order_by(db.EnqQuote.ref.desc())).first()
+        s.expunge_all()
+    return q, e, d.get("e", ""), latest
+
+
+def _client_page(request, q, e, email, latest, done="", error=""):
+    t = quotepdf.totals(q.data) if q.data else dict(untaxed=0, gst=0, total=0)
+    return T.TemplateResponse(request, "portal/quotation.html", dict(email="", client=e.client_name, q=q, e=e, who=email, t=t,
+                              items=(q.data or {}).get("items", []), replaced=latest.ref if latest and latest.id != q.id else 0,
+                              open=q.status == "sent" and latest is not None and latest.id == q.id, done=done, error=error,
+                              tok=request.path_params["tok"]))
+
+
+@router.get("/portal/quotation/{tok}", response_class=HTMLResponse)
+def client_view(request: Request, tok: str, done: str = "", error: str = ""):
+    q, e, email, latest = _from_token(tok)
+    return _client_page(request, q, e, email, latest, done, error)
+
+
+@router.get("/portal/quotation/{tok}/pdf")
+def client_pdf(request: Request, tok: str):
+    q, e, email, latest = _from_token(tok)
+    from . import storage
+    return storage.serve(request, q.pdf, os.path.basename(q.pdf), who="client " + email)
+
+
+@router.post("/portal/quotation/{tok}/answer")
+def client_answer(request: Request, tok: str, what: str = Form(""), name: str = Form(""), note: str = Form(""), agree: str = Form("")):
+    q, e, email, latest = _from_token(tok)
+    name = " ".join((name or "").split())[:120]
+    note = (note or "").strip()[:2000]
+    back = lambda **k: RedirectResponse("/portal/quotation/%s?%s" % (tok, "&".join("%s=%s" % (a, quote(b)) for a, b in k.items())), status_code=303)
+    if not (q.status == "sent" and latest is not None and latest.id == q.id):
+        return back(error="This quotation can no longer be answered here.")
+    if what not in ("accepted", "changes"):
+        return back(error="Choose Accept or Ask for changes.")
+    if not name:
+        return back(error="Please write your name.")
+    if what == "accepted" and not agree:
+        return back(error="Please tick the box to accept the quotation.")
+    if what == "changes" and not note:
+        return back(error="Please write what you would like changed.")
+    with db.Session() as s:
+        x = s.get(db.EnqQuote, q.id)
+        if x.status != "sent":                                        # answered in the meantime (another tab, or staff)
+            return back(error="This quotation was already answered.")
+        x.status = what
+        x.answer = ("Accepted online" if what == "accepted" else note) + (" (%s)" % note if what == "accepted" and note else "")
+        x.answer_by, x.answer_at, x.seen_at = ("client: %s <%s>" % (name, email))[:200], db.now(), None
+        s.commit()
+    return back(done="Thank you. Your acceptance has been sent to Encore." if what == "accepted" else "Thank you. Encore will send you a revised quotation.")
