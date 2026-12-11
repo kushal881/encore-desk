@@ -1,0 +1,43 @@
+{% extends "portal/base.html" %}
+{% block title %}Quotation {{ q.number }}{% endblock %}
+{% block body %}
+<div class="card">
+  <div class="row"><h1 style="margin-right:auto">Quotation {{ q.number }} · Ref {{ q.ref }}</h1>
+  {% if q.status == 'accepted' %}<span class="tag ok">Accepted</span>{% elif q.status == 'changes' %}<span class="tag ask">Changes asked</span>{% elif not replaced %}<span class="tag info">Waiting for your answer</span>{% endif %}{% if replaced %}<span class="tag dim">Replaced by Ref {{ replaced }}</span>{% endif %}</div>
+  <div class="sub">{{ e.client_name }}{% if e.site %} · {{ e.site }}{% endif %} · {{ q.date }}</div>
+  {% if done %}<div class="okmsg">{{ done }}</div>{% endif %}
+  {% if error %}<div class="err">{{ error }}</div>{% endif %}
+  {% if replaced %}<div class="sub">A newer version (Ref {{ replaced }}) was sent to you. Please use the link in that email.</div>{% endif %}
+</div>
+<div class="tiles"><div class="tile"><span class="sub">Before GST</span><b>₹{{ '{:,.0f}'.format(t.untaxed) }}</b></div><div class="tile"><span class="sub">GST</span><b>₹{{ '{:,.0f}'.format(t.gst) }}</b></div><div class="tile"><span class="sub">Total</span><b>₹{{ '{:,.0f}'.format(t.total) }}</b></div></div>
+<div class="card">
+  <div class="row"><h2 style="margin-right:auto">Products</h2><a class="btn sec" href="/portal/quotation/{{ tok }}/pdf">Download the PDF</a></div>
+  <div class="tw"><table><tr><th>#</th><th>Product</th><th>Qty</th></tr>
+  {% for i in items %}<tr><td>{{ loop.index }}</td><td>{{ i.name }}{% if i.details %}<div class="sub small">{{ i.details }}</div>{% endif %}</td><td>{{ '%g'|format(i.qty) }} {{ i.unit }}</td></tr>{% endfor %}
+  </table></div>
+  <div class="sub small">Rates, terms and bank details are in the PDF.</div>
+</div>
+{% if q.status in ('accepted', 'changes') %}
+<div class="card"><h2>Your answer</h2><div>{{ q.answer }}</div><div class="sub small">{{ q.answer_by.replace('client: ', '') if q.answer_by.startswith('client:') else 'Recorded by Encore' }}</div></div>
+{% elif open %}
+<div class="card">
+  <h2>Accept the quotation</h2>
+  <form method="post" action="/portal/quotation/{{ tok }}/answer" class="f" style="gap:10px">
+    <input type="hidden" name="what" value="accepted">
+    <div class="f"><label for="n1">Your name</label><input id="n1" name="name" required autocomplete="name"></div>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" name="agree" value="1" style="width:auto;min-height:auto"> I accept quotation {{ q.number }} Ref {{ q.ref }} as in the PDF</label>
+    <div class="f"><label for="n3">A note (optional)</label><textarea id="n3" name="note" placeholder="PO number, delivery date, contact on site"></textarea></div>
+    <div><button class="btn">Accept</button></div>
+  </form>
+</div>
+<div class="card">
+  <h2>Ask for changes</h2>
+  <form method="post" action="/portal/quotation/{{ tok }}/answer" class="f" style="gap:10px">
+    <input type="hidden" name="what" value="changes">
+    <div class="f"><label for="n2">Your name</label><input id="n2" name="name" required autocomplete="name"></div>
+    <div class="f"><label for="n4">What should change?</label><textarea id="n4" name="note" required placeholder="Quantities, sizes, finishes, products to add or remove"></textarea></div>
+    <div><button class="btn ask">Send my changes</button></div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}
