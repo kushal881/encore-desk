@@ -47,7 +47,7 @@ def test_locked_until_confirmed_and_costed():
     assert "Still%20open" in r.headers["location"]
     c.post("/enquiries/lines/%d/cost" % lid, data=dict(cost="1,000"))
     sh = costing.sheet(n)
-    assert not sh["opens"] and sh["totals"]["factory"] == 12000 and sh["totals"]["total"] == 12000 + 3600 + 2400 + 3500
+    assert not sh["opens"] and sh["totals"]["factory"] == 12000 and sh["totals"]["total"] == 12000 + 3600 + 3120 + 3500
     page = c.get("/enquiries/%s/costing" % n).text
     assert "Quoted, before GST" in page and "Approve costing" in page
     r = c.post("/enquiries/%s/costing/approve" % n, follow_redirects=False)

@@ -53,7 +53,7 @@ def test_make_revise_send_answer():
         q = s.query(db.EnqQuote).one()
         assert q.ref == 1 and q.status == "draft" and os.path.exists(q.pdf)
         d = q.data
-    assert d["intra_state"] and d["items"][0]["rate"] == 1500 and d["exclusions"] == ["Wall panelling"]
+    assert d["intra_state"] and d["items"][0]["rate"] == 1560 and d["exclusions"] == ["Wall panelling"]
     assert d["term_exceptions"][0][1] == "As per Encore warranty, 1 year"
     text = fitz.open(q.pdf)[0].get_text() + "".join(p.get_text() for p in fitz.open(q.pdf))
     for w in ("QUOTATION", "Q-2026-12-601", "Reference No. - 1", "CGST", "Cable tray 200 mm", "Not in our scope", "Wall panelling", "Bank Details"):

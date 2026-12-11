@@ -22,11 +22,18 @@ def sheets(area_mm2, board):
 
 
 def quoted(factory, delivery=0.0, install=0.0, r=None):
+    """Kushal's rule (10-Dec-2026): price = factory + margin; quoted = price + the negotiation buffer on the price; the
+    lowest he can go = the price. Delivery and installation at cost on top. Percentages from the Rates master."""
     r = r or rates.table()
     margin = factory * r["margin_pct"] / 100
-    disc = factory * r["discount_pct"] / 100
+    disc = (factory + margin) * r["discount_pct"] / 100
     return dict(factory=round(factory), margin=round(margin), discount=round(disc), site=round(delivery + install),
-                total=round(factory + margin + disc + delivery + install))
+                total=round(factory + margin + disc + delivery + install), lowest=round(factory + margin + delivery + install))
+
+
+def up(r):
+    """factory cost each -> quoted rate each (margin, then the negotiation buffer)."""
+    return (1 + r.get("margin_pct", 30) / 100) * (1 + r.get("discount_pct", 20) / 100)
 
 
 def workstation(seats, width=1200, depth=600, b2b=True, screen="pinup", pedestal=True, r=None):
@@ -109,14 +116,19 @@ def sheet(number):
     for l in lines:
         amt = (l.cost or 0) * (l.qty or 0)
         why = ""
+        det = l.cost_detail or {}
         if l.cost is None:
             why = "No cost yet"
+        elif det.get("opens"):
+            why = "Open in the drawing's costing"
+            for o in det["opens"]:
+                opens.append("%s: %s" % (l.serial or l.text[:30], o))
         elif l.tag in ("encore", "custom") and order is not None and not drawn.get("boq-%d" % l.id):
             why = "Not drawn yet"
-        if why:
+        if why and why != "Open in the drawing's costing":
             opens.append("%s: %s" % (l.serial or l.text[:30], why))
         rows.append(dict(id=l.id, serial=l.serial, area=l.area, size=l.size, text=l.model or l.text, tag=l.tag, qty=l.qty or 0, cost=l.cost, how=l.cost_how,
-                         amount=round(amt), why=why))
+                         amount=round(amt), why=why, detail=det or None))
         factory += amt
     seats = sum(x["qty"] for x in rows if x["tag"] == "encore" and "workstation" in x["text"].lower())
     delivery = r["delivery_trip"] * max(1, -(-int(sum(x["qty"] for x in rows)) // 60)) if rows else 0
@@ -140,10 +152,63 @@ def set_cost(lid, value, how, user):
         l = s.get(db.ReqLine, lid)
         if l is None or l.removed_at:
             raise HTTPException(404, "This line is not there any more")
-        l.cost, l.cost_how = v, (how or "Entered by %s" % user.name)[:120]
+        l.cost, l.cost_how, l.cost_detail = v, (how or "Entered by %s" % user.name)[:120], None
         number = s.get(db.Enquiry, l.enquiry_id).number
         s.commit()
     return number
+
+
+AUTO = "From drawing "
+
+
+def drawn_lines(e_id, number):
+    """{req line id: latest issued Revision} for the enquiry's lines that have a drawing."""
+    with db.Session() as s:
+        order = s.scalar(select(db.Order).where(db.Order.source_ref == number))
+        out = {}
+        if order is not None:
+            for ol in order.lines:
+                if ol.source_line.startswith("boq-") and ol.revisions and not ol.cancelled_at:
+                    out[int(ol.source_line[4:])] = ol.revisions[-1]
+        s.expunge_all()
+    return out
+
+
+def auto_cost(number, user, force=False, edir=None):
+    """v6 N9 part 3 (#299): every drawn line costed from its latest drawing's engine BOM x the rates (rules, no AI).
+    A cost typed by hand is kept unless force. -> dict(done=[serials], kept=[...], failed=[(serial, reason)])."""
+    from . import bomcost, engines
+    if user.role == "production":
+        raise HTTPException(403, "Costing is not open to production")
+    r = rates.table()
+    with db.Session() as s:
+        e = _enq(s, number); s.expunge(e)
+    revs = drawn_lines(e.id, number)
+    res = dict(done=[], kept=[], failed=[])
+    with db.Session() as s:
+        lines = [l for l in s.scalars(select(db.ReqLine).where(db.ReqLine.enquiry_id == e.id)) if not l.removed_at and l.kind == "item"]
+        for l in lines:
+            rv = revs.get(l.id)
+            name = l.serial or l.text[:30]
+            if rv is None:
+                continue
+            if l.cost is not None and not (l.cost_how or "").startswith(AUTO) and not force:
+                res["kept"].append(name); continue
+            sp = dict(rv.spec or {})
+            if not sp.get("model"):
+                res["failed"].append((name, "the drawing has no product file")); continue
+            try:
+                path = engines.bom({rv.number: sp}, "costing/%s/line%d-%s.xlsx" % (e.id, l.id, rv.rev), edir=edir, client=e.client_name or "Client")
+                c = bomcost.cost(bomcost.read(path), l.qty or 1, r)
+            except Exception as x:                                        # noqa: BLE001 -- shown on the line in plain words
+                res["failed"].append((name, str(x)[:200])); continue
+            l.cost = c["each"]
+            l.cost_how = ("%s%s Rev %s" % (AUTO, rv.number, rv.rev))[:120]
+            l.cost_detail = dict(drawing=rv.number, rev=rv.rev, lines=c["lines"], opens=c["opens"], estimates=c["estimates"], sqft=c["sqft"],
+                                 qty=c["qty"], at=datetime.datetime.now().strftime("%d %b %Y %H:%M"), by=user.name)
+            res["done"].append(name)
+        s.commit()
+    return res
 
 
 def may_approve(user):
@@ -214,6 +279,23 @@ def cost_post(lid: int, cost: str = Form(""), how: str = Form(""), user=User):
             number = s.get(db.Enquiry, l.enquiry_id).number
         return RedirectResponse("/enquiries/%s/costing?error=%s" % (number, quote(x.detail)), status_code=303)
     return RedirectResponse("/enquiries/%s/costing" % number, status_code=303)
+
+
+@router.post("/enquiries/{number}/costing/auto")
+def auto_post(number: str, force: str = Form(""), user=User):
+    from urllib.parse import quote
+    res = auto_cost(number, user, force=bool(force))
+    msg = []
+    if res["done"]:
+        msg.append("Costed from the drawings: %s" % ", ".join(res["done"]))
+    if res["kept"]:
+        msg.append("Typed costs kept: %s" % ", ".join(res["kept"]))
+    if res["failed"]:
+        msg.append("Not costed: " + "; ".join("%s (%s)" % x for x in res["failed"]))
+    if not msg:
+        msg.append("No drawn products to cost yet")
+    key = "error" if res["failed"] and not res["done"] else "done"
+    return RedirectResponse("/enquiries/%s/costing?%s=%s" % (number, key, quote(". ".join(msg))), status_code=303)
 
 
 @router.post("/enquiries/{number}/costing/approve")

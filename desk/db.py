@@ -1006,6 +1006,8 @@ class ReqLine(Base):
     by: Mapped[str] = mapped_column(String(120), default="")
     cost: Mapped[float | None] = mapped_column(Float, nullable=True)      # v6 N9: factory cost per unit (purchase price for bought-out)
     cost_how: Mapped[str] = mapped_column(String(120), default="")        # where the cost came from: calculator, drawing BOM, vendor rate...
+    # v6 N9 part 3 (#299): the breakdown when the cost came from the drawing's engine BOM: dict(drawing, rev, lines, opens, estimates)
+    cost_detail: Mapped[dict | None] = mapped_column(JSON, nullable=True, default=None)
 
 
 class ReqListRev(Base):

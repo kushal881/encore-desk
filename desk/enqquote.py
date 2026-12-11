@@ -62,13 +62,14 @@ def data_for(number, form, user):
     sh, c = approved_costing(number)
     e = sh["e"]
     r = c.rates
-    up = 1 + (r.get("margin_pct", 30) + r.get("discount_pct", 20)) / 100
+    up = costing_mod.up(r)
     items = []
     for x in c.lines:
         if not x.get("qty"):
             continue
         details = [d for d in (("Size : %s" % x["size"]) if x.get("size") else "", ("Area : %s" % x["area"]) if x.get("area") else "") if d]
-        items.append(dict(name=x["text"], details=details, image=None, qty=float(x["qty"]), unit="Nos", rate=round((x.get("cost") or 0) * up, 2)))
+        items.append(dict(name=x["text"], details=details, image=None, qty=float(x["qty"]), unit="Nos", rate=round((x.get("cost") or 0) * up, 2),
+                          list_rate=round((x.get("cost") or 0) * up, 2), line_id=x.get("id")))
     with db.Session() as s:
         ex = [l.text for l in s.scalars(select(db.ReqLine).where(db.ReqLine.enquiry_id == e.id)) if not l.removed_at and l.kind == "item" and l.tag == "scope"]
         terms = [(l.text, l.note) for l in s.scalars(select(db.ReqLine).where(db.ReqLine.enquiry_id == e.id)) if not l.removed_at and l.kind == "term" and l.tag == "except"]
