@@ -17,7 +17,7 @@ from sqlalchemy import select
 from . import db, engines, storage
 from .app import T, User, ctx
 from .references import kind_of, MAX_MB
-from . import boqread, cadread
+from . import boqread, cadread, pageread
 from .reqlist import auto_tag
 
 router = APIRouter()
@@ -142,11 +142,12 @@ def lines_of(enquiry_id):
     return [r for r in rows if r.kind == "item"], [r for r in rows if r.kind == "term"]
 
 
-NOT_YET = {"pdf": "PDF pages", "image": "photos", "photo": "photos"}
+NOT_YET = {}                                                             # v6 N4: every kept file kind is read now
 
 
 def read_files(enquiry_id):
     """v6 N3: reads the enquiry's Excel and CSV files into list lines (reading a file again replaces its lines).
+    v6 N2 adds CAD plans; v6 N4 (#260) adds PDF pages, photos and sketches (pageread: rules first, the AI only where needed).
     -> list of plain-words notes for the page."""
     notes = []
     with db.Session() as s:
@@ -155,10 +156,11 @@ def read_files(enquiry_id):
         s.expunge_all()
     later = sorted({NOT_YET[f.kind] for f in files if f.kind in NOT_YET})
     for f in files:
-        if f.kind not in ("sheet", "cad"):
+        if f.kind not in ("sheet", "cad", "pdf", "image", "photo"):
             continue
         try:
             got = (boqread.read(f.path, f.name) if f.kind == "sheet" else
+                   pageread.read(f.path, f.name, f.kind) if f.kind in ("pdf", "image", "photo") else
                    cadread.read(f.path, f.name, os.path.join(engines.FILES, "enquiries", str(enquiry_id), "Read")))
         except boqread.NotReadable as x:
             notes.append(str(x))
@@ -186,7 +188,8 @@ def read_files(enquiry_id):
         n_terms = len(got) - n_items
         plural = lambda n, w: "%d %s%s" % (n, w, "" if n == 1 else "s")
         notes.append("%s: %s%s read." % (f.name, plural(n_items, "item"), " and " + plural(n_terms, "term") if n_terms else "") if got else
-                     ("%s: no table with a description and a quantity column was found." if f.kind == "sheet" else "%s: no furniture blocks were found on the plan.") % f.name)
+                     ("%s: no table with a description and a quantity column was found." if f.kind == "sheet" else
+                      "%s: nothing to supply was found." if f.kind in ("pdf", "image", "photo") else "%s: no furniture blocks were found on the plan.") % f.name)
     if later:
         notes.append("Reading %s comes in the next updates." % " and ".join(later))
     if not files:
