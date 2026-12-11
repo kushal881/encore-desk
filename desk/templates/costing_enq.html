@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Costing · {{ e.number }}{% endblock %}
+{% block body %}
+{# v6 N9 part 2 (desk #265): costing of the confirmed BOQ; approval by Kushal or Sushil, a second one over Rs 25 lakh. #}
+<div class="page">
+  <div class="sub"><a href="/enquiries">Enquiries</a> › <a href="/enquiries/{{ e.number }}">{{ e.number }}</a> › Costing</div>
+  <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><h1 style="margin:0;font-size:22px;flex-grow:1">{{ e.client_name }} · Costing</h1>
+    <span class="tag">BOQ Rev {{ e.list_rev or 0 }}</span>
+    {% if latest %}<span class="tag" style="{{ 'background:#E3F1EE;color:#0E6B5C' if current and latest.status=='approved' else 'background:#FDF1E2;color:#9A4508' }}">{% if not current %}Approved costing is for Rev {{ latest.boq_rev }}{% elif latest.status=='waiting' %}Waiting for the second approval{% else %}Approved by {{ latest.approved_by }}{{ ' and ' ~ latest.second_by if latest.second_by }}{% endif %}</span>{% endif %}
+    <form method="post" action="/enquiries/{{ e.number }}/costing/auto" style="display:inline"><button class="btn sm" title="Each drawn product: its drawing's bill of material x the rates">Cost from drawings</button></form>
+    <a class="btn sm" href="/costing/workstation">Workstation calculator</a><a class="btn sm" href="/enquiries/{{ e.number }}/costing.xlsx">Download sheet</a></div>
+  {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;background:#FDE8E8;color:#B91C1C"><b>{{ error }}</b></div>{% endif %}
+  {% if done %}<div class="sub" role="status" style="color:#0F5132">{{ done }}</div>{% endif %}
+  {% if opens %}<div class="card" style="border-color:#D97706"><b>Still open</b>{% for o in opens[:10] %}<div class="small">{{ o }}</div>{% endfor %}</div>{% endif %}
+  <div class="card"><div class="scroll"><table>
+    <tr><th>#</th><th>Item</th><th style="text-align:right">Qty</th><th style="text-align:right">Factory cost each</th><th style="text-align:right">Amount</th></tr>
+    {% for x in rows %}
+    <tr><td class="sub small">{{ x.serial }}</td><td>{{ x.text }}<span class="sub small" style="display:block">{{ x.area }} · {{ {'encore':'Encore model','custom':'Custom','bought':'Bought-out','trading':'Trading','to_confirm':'To confirm'}.get(x.tag, x.tag) }}{{ ' · ' ~ x.how if x.how }}</span>
+      {% if x.why %}<span class="tag" style="background:#FDF1E2;color:#9A4508">{{ x.why }}</span>{% endif %}
+      {% if x.detail %}<details class="small"><summary>How it was counted{% if x.detail.estimates %} <span class="tag" style="background:#FDF1E2;color:#9A4508">uses estimated rates</span>{% endif %}</summary>
+        <table class="small">{% for d in x.detail.lines %}<tr><td>{{ d.item }}</td><td class="sub">{{ d.how }}</td><td style="text-align:right">Rs {{ '{:,.0f}'.format(d.amount) }}</td></tr>{% endfor %}
+        {% for o in x.detail.opens %}<tr><td colspan="3" style="color:#9A4508">Open: {{ o }}</td></tr>{% endfor %}</table>
+        <span class="sub">Rates of {{ x.detail.at }}; whole boards shared over {{ x.detail.qty }} piece{{ 's' if x.detail.qty != 1 }}.</span></details>{% endif %}</td>
+      <td style="text-align:right">{{ '%g'|format(x.qty) }}</td>
+      <td style="text-align:right"><form method="post" action="/enquiries/lines/{{ x.id }}/cost" style="display:flex;gap:6px;justify-content:flex-end"><input name="cost" inputmode="decimal" value="{{ '%g'|format(x.cost) if x.cost is not none }}" aria-label="Cost each for {{ x.text }}" style="width:110px;text-align:right"><button class="sm">Save</button></form></td>
+      <td style="text-align:right">Rs {{ '{:,}'.format(x.amount) }}</td></tr>
+    {% else %}<tr><td colspan="5" class="sub" style="text-align:center;padding:14px">No lines to cost. Confirm the BOQ first.</td></tr>{% endfor %}
+    <tr><td></td><td><b>Factory cost</b></td><td></td><td></td><td style="text-align:right"><b>Rs {{ '{:,}'.format(totals.factory) }}</b></td></tr>
+    <tr><td></td><td>Margin</td><td></td><td></td><td style="text-align:right">Rs {{ '{:,}'.format(totals.margin) }}</td></tr>
+    <tr><td></td><td class="sub">Negotiation buffer on the price (not shown to the client)</td><td></td><td></td><td style="text-align:right" class="sub">Rs {{ '{:,}'.format(totals.discount) }}</td></tr>
+    <tr><td></td><td>Delivery and installation, at cost</td><td></td><td></td><td style="text-align:right">Rs {{ '{:,}'.format(totals.site) }}</td></tr>
+    <tr><td></td><td><b>Quoted, before GST</b></td><td></td><td></td><td style="text-align:right"><b>Rs {{ '{:,}'.format(totals.total) }}</b></td></tr>
+    {% if totals.lowest is defined %}<tr><td></td><td class="sub">Lowest you can go (quoted less the buffer)</td><td></td><td></td><td style="text-align:right" class="sub">Rs {{ '{:,}'.format(totals.lowest) }}</td></tr>{% endif %}
+  </table></div></div>
+  <form class="card" method="post" action="/enquiries/{{ e.number }}/costing/approve" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+    <span class="sub" style="flex-grow:1">Kushal or Sushil approves. Over Rs {{ '{:,}'.format(second_over) }} the other one approves too.</span>
+    <button class="btn" {{ 'disabled' if opens or not can_approve }}>Approve costing</button>{% if latest and current and latest.status == 'approved' %} <a class="btn" href="/enquiries/{{ e.number }}/quotation">Make quotation</a>{% endif %}</form>
+</div>
+{% endblock %}

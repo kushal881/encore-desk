@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Rates · Encore drawing desk{% endblock %}
+{% block body %}
+{# v6 N8 (desk #264): the rates costing uses. Placeholders until Kushal's list comes in. #}
+<div class="page">
+  <div class="sub"><a href="/settings">Settings</a> › Rates</div>
+  <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><h1 style="margin:0;font-size:22px;flex-grow:1">Rates</h1>
+    {% if n_placeholder %}<span class="tag" style="background:#FDF1E2;color:#9A4508">{{ n_placeholder }} rates not set or estimated</span>{% endif %}<a class="btn sm" href="/costing/workstation">Workstation calculator</a></div>
+  {% if error %}<div class="card" role="alert" style="border-color:#B91C1C;background:#FDE8E8;color:#B91C1C"><b>{{ error }}</b></div>{% endif %}
+  <div style="display:flex;flex-wrap:wrap;gap:6px">{% for g in groups %}<a class="tag" href="?group={{ g|urlencode }}" style="{{ 'outline:2px solid #0E6B5C' if g==group }}">{{ g }}</a>{% endfor %}</div>
+  <div class="card"><div class="scroll"><table>
+    <tr><th>Item</th><th>Unit</th><th style="text-align:right">Rate</th><th>Changed</th><th></th></tr>
+    {% for r in rows %}
+    <tr><td>{{ r.name }}{% if r.placeholder %} <span class="tag" style="background:#FDF1E2;color:#9A4508">estimate</span>{% endif %}</td><td class="sub">{{ r.unit }}</td>
+      <td style="text-align:right">{% if can_edit %}<form method="post" action="/settings/rates/{{ r.id }}" style="display:flex;gap:6px;justify-content:flex-end"><input type="hidden" name="group" value="{{ group }}"><input name="rate" value="{{ '%g'|format(r.rate) }}" inputmode="decimal" aria-label="Rate for {{ r.name }}" style="width:100px;text-align:right"><button class="sm">Save</button></form>{% else %}{{ '%g'|format(r.rate) }}{{ '%' if r.unit=='%' }}{% endif %}</td>
+      <td class="sub small">{{ r.changed_at.strftime('%d %b').upper() if r.changed_at }} · {{ r.changed_by }}</td>
+      <td><a class="small" href="?group={{ group|urlencode }}&hist={{ r.id }}">History</a></td></tr>
+    {% endfor %}
+  </table></div><div class="sub small">A costing keeps the rates it was made with; a change applies to costings made after it.</div></div>
+  {% if hist_rate %}<div class="card"><div style="font-weight:600">History · {{ hist_rate.name }}</div>
+    {% for h in history %}<div class="small">{{ h.at.strftime('%d %b %Y %H:%M') }} · {{ '%g'|format(h.old) if h.old is not none else '—' }} → {{ '%g'|format(h.new) }} · {{ h.by }}</div>{% else %}<div class="sub small">No changes yet: still the placeholder.</div>{% endfor %}</div>{% endif %}
+</div>
+{% endblock %}

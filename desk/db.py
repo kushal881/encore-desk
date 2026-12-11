@@ -936,6 +936,177 @@ class Approval(Base):
     decided_by: Mapped[str] = mapped_column(String(120), default="")
 
 
+class Enquiry(Base):
+    """v6 N1 (desk #257, ERP plan phase 1, Kushal 9-Dec-2026): an enquiry before any Odoo quotation exists. Starts from the
+    client's own files (CAD plans, BOQs, sketches, photos, site sizes); the Requirement List (N5) is read from them.
+    client_id links the desk's client copy when the name matches; a new client is kept here only (never written to Odoo
+    from this record: the Odoo lead comes with N7)."""
+    __tablename__ = "enquiry"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    number: Mapped[str] = mapped_column(String(20), unique=True)            # ENQ-2026-0001
+    client_id: Mapped[int | None] = mapped_column(ForeignKey("client.id"), nullable=True)
+    client_name: Mapped[str] = mapped_column(String(200), default="")
+    contact: Mapped[str] = mapped_column(String(200), default="")
+    phone: Mapped[str] = mapped_column(String(80), default="")
+    email: Mapped[str] = mapped_column(String(200), default="")
+    site: Mapped[str] = mapped_column(Text, default="")
+    kind: Mapped[str] = mapped_column(String(20), default="office")          # office | boq | custom | oem | trading
+    notes: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="new")           # new (N1); reading, list, confirmed, quoted come later
+    list_rev: Mapped[int] = mapped_column(Integer, default=0)
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    files: Mapped[list["EnquiryFile"]] = relationship(order_by="EnquiryFile.id", cascade="all, delete-orphan")
+
+
+class EnquiryFile(Base):
+    """v6 N1: one client file of an enquiry, kept exactly as received (Inputs/). Removed files are only marked."""
+    __tablename__ = "enquiry_file"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enquiry_id: Mapped[int] = mapped_column(ForeignKey("enquiry.id"), index=True)
+    name: Mapped[str] = mapped_column(Text, default="")
+    kind: Mapped[str] = mapped_column(String(10), default="")               # image | photo | pdf | cad | sheet
+    path: Mapped[str] = mapped_column(Text, default="")
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    note: Mapped[str] = mapped_column(Text, default="")
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    removed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    removed_by: Mapped[str] = mapped_column(String(120), default="")
+
+
+class ReqLine(Base):
+    """v6 N3 (desk #259): one line of an enquiry's Requirement List, read from a client file (rules first, AI only where
+    the rules can't). kind item = something to supply; term = a tender or BOQ condition to accept or except.
+    tag stays to_confirm until the salesperson confirms the list (N5). flags: plain-words checks on this line."""
+    __tablename__ = "req_line"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enquiry_id: Mapped[int] = mapped_column(ForeignKey("enquiry.id"), index=True)
+    rev: Mapped[int] = mapped_column(Integer, default=0)
+    no: Mapped[int] = mapped_column(Integer, default=0)                   # order on the list
+    kind: Mapped[str] = mapped_column(String(10), default="item")         # item | term
+    area: Mapped[str] = mapped_column(String(200), default="")
+    serial: Mapped[str] = mapped_column(String(40), default="")
+    text: Mapped[str] = mapped_column(Text, default="")
+    size: Mapped[str] = mapped_column(String(120), default="")
+    unit: Mapped[str] = mapped_column(String(40), default="")
+    qty: Mapped[float | None] = mapped_column(Float, nullable=True)
+    file_id: Mapped[int | None] = mapped_column(ForeignKey("enquiry_file.id"), nullable=True)
+    where: Mapped[str] = mapped_column(String(200), default="")           # "Sheet BOH & Staff, row 12"
+    picture: Mapped[str] = mapped_column(Text, default="")
+    flags: Mapped[list] = mapped_column(JSON, default=list)
+    tag: Mapped[str] = mapped_column(String(20), default="to_confirm")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # v6 N5 (#261): the salesperson's decisions on the line
+    model: Mapped[str] = mapped_column(Text, default="")                   # Encore model or bought-out product, from Products
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("library_product.id"), nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="")                    # answer to the checks, or the term's wording
+    checked: Mapped[bool] = mapped_column(Boolean, default=False)          # the line's checks were looked at
+    removed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    by: Mapped[str] = mapped_column(String(120), default="")
+    cost: Mapped[float | None] = mapped_column(Float, nullable=True)      # v6 N9: factory cost per unit (purchase price for bought-out)
+    cost_how: Mapped[str] = mapped_column(String(120), default="")        # where the cost came from: calculator, drawing BOM, vendor rate...
+    # v6 N9 part 3 (#299): the breakdown when the cost came from the drawing's engine BOM: dict(drawing, rev, lines, opens, estimates)
+    cost_detail: Mapped[dict | None] = mapped_column(JSON, nullable=True, default=None)
+
+
+class ReqListRev(Base):
+    """v6 N5 (#261): a confirmed Requirement List, kept as it was confirmed (Rev 1, 2...), for comparing and for what
+    the drawings were made from."""
+    __tablename__ = "req_list_rev"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enquiry_id: Mapped[int] = mapped_column(ForeignKey("enquiry.id"), index=True)
+    rev: Mapped[int] = mapped_column(Integer, default=1)
+    lines: Mapped[list] = mapped_column(JSON, default=list)
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Rate(Base):
+    """v6 N8 (desk #264): one rate used for costing: a board, edge band, hardware item, MS and powder coat, machine or
+    labour time, site cost, or a margin rule. placeholder = not yet Kushal's real rate. Rates are never deleted."""
+    __tablename__ = "rate"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group: Mapped[str] = mapped_column(String(60), default="")
+    key: Mapped[str] = mapped_column(String(60), unique=True)              # used by the costing rules, never shown
+    name: Mapped[str] = mapped_column(Text, default="")
+    unit: Mapped[str] = mapped_column(String(20), default="")
+    rate: Mapped[float] = mapped_column(Float, default=0)
+    placeholder: Mapped[bool] = mapped_column(Boolean, default=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    changed_by: Mapped[str] = mapped_column(String(120), default="")
+    changed_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class RateChange(Base):
+    """v6 N8: the history of a rate. A costing keeps the rates it was made with."""
+    __tablename__ = "rate_change"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    rate_id: Mapped[int] = mapped_column(ForeignKey("rate.id"), index=True)
+    old: Mapped[float | None] = mapped_column(Float, nullable=True)
+    new: Mapped[float] = mapped_column(Float, default=0)
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Costing(Base):
+    """v6 N9 (desk #265): an approved costing of one BOQ revision, kept as approved with the rates it used. A BOQ change
+    after approval makes it out of date (boq_rev no longer the latest)."""
+    __tablename__ = "costing"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enquiry_id: Mapped[int] = mapped_column(ForeignKey("enquiry.id"), index=True)
+    boq_rev: Mapped[int] = mapped_column(Integer, default=0)
+    lines: Mapped[list] = mapped_column(JSON, default=list)
+    rates: Mapped[dict] = mapped_column(JSON, default=dict)
+    totals: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(20), default="approved")     # approved | waiting (needs the second approval)
+    approved_by: Mapped[str] = mapped_column(String(120), default="")
+    second_by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class EnqQuote(Base):
+    """v6 N10 (desk #266): one sent or drafted version of an enquiry's quotation. The quotation number stays; Ref goes
+    1, 2, 3... with each version (Kushal 4-Dec-2026). data = what the PDF was made from, kept as sent."""
+    __tablename__ = "enq_quote"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enquiry_id: Mapped[int] = mapped_column(ForeignKey("enquiry.id"), index=True)
+    number: Mapped[str] = mapped_column(String(40), default="")
+    ref: Mapped[int] = mapped_column(Integer, default=1)
+    date: Mapped[str] = mapped_column(String(20), default="")
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    pdf: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="draft")     # draft | sent | accepted | changes
+    sent_to: Mapped[str] = mapped_column(Text, default="")
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    answer: Mapped[str] = mapped_column(Text, default="")                # the client's acceptance or change request
+    # v6 N10 part 2 (#266): the client answers online from the link in the quotation email
+    answer_by: Mapped[str] = mapped_column(String(200), default="")      # "client: name <email>" online, else the staff member who recorded it
+    answer_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    seen_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)   # staff opened the online answer
+
+
+class QuoteEdit(Base):
+    """v6 (Kushal 11-Dec-2026): one change on a quotation draft, or a note: the quotation's chatter. Staff change quantity,
+    description and picture themselves (logged, with undo). A rate below the list price, every discount and a list price
+    change wait for Kushal or Sushil (status waiting -> approved / rejected); they change these directly.
+    item = the line's place on the quotation (0, 1...), -1 for the whole quotation. old / new = the values before and after."""
+    __tablename__ = "quote_edit"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    quote_id: Mapped[int] = mapped_column(ForeignKey("enq_quote.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20), default="note")        # qty | text | picture | rate | discount | price | note
+    item: Mapped[int] = mapped_column(Integer, default=-1)
+    old: Mapped[dict | None] = mapped_column(JSON, nullable=True, default=None)
+    new: Mapped[dict | None] = mapped_column(JSON, nullable=True, default=None)
+    note: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(12), default="done")      # done | waiting | approved | rejected | withdrawn | undone
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    decided_by: Mapped[str] = mapped_column(String(120), default="")
+    decided_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class StoredFile(Base):
     """A file the desk keeps in the private storage bucket (storage.py): where it was made on the desk's disk, and its
     name in the bucket. The disk copy is only a working copy; the bucket copy is the one kept."""
