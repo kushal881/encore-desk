@@ -52,11 +52,19 @@ def test_ask_and_answer():
     hid = askhelp.open_asks()[0].id
     assert c.post("/approvals/help/%d" % hid, data={"text": "ok"}).status_code == 403   # a coordinator cannot answer
     c.post("/logout"); c.post("/login/dev/1")
+    c.get("/")                                                              # Kushal 8-Dec-2026: on the bell, opening the question itself
+    with db.Session() as s:
+        n = s.query(db.Notification).filter_by(source="help:%d" % hid).first()
+    assert n is not None and n.url == "/approvals#help%d" % hid and "is not sure" in n.title
     a = c.get("/approvals").text
+    assert 'id="help%d"' % hid in a
     assert "Questions from the team" in a and "Client wants one piece" in a and "Keep it as it is" in a
     assert c.post("/approvals/help/%d" % hid, data={"text": ""}).status_code == 400
     c.post("/approvals/help/%d" % hid, data={"text": "Use a 2440 x 1220 board joined in the middle", "keep": "1"})
     assert not askhelp.open_asks()
+    c.get("/")
+    with db.Session() as s:
+        assert s.query(db.Notification).filter_by(source="help:%d" % hid).first().resolved_at is not None   # answered: off the bell
     l = next(x for x in load("Q-2026-10-444").lines if x.no == l.no)
     assert buildcheck.items(l)["red"] == 0                                  # kept as it is by Kushal
     v = c.get("%s/view/%d" % (A, l.no)).text
