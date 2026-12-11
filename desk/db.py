@@ -1087,6 +1087,26 @@ class EnqQuote(Base):
     seen_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)   # staff opened the online answer
 
 
+class QuoteEdit(Base):
+    """v6 (Kushal 11-Dec-2026): one change on a quotation draft, or a note: the quotation's chatter. Staff change quantity,
+    description and picture themselves (logged, with undo). A rate below the list price, every discount and a list price
+    change wait for Kushal or Sushil (status waiting -> approved / rejected); they change these directly.
+    item = the line's place on the quotation (0, 1...), -1 for the whole quotation. old / new = the values before and after."""
+    __tablename__ = "quote_edit"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    quote_id: Mapped[int] = mapped_column(ForeignKey("enq_quote.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20), default="note")        # qty | text | picture | rate | discount | price | note
+    item: Mapped[int] = mapped_column(Integer, default=-1)
+    old: Mapped[dict | None] = mapped_column(JSON, nullable=True, default=None)
+    new: Mapped[dict | None] = mapped_column(JSON, nullable=True, default=None)
+    note: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(12), default="done")      # done | waiting | approved | rejected | withdrawn | undone
+    by: Mapped[str] = mapped_column(String(120), default="")
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    decided_by: Mapped[str] = mapped_column(String(120), default="")
+    decided_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class StoredFile(Base):
     """A file the desk keeps in the private storage bucket (storage.py): where it was made on the desk's disk, and its
     name in the bucket. The disk copy is only a working copy; the bucket copy is the one kept."""
