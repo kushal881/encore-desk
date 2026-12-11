@@ -425,6 +425,50 @@ def sketch_read(image, product, model, engines_dir):
                 engine=bool(r.get("engine")) and bool(model), summary=str(r.get("summary") or "")[:300])
 
 
+# ---- v6 N4 (#260): a page or photo of an enquiry read into Requirement List lines -------------------------------------
+PAGE_SCHEMA = {"type": "object", "properties": {
+    "lines": {"type": "array", "items": {"type": "object", "properties": {
+        "kind": {"type": "string", "enum": ["item", "term"]},
+        "area": {"type": "string"}, "serial": {"type": "string"}, "text": {"type": "string"},
+        "size": {"type": "string"}, "unit": {"type": "string"},
+        "qty": {"type": ["number", "null"]},
+        "box": {"type": "array", "items": {"type": "number"}},
+        "unclear": {"type": "array", "items": {"type": "string"}}},
+        "required": ["kind", "area", "serial", "text", "size", "unit", "qty", "box", "unclear"], "additionalProperties": False}},
+    "summary": {"type": "string"}},
+    "required": ["lines", "summary"], "additionalProperties": False}
+
+PAGE_INSTRUCTIONS = """You read one page of a furniture client's enquiry for Encore Prime Furniture (an office and home furniture
+maker in India): a scanned BOQ page, a hand sketch, a marked-up drawing, a requirement photo or a site sheet.
+List every piece of furniture or fitting asked for, one line each: kind item; area = the room or section it belongs to; serial
+as written; text = what it is in the client's words; size as written (mm unless the page says otherwise, e.g. "1500 x 750 x 750");
+unit; qty as a number. Conditions written on the page (warranty, fabric, glass, payment, delivery) are kind term lines.
+box = where the line is on the page as [left, top, right, bottom] fractions of the page width and height (0 to 1).
+NEVER guess: a size, quantity or word you cannot read is left empty (qty null) and described in unclear, in plain words, as a
+question for the salesperson, e.g. "Is the length 1500 or 1800?". Leave out title blocks, logos, stamps and signatures.
+summary: one plain sentence on what the page is. Reply only in the JSON format given."""
+
+
+def page_read(image, where):
+    """image = (media type, base64); where = "Page 2 of EMC GF.pdf". -> dict(lines, summary). Needs the AI key; raises RuntimeError."""
+    user = [{"type": "image", "source": {"type": "base64", "media_type": image[0], "data": image[1]}},
+            {"type": "text", "text": "This is %s. Read it into lines." % where}]
+    r = _call(PAGE_INSTRUCTIONS, user, PAGE_SCHEMA)
+    if r.get("kind") == "cannot" and "lines" not in r:
+        raise RuntimeError(r.get("answer") or "The assistant could not be reached")
+    out = []
+    for x in r.get("lines") or []:
+        if not str(x.get("text", "")).strip():
+            continue
+        q = x.get("qty")
+        box = [float(v) for v in (x.get("box") or [])][:4]
+        out.append(dict(kind="term" if x.get("kind") == "term" else "item", area=str(x.get("area") or "")[:200],
+                        serial=str(x.get("serial") or "")[:40], text=str(x["text"])[:1000], size=str(x.get("size") or "")[:120],
+                        unit=str(x.get("unit") or "")[:40], qty=float(q) if isinstance(q, (int, float)) and q > 0 else None,
+                        box=box if len(box) == 4 and all(0 <= v <= 1 for v in box) and box[2] > box[0] and box[3] > box[1] else None,
+                        unclear=[str(u)[:200] for u in (x.get("unclear") or []) if str(u).strip()][:4]))
+    return dict(lines=out[:120], summary=str(r.get("summary") or "")[:300])
+
 # ---- v6 N2 part 2 (#258): the AI names CAD blocks the rules could not name ------------------------------------------------
 BLOCKS_SCHEMA = {"type": "object", "properties": {"blocks": {"type": "array", "items": {"type": "object", "properties": {
     "n": {"type": "integer"}, "name": {"type": "string"}, "furniture": {"type": "boolean"}, "sure": {"type": "boolean"},

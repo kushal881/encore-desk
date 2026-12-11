@@ -1079,6 +1079,10 @@ class EnqQuote(Base):
     by: Mapped[str] = mapped_column(String(120), default="")
     at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=now)
     answer: Mapped[str] = mapped_column(Text, default="")                # the client's acceptance or change request
+    # v6 N10 part 2 (#266): the client answers online from the link in the quotation email
+    answer_by: Mapped[str] = mapped_column(String(200), default="")      # "client: name <email>" online, else the staff member who recorded it
+    answer_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    seen_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)   # staff opened the online answer
 
 
 class StoredFile(Base):

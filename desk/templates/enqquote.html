@@ -12,7 +12,7 @@
     <tr><th>Ref</th><th>Date</th><th style="text-align:right">Total with GST</th><th>Status</th><th></th></tr>
     {% for q in rows|reverse %}
     <tr><td><b>Ref {{ q.ref }}</b></td><td class="sub">{{ q.date }}</td><td style="text-align:right">{{ 'Rs {:,.2f}'.format(totals[q.id].total) if q.id in totals }}</td>
-      <td><span class="tag">{{ {'draft':'Not sent','sent':'Sent to ' ~ q.sent_to,'accepted':'Accepted','changes':'Changes asked'}.get(q.status, q.status) }}</span>{% if q.answer %}<span class="sub small" style="display:block">{{ q.answer }}</span>{% endif %}</td>
+      <td><span class="tag">{{ {'draft':'Not sent','sent':'Sent to ' ~ q.sent_to,'accepted':'Accepted','changes':'Changes asked'}.get(q.status, q.status) }}</span>{% if q.answer %}<span class="sub small" style="display:block">{{ q.answer }}{% if q.answer_by.startswith('client:') %} · online by {{ q.answer_by[8:] }}{% endif %}</span>{% endif %}</td>
       <td><a href="/enquiries/quotations/{{ q.id }}.pdf" target="_blank" rel="noopener">PDF</a></td></tr>
     {% endfor %}
   </table></div></div>{% endif %}
@@ -22,7 +22,7 @@
     <input name="to" value="{{ (last.data.client.email if last.data and last.data.client else '') or e.email }}" placeholder="Client email" aria-label="Client email" style="min-width:240px"><button class="btn">Send to client</button></form>
   {% elif last and last.status == 'sent' %}
   <form class="card" method="post" action="/enquiries/{{ e.number }}/quotation/{{ last.id }}/answer" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-    <span style="flex-grow:1"><b>The client's answer</b> <span class="sub small">when they reply by email or phone</span></span>
+    <span style="flex-grow:1"><b>The client's answer</b> <span class="sub small">when they reply by email or phone; the email also has a link where they can answer online</span></span>
     <input name="note" placeholder="What they said" style="flex:1 1 220px"><button class="sm" name="what" value="changes">Changes asked</button><button class="btn sm" name="what" value="accepted">Accepted</button></form>
   {% endif %}
   {% if not lock and (not last or last.status != 'accepted') %}

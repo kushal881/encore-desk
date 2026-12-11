@@ -77,6 +77,13 @@ def _open_items(s):
             continue
         out["orderconfirm:%d" % oc.id] = dict(kind="client", title="%s · client confirmed the order (%s): accept it" % (o.source_ref, "PO %s" % oc.po_number if oc.how == "po" else "quotation accepted"),
                                               ref=o.source_ref, url="/orders/%s/payments" % o.source_ref, people=_team(s, o, users), info=False)
+    for qa in s.scalars(select(db.EnqQuote).where(db.EnqQuote.answer_by.like("client:%"), db.EnqQuote.seen_at.is_(None))):   # v6 N10 part 2
+        en = s.get(db.Enquiry, qa.enquiry_id)
+        if en is None:
+            continue
+        out["enqquote:%d" % qa.id] = dict(kind="client", title="%s · client %s quotation %s Ref %d online" % (
+            en.number, "accepted" if qa.status == "accepted" else "asked for changes on", qa.number, qa.ref), ref=en.number,
+            url="/enquiries/%s/quotation" % en.number, people={qa.by} | {u.name for u in admins}, info=qa.status == "accepted")
     for pr in s.scalars(select(db.PortalRequest).where(db.PortalRequest.status.in_(("received", "handling")))):   # issue #47
         o = s.get(db.Order, pr.order_id)
         if o is None:
