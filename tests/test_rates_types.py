@@ -15,21 +15,21 @@ c = TestClient(app)
 def test_rates_seed_change_history():
     c.post("/login/dev/1")
     page = c.get("/settings/rates").text
-    assert "placeholder" in page and "PLPB 18 mm" in page
+    assert "Prelaminated particle board 18 mm" in page and "PLPB 18 mm, 2440" not in page   # #299: old placeholders hidden
     t = rates.table()
     assert t["margin_pct"] == 30 and t["discount_pct"] == 20
     rates.seed()                                                            # seeding again never doubles or changes
     with db.Session() as s:
         n = s.query(db.Rate).count()
-        r = s.query(db.Rate).filter_by(key="plpb18").one()
+        r = s.query(db.Rate).filter_by(key="margin_pct").one()
         rid = r.id
-    assert n == len(rates.DEFAULTS)
-    c.post("/settings/rates/%d" % rid, data=dict(rate="2,240", group="Boards"))
+    assert n == len(rates.DEFAULTS) + len(rates.KUSHAL)
+    c.post("/settings/rates/%d" % rid, data=dict(rate="3,5", group="Margin"))
     with db.Session() as s:
         r = s.get(db.Rate, rid)
-        assert r.rate == 2240 and not r.placeholder and r.changed_by == "Kushal Singhal"
-        assert s.query(db.RateChange).filter_by(rate_id=rid).one().old == 2150
-    assert "2150 → 2240" in c.get("/settings/rates?group=Boards&hist=%d" % rid).text
+        assert r.rate == 35 and not r.placeholder and r.changed_by == "Kushal Singhal"
+        assert s.query(db.RateChange).filter_by(rate_id=rid).one().old == 30
+    assert "30 → 35" in c.get("/settings/rates?group=Margin&hist=%d" % rid).text
     r = c.post("/settings/rates/%d" % rid, data=dict(rate="abc", group="Boards"), follow_redirects=False)
     assert "number" in r.headers["location"]
     with db.Session() as s:
@@ -42,7 +42,7 @@ def test_rates_seed_change_history():
 def test_only_admin_changes_rates():
     c.post("/logout"); c.post("/login/dev/2")
     page = c.get("/settings/rates").text
-    assert "PLPB 18 mm" in page and 'name="rate"' not in page
+    assert "Prelaminated particle board 18 mm" in page and 'name="rate"' not in page
     with db.Session() as s:
         rid = s.query(db.Rate).first().id
     assert c.post("/settings/rates/%d" % rid, data=dict(rate="1")).status_code == 403

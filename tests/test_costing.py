@@ -14,7 +14,8 @@ c = TestClient(app)
 def test_quoted_rule():
     r = dict(margin_pct=30, discount_pct=20)
     q = costing.quoted(100000, 3500, 4200, r)
-    assert q == dict(factory=100000, margin=30000, discount=20000, site=7700, total=157700)   # margin and discount on factory cost only
+    # Kushal 10-Dec-2026: x 1.3 margin, then x 1.2 negotiation buffer on the price; lowest = quoted / 1.2
+    assert q == dict(factory=100000, margin=30000, discount=26000, site=7700, total=163700, lowest=137700)
 
 
 def test_boards_for_the_whole_order():
